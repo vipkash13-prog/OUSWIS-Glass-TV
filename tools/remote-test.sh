@@ -9,6 +9,7 @@ set -u
 APK=$1
 OUT=${2:-remote-test-out}
 PREV=${3:-}
+LOCALE=${4:-}
 PKG=io.ouswis.glasstv
 HERE=$(cd "$(dirname "$0")" && pwd)
 mkdir -p "$OUT"
@@ -50,6 +51,12 @@ key() {
 }
 alive() { adb shell pidof $PKG > /dev/null || fail "the app is no longer running after $1 (crash?)"; }
 
+waitboot() {
+  adb wait-for-device
+  for i in $(seq 1 120); do [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ] && break; sleep 3; done
+  sleep 20
+}
+
 start() { adb shell am start -W -n $PKG/dev.koolest.MainActivity > /dev/null || fail "start"; }
 
 # The home as it opens: our window has the keys (no permission window or dialog over it), no panel is open, and the
@@ -70,11 +77,15 @@ opening() {
   pass "$what: the first arrow press moves the focus ($a -> $b), no Back needed"
 }
 
-waitboot() {
-  adb wait-for-device
-  for i in $(seq 1 120); do [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ] && break; sleep 3; done
-  sleep 20
-}
+# The TV's language: the system set to it (root on the emulator), and checked.
+if [ -n "$LOCALE" ]; then
+  adb root > /dev/null; sleep 3; adb wait-for-device
+  adb shell setprop persist.sys.locale "$LOCALE"
+  adb shell setprop ctl.restart zygote; sleep 5; waitboot
+  got=$(adb shell getprop persist.sys.locale | tr -d '\r')
+  [ "$got" = "$LOCALE" ] || fail "could not set the system language to $LOCALE (got '$got')"
+  pass "system language $got"
+fi
 
 # 1. Fresh install, permissions not granted (as installed on the TV).
 adb uninstall $PKG > /dev/null 2>&1
@@ -161,6 +172,85 @@ key KEYCODE_DPAD_CENTER; alive OK
 [ "$(visible settingsScrim)" = yes ] || fail "OK on the featured spot's button did nothing"
 pass "OK on the featured spot's button acts"
 key KEYCODE_BACK
+
+
+# The built-in player, against a small fake Xtream panel (tools/fake-xtream.py) on this machine (10.0.2.2 from the
+# emulator): an Arabic-tagged film and a French one, both a 60 s file with English and Arabic sound and Arabic
+# subtitles.
+if [ -f test-media.mp4 ]; then
+  python3 "$HERE/fake-xtream.py" 8000 test-media.mp4 > "$OUT/fake-xtream.log" 2>&1 &
+  FAKE=$!
+  sleep 2
+  for i in $(adb shell ime list -s | tr -d '\r'); do adb shell ime disable "$i" > /dev/null; done # no on-screen keyboard over the fields
+  adb logcat -c
+  start; sleep 4
+  case "$(focus)" in dashPlay*) ;; *) fail "player test: focus is on $(focus), not the Xtream account button" ;; esac
+  adb shell input keyevent KEYCODE_DPAD_CENTER; sleep 2
+  [ "$(visible settingsScrim)" = yes ] || fail "the Xtream account page did not open"
+  case "$(focus)" in EditText*) ;; *) fail "the server field has no focus ($(focus))" ;; esac
+  adb shell input text "10.0.2.2:8000"; adb shell input keyevent KEYCODE_DPAD_DOWN; sleep 0.5
+  adb shell input text "u"; adb shell input keyevent KEYCODE_DPAD_DOWN; sleep 0.5
+  adb shell input text "p"; adb shell input keyevent KEYCODE_DPAD_DOWN; sleep 1
+  case "$(focus)" in EditText*) fail "could not leave the fields for Save" ;; esac
+  adb shell input keyevent KEYCODE_DPAD_CENTER; sleep 6
+  for i in 1 2 3 4 5; do [ "$(visible settingsScrim)" = no ] && break; adb shell input keyevent KEYCODE_BACK; sleep 1.5; done
+  [ "$(visible settingsScrim)" = no ] || fail "the settings panel did not close"
+  h=""
+  for i in $(seq 1 20); do h=$(adb logcat -d -s OUSWIS:I | grep -o 'hero: .*' | tail -1); [ -n "$h" ] && break; sleep 3; done
+  echo "$h"
+  case "$h" in "hero: فيلم عربي "*) pass "Arabic first, shown without its tag ($h)" ;; *) fail "the first featured film should be the Arabic one, untagged: '$h' $(adb logcat -d -s OUSWIS:I | grep xtream | tail -2)" ;; esac
+
+  # Watch now: our player opens at once (no "Open with"), Arabic sound by default.
+  start; sleep 3
+  case "$(focus)" in dashPlay*) ;; *) fail "the featured spot's Watch now has no focus ($(focus))" ;; esac
+  r1=$(rect)
+  adb shell input keyevent KEYCODE_DPAD_CENTER; sleep 5
+  win=$(adb shell dumpsys window | grep -m1 'mCurrentFocus'); echo "after OK: $win"
+  case "$win" in *"$PKG/dev.koolest.PlayerActivity"*) pass "OK opens the built-in player directly" ;; *) fail "OK did not open the built-in player ($win)" ;; esac
+  for i in $(seq 1 20); do adb logcat -d -s OUSWIS-PLAYER:I | grep -q ' ready' && break; sleep 2; done
+  adb logcat -d -s OUSWIS-PLAYER:I | grep -q ' ready' || fail "the player never got ready: $(adb logcat -d -s OUSWIS-PLAYER:I | tail -3) $(tail -3 "$OUT/fake-xtream.log")"
+  t=$(adb logcat -d -s OUSWIS-PLAYER:I | grep -o 'tracks: .*' | tail -1); echo "$t"
+  case "$t" in *"audio=ar (2)"*"text=off (1)"*) pass "Arabic sound by default, no subtitles needed" ;; *) fail "wrong default tracks: $t" ;; esac
+  adb shell input keyevent KEYCODE_DPAD_RIGHT; sleep 2
+  sk=$(adb logcat -d -s OUSWIS-PLAYER:I | grep -o 'seek to [0-9]*' | tail -1); echo "RIGHT: $sk"
+  [ "${sk#seek to }" -ge 10 ] 2>/dev/null || fail "RIGHT did not go forward ($sk)"
+  pass "RIGHT goes forward"
+  adb shell input keyevent KEYCODE_DPAD_LEFT; sleep 2
+  sb=$(adb logcat -d -s OUSWIS-PLAYER:I | grep -o 'seek to [0-9]*' | tail -1); echo "LEFT: $sb"
+  [ "${sb#seek to }" -lt "${sk#seek to }" ] 2>/dev/null || fail "LEFT did not go back ($sk -> $sb)"
+  pass "LEFT goes back"
+  adb shell input keyevent KEYCODE_DPAD_DOWN; sleep 1.5
+  m=$(adb logcat -d -s OUSWIS-PLAYER:I | grep -o 'menu: .*' | tail -1); echo "$m"
+  case "$m" in "menu: 2 sound, 1 subtitles") pass "DOWN opens the sound and subtitles menu" ;; *) fail "DOWN: no sound and subtitles menu ($m)" ;; esac
+  # Choose English sound: it becomes the default for the next film.
+  adb shell input keyevent KEYCODE_DPAD_UP; sleep 0.5; adb shell input keyevent KEYCODE_DPAD_CENTER; sleep 1.5
+  k=$(adb logcat -d -s OUSWIS-PLAYER:I | grep -o 'picked .*' | tail -1); echo "$k"
+  [ "$k" = "picked sound en" ] || fail "could not pick the English sound ($k)"
+  adb shell input keyevent KEYCODE_BACK; sleep 1.5
+  case "$(adb shell dumpsys window | grep -m1 'mCurrentFocus')" in *PlayerActivity*) pass "BACK closes the menu first" ;; *) fail "BACK closed the player along with the menu" ;; esac
+  adb shell input keyevent KEYCODE_BACK; sleep 3
+  case "$(adb shell dumpsys window | grep -m1 'mCurrentFocus')" in *"dev.koolest.MainActivity"*) ;; *) fail "BACK did not leave the player" ;; esac
+  [ "$(rect)" = "$r1" ] && case "$(focus)" in dashPlay*) true ;; *) false ;; esac || fail "after the player, focus is on $(focus), not back on Watch now"
+  pass "BACK leaves the player with focus back on the same item"
+
+  # A poster in the row: opens in the player with the saved English sound; Back returns to that poster.
+  adb shell input keyevent KEYCODE_DPAD_DOWN; sleep 1.5
+  for i in 1 2 3; do case "$(focus)" in FrameLayout*) break ;; esac; adb shell input keyevent KEYCODE_DPAD_RIGHT; sleep 1; done
+  case "$(focus)" in FrameLayout*) ;; *) fail "no poster in the row got the focus ($(focus))" ;; esac
+  r2=$(rect); f2=$(focus)
+  adb logcat -c
+  adb shell input keyevent KEYCODE_DPAD_CENTER; sleep 5
+  case "$(adb shell dumpsys window | grep -m1 'mCurrentFocus')" in *PlayerActivity*) ;; *) fail "OK on a poster did not open the player" ;; esac
+  for i in $(seq 1 20); do t=$(adb logcat -d -s OUSWIS-PLAYER:I | grep -o 'tracks: .*' | tail -1); [ -n "$t" ] && break; sleep 2; done
+  echo "$t"
+  case "$t" in *"audio=en (2)"*) pass "the chosen sound is now the default" ;; *) fail "the chosen sound did not become the default ($t)" ;; esac
+  adb shell input keyevent KEYCODE_BACK; sleep 3
+  [ "$(focus)" = "$f2" ] && [ "$(rect)" = "$r2" ] || fail "after the player, focus is on $(focus), not back on the poster ($f2)"
+  pass "BACK returns to the same poster"
+  kill $FAKE 2>/dev/null
+else
+  echo "no test-media.mp4: player test skipped"
+fi
 
 n=$(adb logcat -d -s OUSWIS-KEY:I | grep -c ' down ')
 echo "keys logged by the app: $n"

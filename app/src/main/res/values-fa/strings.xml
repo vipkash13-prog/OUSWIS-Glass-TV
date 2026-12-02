@@ -397,4 +397,16 @@
     <string name="keys_clear">پاک کردن فهرست</string>
     <string name="keys_none">هنوز دکمه‌ای نرسیده</string>
     <string name="dash_focus">فوکوس: %s</string>
+    <string name="player_failed">پخش ممکن نشد</string>
+    <string name="player_retry">تایید برای تلاش دوباره</string>
+    <string name="player_paused">متوقف</string>
+    <string name="player_hint">▶ جلو · ◀ عقب · تایید توقف/پخش · ▼ صدا و زیرنویس · بازگشت برای خروج</string>
+    <string name="player_sound">صدا</string>
+    <string name="player_subtitles">زیرنویس</string>
+    <string name="player_no_subtitles">بدون زیرنویس</string>
+    <string name="player_no_sound">در این فایل صدایی نیست</string>
+    <string name="player_one_sound">فقط یک صدا · گزینه دیگری نیست</string>
+    <string name="player_no_subtitle_tracks">در این فایل زیرنویسی نیست</string>
+    <string name="player_menu">صدا و زیرنویس</string>
+    <string name="player_menu_hint">▲▼ حرکت · تایید انتخاب · بازگشت بستن</string>
 </resources>

@@ -396,4 +396,16 @@
     <string name="keys_clear">Effacer le journal</string>
     <string name="keys_none">Aucun bouton reçu</string>
     <string name="dash_focus">Focus : %s</string>
+    <string name="player_failed">Lecture impossible</string>
+    <string name="player_retry">OK pour réessayer</string>
+    <string name="player_paused">En pause</string>
+    <string name="player_hint">▶ avancer · ◀ reculer · OK pause/lecture · ▼ son et sous-titres · Retour pour quitter</string>
+    <string name="player_sound">Son</string>
+    <string name="player_subtitles">Sous-titres</string>
+    <string name="player_no_subtitles">Sans sous-titres</string>
+    <string name="player_no_sound">Aucune piste audio dans ce fichier</string>
+    <string name="player_one_sound">Une seule piste audio · aucun autre choix</string>
+    <string name="player_no_subtitle_tracks">Aucun sous-titre dans ce fichier</string>
+    <string name="player_menu">Son et sous-titres</string>
+    <string name="player_menu_hint">▲▼ naviguer · OK choisir · Retour fermer</string>
 </resources>

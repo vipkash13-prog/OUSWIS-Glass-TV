@@ -407,4 +407,16 @@
     <string name="keys_clear">مسح السجل</string>
     <string name="keys_none">لم يصل أي زر بعد</string>
     <string name="dash_focus">التركيز: %s</string>
+    <string name="player_failed">تعذّر التشغيل</string>
+    <string name="player_retry">موافق لإعادة المحاولة</string>
+    <string name="player_paused">متوقف</string>
+    <string name="player_hint">▶ تقديم · ◀ رجوع · موافق إيقاف/تشغيل · ▼ الصوت والترجمة · رجوع للخروج</string>
+    <string name="player_sound">الصوت</string>
+    <string name="player_subtitles">الترجمة</string>
+    <string name="player_no_subtitles">بدون ترجمة</string>
+    <string name="player_no_sound">لا يوجد مسار صوت في هذا الملف</string>
+    <string name="player_one_sound">مسار صوت واحد فقط · لا توجد خيارات أخرى</string>
+    <string name="player_no_subtitle_tracks">لا توجد ترجمات في هذا الملف</string>
+    <string name="player_menu">الصوت والترجمة</string>
+    <string name="player_menu_hint">▲▼ تنقل · موافق اختيار · رجوع إغلاق</string>
 </resources>

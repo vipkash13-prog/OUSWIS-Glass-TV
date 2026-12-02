@@ -4,7 +4,8 @@ plugins {
     id("com.android.application")
 }
 
-// No dependencies on purpose: framework Views only, to keep RAM and APK size minimal.
+// Framework Views only, to keep RAM and APK size minimal; the one library is Media3 ExoPlayer for the built-in
+// film player (the TV's own MediaPlayer can't pick sound and subtitle tracks by language reliably).
 android {
     namespace = "dev.koolest"
     compileSdk = 36
@@ -65,5 +66,6 @@ android {
 }
 
 dependencies {
+    implementation("androidx.media3:media3-exoplayer:1.4.1")
     testImplementation("junit:junit:4.13.2")
 }

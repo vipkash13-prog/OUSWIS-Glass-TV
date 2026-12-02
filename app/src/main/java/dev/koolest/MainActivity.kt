@@ -4028,6 +4028,7 @@ class MainActivity : Activity() {
         }
         heroAt %= items.size
         val x = items[heroAt]
+        android.util.Log.i("OUSWIS", "hero: ${x.name} (${heroAt + 1}/${items.size})")
         val wide = x.backdrop.isNotEmpty()
         val bg = ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP; alpha = if (wide) 1f else 0.55f }
         hero.addView(bg, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
@@ -4088,8 +4089,8 @@ class MainActivity : Activity() {
     private fun openItem(x: XItem) {
         val acc = xtream() ?: return
         if (x.series) return openSeries(x.id, x.name)
-        tryStart(Intent(Intent.ACTION_VIEW).setDataAndType(Uri.parse(acc.movieUrl(x.id, x.ext)), "video/*")
-            .putExtra("title", x.name).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), zoomFromFocus())
+        // The built-in player, in this task: Back returns here with the focus still on this poster.
+        startActivity(PlayerActivity.intent(this, acc.movieUrl(x.id, x.ext), x.name))
     }
 
     private fun dayLabel(at: java.time.ZonedDateTime): String {
@@ -4279,10 +4280,8 @@ class MainActivity : Activity() {
                     val list = seasons[season].orEmpty()
                     showPage("$title · ${getString(R.string.season_n, season)}", list.map { e ->
                         page(getString(R.string.episode_n, e.number), e.title.takeIf { it.isNotEmpty() && !it.contains(title) }.orEmpty()) {
-                            val play = Intent(Intent.ACTION_VIEW).setDataAndType(Uri.parse(acc.episodeUrl(e.id, e.ext)), "video/*")
-                                .putExtra("title", "$title · ${getString(R.string.episode_n, e.number)}").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                             closeLauncherSettings()
-                            tryStart(play)
+                            startActivity(PlayerActivity.intent(this, acc.episodeUrl(e.id, e.ext), "$title · ${getString(R.string.season_n, e.season)} · ${getString(R.string.episode_n, e.number)}"))
                         }
                     }, focus, back = if (seasons.size > 1) ({ seasonsPage(title, seasons.keys.toList()) { episodes(it) } }) else ({ closeLauncherSettings() }))
                 }

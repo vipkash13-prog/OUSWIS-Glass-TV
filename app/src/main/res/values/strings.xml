@@ -396,4 +396,16 @@
     <string name="keys_clear">Clear the log</string>
     <string name="keys_none">No button received yet</string>
     <string name="dash_focus">Focus: %s</string>
+    <string name="player_failed">Couldn\'t play</string>
+    <string name="player_retry">OK to try again</string>
+    <string name="player_paused">Paused</string>
+    <string name="player_hint">▶ forward · ◀ back · OK pause/play · ▼ sound and subtitles · Back to leave</string>
+    <string name="player_sound">Sound</string>
+    <string name="player_subtitles">Subtitles</string>
+    <string name="player_no_subtitles">No subtitles</string>
+    <string name="player_no_sound">No sound track in this file</string>
+    <string name="player_one_sound">One sound track only · no other choice</string>
+    <string name="player_no_subtitle_tracks">No subtitles in this file</string>
+    <string name="player_menu">Sound and subtitles</string>
+    <string name="player_menu_hint">▲▼ move · OK choose · Back close</string>
 </resources>
