@@ -310,7 +310,7 @@ if [ -f test-media.mp4 ]; then
     for i in $(seq 1 20); do adb logcat -d -s OUSWIS-PLAYER:I | grep -q ' ready' && break; sleep 2; done
     adb logcat -d -s OUSWIS-PLAYER:I | grep -q 'live' || fail "the player did not open it as a live channel"
     adb logcat -d -s OUSWIS-PLAYER:I | grep -q ' ready' || fail "the channel never got ready: $(adb logcat -d -s OUSWIS-PLAYER:I | tail -3)"
-    if [ "$1" = quality ]; then
+    if [ "${1:-}" = quality ]; then
       adb shell input keyevent KEYCODE_DPAD_DOWN; sleep 2
       adb logcat -d -s OUSWIS-PLAYER:I | grep -q 'menu: 4 qualities' || fail "the menu does not offer the four copies: $(adb logcat -d -s OUSWIS-PLAYER:I | grep menu | tail -1)"
       for i in 1 2 3 4 5 6 7 8; do adb shell input keyevent KEYCODE_DPAD_UP; done
