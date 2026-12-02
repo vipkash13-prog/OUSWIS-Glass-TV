@@ -1,9 +1,16 @@
-"""A tiny Xtream Codes panel for the emulator test: two films (French tagged, Arabic tagged), no series, and one
-video file served with byte ranges. Usage: fake-xtream.py <port> <video.mp4>"""
+"""A tiny Xtream Codes panel for the emulator test: two films (French tagged, Arabic tagged), no series, live channels
+(two copies of beIN SPORTS 1, beIN SPORTS 2, an adult channel, a general channel) whose guides carry the real
+matches of the coming days (read from the same public feed the app uses): every match on beIN SPORTS 1 (both copies),
+the adult and the general channel; matches with an even event id on beIN SPORTS 2 as well. One video file, served
+with byte ranges, for films and channels. Usage: fake-xtream.py <port> <video.mp4>"""
 import http.server
+import base64
+import datetime
 import json
 import os
 import sys
+import time
+import urllib.request
 from urllib.parse import urlparse, parse_qs
 
 PORT, VIDEO = int(sys.argv[1]), sys.argv[2]
@@ -12,6 +19,68 @@ FILMS = [
     {"stream_id": 11, "name": "FR - Film Test (2026) (IT)", "stream_icon": "", "added": "200", "container_extension": "mp4", "category_id": "2"},
     {"stream_id": 12, "name": "AR - فيلم عربي (2025)", "stream_icon": "", "added": "100", "container_extension": "mp4", "category_id": "1"},
 ]
+
+LIVE_CATS = [{"category_id": "10", "category_name": "AR | Sports"}, {"category_id": "11", "category_name": "Adult XXX"},
+             {"category_id": "12", "category_name": "AR | General"}]
+LIVE = [
+    {"stream_id": 101, "name": "AR| beIN SPORTS 1 HD", "category_id": "10"},
+    {"stream_id": 104, "name": "FR| beIN SPORTS 1 4K", "category_id": "10"},
+    {"stream_id": 102, "name": "beIN SPORTS 2", "category_id": "10"},
+    {"stream_id": 103, "name": "XXX Hot Sports", "category_id": "11"},
+    {"stream_id": 105, "name": "MBC 1", "category_id": "12"},
+]
+LEAGUES = ["ksa.1", "ksa.kings.cup", "afc.champions", "afc.cup", "fifa.world", "fifa.worldq.afc", "fifa.friendly",
+           "uefa.champions", "uefa.europa", "eng.1", "esp.1", "ita.1", "ger.1", "fra.1"]
+
+
+def real_matches():
+    """(event id, kickoff seconds, home, away) for the coming week, from the public feed the app reads."""
+    today = datetime.date.today()
+    months = sorted({today.strftime("%Y%m"), (today + datetime.timedelta(days=7)).strftime("%Y%m")})
+    out = []
+    for lg in LEAGUES:
+        for m in months:
+            try:
+                url = "https://site.api.espn.com/apis/site/v2/sports/soccer/%s/scoreboard?dates=%s&limit=1000" % (lg, m)
+                data = json.load(urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "test"}), timeout=20))
+            except Exception as e:
+                sys.stderr.write("fake-xtream: feed %s %s: %s\n" % (lg, m, e))
+                continue
+            for e in data.get("events", []):
+                try:
+                    comp = e["competitions"][0]
+                    teams = {c["homeAway"]: c["team"]["displayName"] for c in comp["competitors"]}
+                    k = int(datetime.datetime.strptime(e["date"].replace("Z", "+0000"), "%Y-%m-%dT%H:%M%z").timestamp())
+                    out.append((int(e["id"]), k, teams["home"], teams["away"]))
+                except Exception:
+                    pass
+    now = time.time()
+    out = [x for x in out if x[1] + 3 * 3600 > now and x[1] < now + 8 * 86400]
+    sys.stderr.write("fake-xtream: %d real matches in the guides\n" % len(out))
+    return sorted(set(out), key=lambda x: x[1])
+
+
+_matches = None
+_lock = __import__("threading").Lock()
+
+
+def matches():
+    """Read once, on the first guide request (so the panel answers at once when it starts)."""
+    global _matches
+    with _lock:
+        if _matches is None:
+            _matches = real_matches()
+        return _matches
+
+
+def guide(stream_id):
+    items = []
+    for eid, k, home, away in matches():
+        if stream_id == 102 and eid % 2:
+            continue
+        t = base64.b64encode(("Live: %s vs %s" % (home, away)).encode()).decode()
+        items.append({"title": t, "start_timestamp": str(k - 15 * 60), "stop_timestamp": str(k + 4 * 3600)})
+    return {"epg_listings": items}
 
 
 class H(http.server.BaseHTTPRequestHandler):
@@ -29,13 +98,18 @@ class H(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
         u = urlparse(self.path)
         if u.path.endswith("player_api.php"):
-            action = parse_qs(u.query).get("action", [""])[0]
+            q = parse_qs(u.query)
+            action = q.get("action", [""])[0]
+            if action == "get_short_epg":
+                sid = int(q.get("stream_id", ["0"])[0])
+                return self.send_json(guide(sid) if sid in (101, 102, 103, 104, 105) else {"epg_listings": []})
             return self.send_json({
+                "get_live_categories": LIVE_CATS, "get_live_streams": LIVE,
                 "": {"user_info": {"auth": 1}, "server_info": {}},
                 "get_vod_categories": CATS, "get_vod_streams": FILMS,
                 "get_series_categories": [], "get_series": [],
             }.get(action, []))
-        if u.path.startswith("/movie/"):
+        if u.path.startswith("/movie/") or u.path.startswith("/live/"):
             size = os.path.getsize(VIDEO)
             start, end = 0, size - 1
             rng = self.headers.get("Range")

@@ -409,4 +409,9 @@
     <string name="player_no_subtitle_tracks">در این فایل زیرنویسی نیست</string>
     <string name="player_menu">صدا و زیرنویس</string>
     <string name="player_menu_hint">▲▼ حرکت · تایید انتخاب · بازگشت بستن</string>
+    <string name="match_searching">در حال جستجوی شبکه در اشتراک شما…</string>
+    <string name="match_no_channels">شبکه ورزشی در اشتراک شما نیست</string>
+    <string name="match_pick_channel">شبکه‌های پخش‌کننده</string>
+    <string name="match_choose_channel">شبکه را انتخاب کنید</string>
+    <string name="player_hint_live">تایید توقف/پخش · ▼ صدا و زیرنویس · بازگشت برای خروج</string>
 </resources>

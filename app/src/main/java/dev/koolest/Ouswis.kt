@@ -118,6 +118,8 @@ internal class Match(
     val key: String, val competition: String, val home: String, val away: String,
     val homeLogo: String, val awayLogo: String, val kickoff: Long, val state: String,
     val homeScore: String, val awayScore: String,
+    /** The teams' English names (what programme guides use) and the channels the feed says carry it. */
+    val homeEn: String = "", val awayEn: String = "", val broadcasts: List<String> = emptyList(),
 )
 
 /**
@@ -235,8 +237,14 @@ internal object Matches {
                 team.optString("logo").ifEmpty { team.optJSONArray("logos")?.optJSONObject(0)?.optString("href").orEmpty() }
             }.orEmpty()
             if (name(h).isEmpty() || name(a).isEmpty()) continue
+            fun english(t: JSONObject) = t.optJSONObject("team")?.optString("displayName").orEmpty()
+            val casts = ArrayList<String>()
+            comp.optJSONArray("broadcasts")?.let { b ->
+                for (q in 0 until b.length()) b.optJSONObject(q)?.optJSONArray("names")?.let { n -> for (z in 0 until n.length()) n.optString(z).takeIf { it.isNotBlank() }?.let(casts::add) }
+            }
             out += Match("$league:${e.optString("id")}", competition, name(h), name(a), logo(h), logo(a), kickoff, state,
-                if (state == "pre") "" else h.optString("score"), if (state == "pre") "" else a.optString("score"))
+                if (state == "pre") "" else h.optString("score"), if (state == "pre") "" else a.optString("score"),
+                english(h), english(a), casts.distinct())
         }
         return out
     }
@@ -278,6 +286,7 @@ internal class XtreamAccount(server: String, val user: String, val pass: String)
     fun api(action: String = "", extra: String = "") =
         "$server/player_api.php?username=${enc(user)}&password=${enc(pass)}" + (if (action.isEmpty()) "" else "&action=$action") + extra
     fun movieUrl(id: String, ext: String) = "$server/movie/$user/$pass/$id.${ext.ifEmpty { "mp4" }}"
+    fun liveUrl(id: String) = "$server/live/$user/$pass/$id.ts"
     fun episodeUrl(id: String, ext: String) = "$server/series/$user/$pass/$id.${ext.ifEmpty { "mp4" }}"
 }
 

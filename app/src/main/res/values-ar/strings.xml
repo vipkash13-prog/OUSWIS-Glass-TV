@@ -419,4 +419,9 @@
     <string name="player_no_subtitle_tracks">لا توجد ترجمات في هذا الملف</string>
     <string name="player_menu">الصوت والترجمة</string>
     <string name="player_menu_hint">▲▼ تنقل · موافق اختيار · رجوع إغلاق</string>
+    <string name="match_searching">جارٍ البحث عن القناة الناقلة في اشتراكك…</string>
+    <string name="match_no_channels">لا توجد قنوات رياضية في اشتراكك</string>
+    <string name="match_pick_channel">القنوات الناقلة</string>
+    <string name="match_choose_channel">اختر القناة</string>
+    <string name="player_hint_live">موافق إيقاف/تشغيل · ▼ الصوت والترجمة · رجوع للخروج</string>
 </resources>

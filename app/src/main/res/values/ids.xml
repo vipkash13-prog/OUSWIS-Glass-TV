@@ -29,4 +29,6 @@
     <item name="dashNavApps" type="id" />
     <item name="dashNavSettings" type="id" />
     <item name="dashBuild" type="id" />
+    <item name="dashMatch1" type="id" />
+    <item name="dashMatch2" type="id" />
 </resources>

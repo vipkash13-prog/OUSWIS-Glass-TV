@@ -3566,6 +3566,8 @@ class MainActivity : Activity() {
                 OUSWIS_X_ERROR = error?.let { it.javaClass.simpleName + (it.message?.let { m -> ": " + m.take(80) } ?: "") }.orEmpty()
                 if (OUSWIS_X_STATE == "error") OUSWIS_X_AT = now - 6 * 3600_000L + 5 * 60_000L // again in 5 minutes
                 android.util.Log.i("OUSWIS", "xtream: ${OUSWIS_MOVIES.size} films, ${OUSWIS_SERIES.size} series, $OUSWIS_X_STATE $OUSWIS_X_ERROR")
+                // The live sports channels and their guides, so a match opens its channel at once.
+                if (OUSWIS_X_STATE == "ok") try { LiveTv.load(acc); LiveTv.scan(acc) } catch (e: Throwable) { android.util.Log.w("OUSWIS", "live: $e") }
                 ui.post { dashHero(); dashRow() }
             }
         }
@@ -4096,6 +4098,50 @@ class MainActivity : Activity() {
         }
     }
 
+    /**
+     * A match: its channel in the viewer's Xtream subscription, as OUSWIS TV finds it (LiveTv.options); one sure
+     * channel plays at once in the built-in player, several (or none sure) are listed to choose from.
+     */
+    private fun openMatch(m: Match) {
+        val acc = xtream() ?: return unlock { showPanel(); xtreamPage() }
+        val title = "${m.home} × ${m.away}"
+        showPanel()
+        showPage(title, listOf(page(getString(R.string.match_searching)) {}), back = { closeLauncherSettings() })
+        ouswisIo.execute {
+            val result = try {
+                LiveTv.load(acc)
+                LiveTv.scan(acc)
+                LiveTv.options(this, m)
+            } catch (e: Throwable) {
+                android.util.Log.w("OUSWIS", "match channels: $e")
+                null
+            }
+            ui.post {
+                if (settingsScrim.visibility != View.VISIBLE || findViewById<TextView>(R.id.settingsTitle).text.toString() != title) return@post
+                android.util.Log.i("OUSWIS", "match open: id=${m.key} options=${result?.channels?.size ?: -1} source=${result?.source} names=${result?.channels?.take(8)?.joinToString(" / ") { it.name }}")
+                when {
+                    result == null -> showPage(title, listOf(page(getString(R.string.dash_x_error), getString(R.string.try_again)) { openMatch(m) }), back = { closeLauncherSettings() })
+                    result.channels.isEmpty() -> showPage(title, listOf(page(getString(R.string.match_no_channels)) { closeLauncherSettings() }), back = { closeLauncherSettings() })
+                    result.sure && result.channels.size == 1 -> { closeLauncherSettings(); playChannel(m, result.channels[0], remember = false) }
+                    else -> showPage(getString(if (result.sure) R.string.match_pick_channel else R.string.match_choose_channel),
+                        result.channels.take(60).map { ch ->
+                            page(LiveMatch.shown(ch.name), ch.name.takeIf { it != LiveMatch.shown(ch.name) }.orEmpty()) {
+                                closeLauncherSettings()
+                                playChannel(m, ch, remember = true)
+                            }
+                        }, back = { closeLauncherSettings() })
+                }
+            }
+        }
+    }
+
+    private fun playChannel(m: Match, ch: LiveChannel, remember: Boolean) {
+        val acc = xtream() ?: return
+        if (remember) LiveTv.remember(this, m, ch)
+        android.util.Log.i("OUSWIS", "match play: ${ch.name}")
+        startActivity(PlayerActivity.intent(this, acc.liveUrl(ch.id), "${m.home} × ${m.away} · ${LiveMatch.shown(ch.name)}", live = true))
+    }
+
     private fun openItem(x: XItem) {
         val acc = xtream() ?: return
         if (x.series) return openSeries(x.id, x.name)
@@ -4129,8 +4175,12 @@ class MainActivity : Activity() {
             val at = java.time.Instant.ofEpochMilli(m.kickoff).atZone(zone)
             val live = m.state == "in"
             card.addView(LinearLayout(this).apply {
+                id = if (i == 0) R.id.dashMatch1 else R.id.dashMatch2
                 gravity = Gravity.CENTER_VERTICAL
                 layoutDirection = View.LAYOUT_DIRECTION_LTR
+                contentDescription = "${m.home} × ${m.away}"
+                glow(this, 12, 1.04f)
+                setOnClickListener { openMatch(m) }
                 fun side(name: String, logo: String) = LinearLayout(context).apply {
                     orientation = LinearLayout.VERTICAL
                     gravity = Gravity.CENTER_HORIZONTAL
@@ -4157,7 +4207,7 @@ class MainActivity : Activity() {
             glow(this, 16)
             setOnClickListener { setTab("sport") }
         }, LinearLayout.LayoutParams(MATCH_PARENT, dp(30)).apply { topMargin = dp(6) })
-        if (hadFocus) findViewById<View>(R.id.dashAllMatches)?.requestFocus()
+        if (hadFocus) dashHome()?.requestFocus()
     }
 
     private fun matchNote(): String = when (OUSWIS_MATCH_STATE) {
@@ -4224,6 +4274,7 @@ class MainActivity : Activity() {
         scaleType = ImageView.ScaleType.FIT_XY
         contentDescription = "${m.home} × ${m.away}"
         glow(this, 12, 1.08f)
+        setOnClickListener { openMatch(m) }
         tag = uri
         posterIo.execute {
             val b = try { ouswisArt(uri, dp(180), dp(94)) } catch (e: Exception) { null }

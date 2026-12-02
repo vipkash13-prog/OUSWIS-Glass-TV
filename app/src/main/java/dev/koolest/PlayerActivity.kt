@@ -43,8 +43,8 @@ import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
  */
 class PlayerActivity : Activity() {
     companion object {
-        fun intent(c: Context, url: String, title: String): Intent =
-            Intent(c, PlayerActivity::class.java).putExtra("url", url).putExtra("title", title)
+        fun intent(c: Context, url: String, title: String, live: Boolean = false): Intent =
+            Intent(c, PlayerActivity::class.java).putExtra("url", url).putExtra("title", title).putExtra("live", live)
     }
 
     private val main = Handler(Looper.getMainLooper())
@@ -55,6 +55,7 @@ class PlayerActivity : Activity() {
     private var player: ExoPlayer? = null
     private var url = ""
     private var title = ""
+    private var live = false // a channel: no seeking, the bar says live
     private var error = ""
     private var failedOnce = false
     private var tracksApplied = false
@@ -72,6 +73,7 @@ class PlayerActivity : Activity() {
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         url = intent.getStringExtra("url").orEmpty()
         title = intent.getStringExtra("title").orEmpty()
+        live = intent.getBooleanExtra("live", false)
         root = FrameLayout(this).apply { setBackgroundColor(0xFF000000.toInt()); layoutDirection = View.LAYOUT_DIRECTION_LTR }
         surface = SurfaceView(this)
         root.addView(surface, FrameLayout.LayoutParams(-1, -1, Gravity.CENTER))
@@ -80,7 +82,7 @@ class PlayerActivity : Activity() {
         menu = TrackMenu(this).apply { visibility = View.GONE }
         root.addView(menu, FrameLayout.LayoutParams(-1, -1))
         setContentView(root)
-        log("open \"$title\"")
+        log("open \"$title\"${if (live) " live" else ""}")
     }
 
     override fun finish() {
@@ -164,6 +166,7 @@ class PlayerActivity : Activity() {
 
     private fun step(direction: Int, repeat: Int) {
         val p = player ?: return
+        if (live) return bar.show(false)
         val dur = p.duration.takeIf { it > 0 } ?: 0L
         val base = if (seekTarget >= 0) seekTarget else p.currentPosition
         val size = if (repeat < 4) 10_000L else if (repeat < 12) 30_000L else 60_000L
@@ -302,13 +305,16 @@ class PlayerActivity : Activity() {
             right(c, fit(title, name, 1200f), 1848f, 880f, name)
             val paused = pl?.playWhenReady == false
             if (paused) c.drawText("❚❚ " + getString(R.string.player_paused), 72f, 880f, time)
-            val f = if (dur > 0) (pos / dur.toFloat()).coerceIn(0f, 1f) else 0f
+            val f = if (live) 1f else if (dur > 0) (pos / dur.toFloat()).coerceIn(0f, 1f) else 0f
             p.color = 0x40FFFFFF; r.set(72f, 925f, 1848f, 933f); c.drawRoundRect(r, 4f, 4f, p)
             p.color = GlassArt.VIOLET; r.set(72f, 925f, 72f + 1776 * f, 933f); c.drawRoundRect(r, 4f, 4f, p)
             p.color = 0xFFFFFFFF.toInt(); c.drawCircle(72 + 1776 * f, 929f, 11f, p)
-            c.drawText(clock(pos), 72f, 975f, time)
-            if (dur > 0) right(c, clock(dur), 1848f, 975f, time)
-            center(c, getString(R.string.player_hint), 960f, 1040f, hint)
+            if (live) c.drawText("● " + getString(R.string.match_live), 72f, 975f, time)
+            else {
+                c.drawText(clock(pos), 72f, 975f, time)
+                if (dur > 0) right(c, clock(dur), 1848f, 975f, time)
+            }
+            center(c, getString(if (live) R.string.player_hint_live else R.string.player_hint), 960f, 1040f, hint)
             c.restore()
         }
     }

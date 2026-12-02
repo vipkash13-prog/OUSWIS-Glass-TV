@@ -408,4 +408,9 @@
     <string name="player_no_subtitle_tracks">No subtitles in this file</string>
     <string name="player_menu">Sound and subtitles</string>
     <string name="player_menu_hint">▲▼ move · OK choose · Back close</string>
+    <string name="match_searching">Looking for the channel in your subscription…</string>
+    <string name="match_no_channels">No sports channels in your subscription</string>
+    <string name="match_pick_channel">Channels showing it</string>
+    <string name="match_choose_channel">Choose the channel</string>
+    <string name="player_hint_live">OK pause/play · ▼ sound and subtitles · Back to leave</string>
 </resources>

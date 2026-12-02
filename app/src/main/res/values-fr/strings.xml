@@ -408,4 +408,9 @@
     <string name="player_no_subtitle_tracks">Aucun sous-titre dans ce fichier</string>
     <string name="player_menu">Son et sous-titres</string>
     <string name="player_menu_hint">▲▼ naviguer · OK choisir · Retour fermer</string>
+    <string name="match_searching">Recherche de la chaîne dans votre abonnement…</string>
+    <string name="match_no_channels">Aucune chaîne de sport dans votre abonnement</string>
+    <string name="match_pick_channel">Chaînes qui le diffusent</string>
+    <string name="match_choose_channel">Choisissez la chaîne</string>
+    <string name="player_hint_live">OK pause/lecture · ▼ son et sous-titres · Retour pour quitter</string>
 </resources>
