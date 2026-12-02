@@ -1,10 +1,10 @@
-<!-- Persian. A sentence never starts with a Latin word (Koolest, Wi-Fi): Android takes a paragraph's direction from its
+<!-- Persian. A sentence never starts with a Latin word (OUSWIS Glass TV, Wi-Fi): Android takes a paragraph's direction from its
      first strong letter, so it would lay the whole sentence out left to right. Menu paths point left (←). -->
 <resources>
-    <string name="override_desc">هر بار که صفحه‌ی اصلی Google TV باز شود، Koolest را باز می‌کند تا دکمه‌ی Home به اینجا برسد. دکمه‌های ریموت را هم که برای کار در همه‌جا تنظیم کرده‌اید اجرا می‌کند (تنظیمات Koolest ← این تلویزیون ← دکمه‌های ریموت)؛ بقیه‌ی دکمه‌ها بدون تغییر عبور می‌کنند.</string>
+    <string name="override_desc">هر بار که صفحه‌ی اصلی Google TV باز شود، OUSWIS Glass TV را باز می‌کند تا دکمه‌ی Home به اینجا برسد. دکمه‌های ریموت را هم که برای کار در همه‌جا تنظیم کرده‌اید اجرا می‌کند (تنظیمات OUSWIS Glass TV ← این تلویزیون ← دکمه‌های ریموت)؛ بقیه‌ی دکمه‌ها بدون تغییر عبور می‌کنند.</string>
 
     <!-- Home screen -->
-    <string name="settings_title">تنظیمات Koolest</string>
+    <string name="settings_title">تنظیمات OUSWIS Glass TV</string>
     <string name="all_apps">همه‌ی برنامه‌ها</string>
     <string name="cd_network">تنظیمات شبکه</string>
     <string name="cd_settings">تنظیمات</string>
@@ -141,10 +141,10 @@
     <string name="add_to_menu">افزودن به منو</string>
 
     <!-- Home button and the adb shortcuts -->
-    <string name="home_off_hint">در تنظیمات ← سیستم ← دسترس‌پذیری، «Koolest: Home button» را خاموش کنید</string>
-    <string name="home_on_hint">در تنظیمات ← سیستم ← دسترس‌پذیری، «Koolest: Home button» را روشن کنید</string>
+    <string name="home_off_hint">در تنظیمات ← سیستم ← دسترس‌پذیری، «OUSWIS Glass TV: Home button» را خاموش کنید</string>
+    <string name="home_on_hint">در تنظیمات ← سیستم ← دسترس‌پذیری، «OUSWIS Glass TV: Home button» را روشن کنید</string>
     <string name="adb_setup_failed">راه‌اندازی تمام نشد. دوباره امتحان کنید.</string>
-    <string name="only_launcher_already">اکنون Koolest تنها لانچر است</string>
+    <string name="only_launcher_already">اکنون OUSWIS Glass TV تنها لانچر است</string>
     <string name="only_launcher_failed">تلویزیون لانچر خود را خاموش نکرد. دوباره امتحان کنید.</string>
     <string name="adb_allow">اگر تلویزیون پرسید، «همیشه اجازه بده» را تیک بزنید و «اجازه» را انتخاب کنید</string>
     <string name="adb_denied">تلویزیون اجازه نداد. دوباره امتحان کنید و «اجازه» را انتخاب کنید.</string>
@@ -172,7 +172,7 @@
     <string name="every_hour">هر ساعت</string>
     <string name="every_day">هر روز</string>
     <string name="photos">عکس‌ها</string>
-    <string name="need_photos">برای نمایش پوشه‌ها، Koolest به عکس‌ها دسترسی لازم دارد</string>
+    <string name="need_photos">برای نمایش پوشه‌ها، OUSWIS Glass TV به عکس‌ها دسترسی لازم دارد</string>
     <string name="no_photos">عکسی پیدا نشد. چند عکس روی تلویزیون کپی کنید یا یک فلش USB با عکس وصل کنید.</string>
     <plurals name="n_photos">
         <item quantity="one">%d عکس</item>
@@ -197,9 +197,9 @@
     <string name="choose_pin">یک رمز انتخاب کنید</string>
     <string name="enter_again">دوباره وارد کنید</string>
     <string name="pins_mismatch">رمزها یکی نبودند. دوباره انتخاب کنید.</string>
-    <string name="layout_locked">چیدمان قفل شد. حالا تنظیمات Koolest و تغییرات صفحه‌ی خانه رمز می‌خواهند.</string>
+    <string name="layout_locked">چیدمان قفل شد. حالا تنظیمات OUSWIS Glass TV و تغییرات صفحه‌ی خانه رمز می‌خواهند.</string>
     <string name="pin_keys_hint">▲ ▼ تغییر  ·  ▶ ◀ حرکت  ·  OK تایید. دکمه‌های عددی هم کار می‌کنند.</string>
-    <string name="pin_forgot">فراموش کردید؟ پاک کردن داده‌های Koolest در تنظیمات Android ← برنامه‌ها آن را برمی‌دارد و همه‌چیز را از نو می‌کند.</string>
+    <string name="pin_forgot">فراموش کردید؟ پاک کردن داده‌های OUSWIS Glass TV در تنظیمات Android ← برنامه‌ها آن را برمی‌دارد و همه‌چیز را از نو می‌کند.</string>
 
     <!-- Screensaver -->
     <string name="system_default">پیش‌فرض سیستم</string>
@@ -218,13 +218,13 @@
     <string name="cant_start_screensaver">این تلویزیون نمی‌تواند محافظ صفحه را همین حالا اجرا کند</string>
 
     <!-- Updates -->
-    <string name="update_available">نسخه‌ی %s از Koolest آمده است. در تنظیمات Koolest به‌روزش کنید.</string>
+    <string name="update_available">نسخه‌ی %s از OUSWIS Glass TV آمده است. در تنظیمات OUSWIS Glass TV به‌روزش کنید.</string>
     <string name="update_check_failed">بررسی به‌روزرسانی انجام نشد. اتصال را بررسی کنید.</string>
-    <string name="up_to_date">نسخه‌ی Koolest به‌روز است</string>
-    <string name="allow_installs">در فهرست بعدی Koolest را روشن کنید، سپس دوباره «به‌روزرسانی» را بزنید</string>
+    <string name="up_to_date">نسخه‌ی OUSWIS Glass TV به‌روز است</string>
+    <string name="allow_installs">در فهرست بعدی OUSWIS Glass TV را روشن کنید، سپس دوباره «به‌روزرسانی» را بزنید</string>
     <string name="no_settings_page">این تلویزیون تنظیماتش را باز نکرد</string>
-    <string name="clear_defaults_hint">خانه‌ی پیش‌فرض اکنون %1$s است: «پاک کردن پیش‌فرض‌ها» را بزنید، سپس دکمه‌ی خانه را بزنید و Koolest را انتخاب کنید</string>
-    <string name="pick_home_hint">گزینه‌ی Koolest و سپس «همیشه» را انتخاب کنید</string>
+    <string name="clear_defaults_hint">خانه‌ی پیش‌فرض اکنون %1$s است: «پاک کردن پیش‌فرض‌ها» را بزنید، سپس دکمه‌ی خانه را بزنید و OUSWIS Glass TV را انتخاب کنید</string>
+    <string name="pick_home_hint">گزینه‌ی OUSWIS Glass TV و سپس «همیشه» را انتخاب کنید</string>
     <string name="home_outranked">لانچر خود این تلویزیون همیشه زودتر دکمه‌ی خانه را می‌گیرد: به‌جای آن «دکمه‌ی خانه» را روشن کنید</string>
     <string name="update_download_failed">دانلود به‌روزرسانی انجام نشد. اتصال را بررسی کنید و دوباره امتحان کنید.</string>
     <string name="update_install_failed">نصب به‌روزرسانی انجام نشد</string>
@@ -291,20 +291,20 @@
     <string name="remote_buttons">دکمه‌های ریموت</string>
     <string name="remote_add">افزودن دکمه</string>
     <string name="remote_press">حالا دکمه‌ی موردنظر را روی ریموت فشار دهید</string>
-    <string name="remote_not_received">Koolest این دکمه را دریافت نکرد. احتمالا تلویزیون خودش از آن استفاده می‌کند.</string>
+    <string name="remote_not_received">OUSWIS Glass TV این دکمه را دریافت نکرد. احتمالا تلویزیون خودش از آن استفاده می‌کند.</string>
     <string name="remote_core">این دکمه قابل تغییر نیست</string>
-    <string name="remote_generic">این ریموت برای چند دکمه یک سیگنال می‌فرستد و Koolest نمی‌تواند آن‌ها را از هم تشخیص دهد.</string>
+    <string name="remote_generic">این ریموت برای چند دکمه یک سیگنال می‌فرستد و OUSWIS Glass TV نمی‌تواند آن‌ها را از هم تشخیص دهد.</string>
     <string name="remote_tv">مثل همیشه</string>
     <string name="remote_none">هیچ کاری</string>
     <string name="remote_an_app">باز کردن برنامه…</string>
     <string name="remote_menu">منوی برنامه</string>
-    <string name="remote_home">خانه‌ی Koolest</string>
+    <string name="remote_home">خانه‌ی OUSWIS Glass TV</string>
     <string name="remote_android_settings">تنظیمات اندروید</string>
     <string name="remote_does">عملکرد</string>
     <string name="remote_where">کجا کار کند</string>
-    <string name="remote_only_koolest">فقط در Koolest</string>
+    <string name="remote_only_koolest">فقط در OUSWIS Glass TV</string>
     <string name="remote_everywhere">همه‌جا</string>
-    <string name="remote_needs_service">برای استفاده در همه‌جا، «Koolest: Home button» را روشن کنید</string>
+    <string name="remote_needs_service">برای استفاده در همه‌جا، «OUSWIS Glass TV: Home button» را روشن کنید</string>
     <string name="remote_rename">تغییر نام</string>
     <string name="remote_forget">فراموش کردن این دکمه</string>
     <string name="remote_button_n">دکمه‌ی %1$d</string>
@@ -325,15 +325,15 @@
     <string name="made_by">سازنده</string>
     <string name="whats_new">تازه‌ها</string>
     <string name="whats_new_in">تازه‌های نسخه‌ی %s</string>
-    <string name="support_koolest">حمایت از Koolest</string>
+    <string name="support_koolest">پروژهٔ اصلی</string>
     <string name="scan_with_phone">با گوشی اسکن کنید</string>
     <string name="website">وب‌سایت</string>
     <string name="source_code">کد منبع</string>
     <string name="license">مجوز</string>
-    <string name="whats_new_notes">• برنامه‌هایی که چند کانال دارند، مثل SmartTube، برای هر کانال یک ردیف دارند. هر کدام را در تنظیمات Koolest ← صفحه‌ی خانه ← ردیف‌ها روشن یا خاموش کنید.\n• نوار بالا و منو حالا شیشه‌ی واقعی‌اند: هر چه پشتشان حرکت می‌کند را نشان می‌دهند.\n• صفحه‌ی خانه و تنظیمات روی تلویزیون‌های کندتر خیلی روان‌تر شده‌اند.\n• پوسته‌ی روشن: عکس‌ها رنگشان را نگه می‌دارند، متن‌ها خواناترند و آیکون‌های منو رنگی‌اند.\n• دکمه‌های ریموت که کد یکسان می‌فرستند از هم جدا می‌شوند، و گزینه‌ی صدای روان اضافه شده.\n• رفع مشکل قفل رمز، به‌روزرسانی و ادامه‌ی تماشا.</string>
+    <string name="whats_new_notes">• نخستین نسخهٔ OUSWIS Glass TV، ساخته‌شده بر پایهٔ Koolest TV Launcher متن‌باز.\n• رابط کامل عربی، از راست به چپ.</string>
     <!-- Smooth volume (#46) -->
     <string name="smooth_volume">صدای روان</string>
-    <string name="smooth_volume_warning">با نگه داشتن دکمه‌ی صدا، صدا پیوسته تغییر می‌کند. در عوض:\n\n• دکمه‌ی Home حدود یک ثانیه طول می‌کشد: اول صفحه‌ی اصلی خود تلویزیون نشان داده می‌شود، بعد Koolest.\n• دکمه‌های ریموتی که برای کار در همه‌جا تنظیم شده‌اند فقط داخل Koolest کار می‌کنند.\n\nبرای برگشتن Home فوری، آن را خاموش کنید.</string>
+    <string name="smooth_volume_warning">با نگه داشتن دکمه‌ی صدا، صدا پیوسته تغییر می‌کند. در عوض:\n\n• دکمه‌ی Home حدود یک ثانیه طول می‌کشد: اول صفحه‌ی اصلی خود تلویزیون نشان داده می‌شود، بعد OUSWIS Glass TV.\n• دکمه‌های ریموتی که برای کار در همه‌جا تنظیم شده‌اند فقط داخل OUSWIS Glass TV کار می‌کنند.\n\nبرای برگشتن Home فوری، آن را خاموش کنید.</string>
     <string name="smooth_volume_turn_on">روشن کن</string>
     <string name="smooth_volume_keep_off">خاموش بماند</string>
 </resources>

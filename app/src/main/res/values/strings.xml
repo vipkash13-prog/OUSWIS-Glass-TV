@@ -1,8 +1,8 @@
 <resources>
-    <string name="override_desc">Opens Koolest whenever the Google TV home screen appears, so the Home button lands here. It also runs the remote buttons you set to work everywhere (Koolest settings → This TV → Remote buttons); other buttons pass through untouched.</string>
+    <string name="override_desc">Opens OUSWIS Glass TV whenever the Google TV home screen appears, so the Home button lands here. It also runs the remote buttons you set to work everywhere (OUSWIS settings → This TV → Remote buttons); other buttons pass through untouched.</string>
 
     <!-- Home screen -->
-    <string name="settings_title">Koolest settings</string>
+    <string name="settings_title">OUSWIS settings</string>
     <string name="all_apps">All apps</string>
     <string name="cd_network">Network settings</string>
     <string name="cd_settings">Settings</string>
@@ -140,15 +140,15 @@
     <string name="add_to_menu">Add to menu</string>
 
     <!-- Home button and the adb shortcuts -->
-    <string name="home_off_hint">Turn off \"Koolest: Home button\" in Settings → System → Accessibility</string>
-    <string name="home_on_hint">Turn on \"Koolest: Home button\" in Settings → System → Accessibility</string>
+    <string name="home_off_hint">Turn off \"OUSWIS Glass TV: Home button\" in Settings → System → Accessibility</string>
+    <string name="home_on_hint">Turn on \"OUSWIS Glass TV: Home button\" in Settings → System → Accessibility</string>
     <string name="adb_setup_failed">Setup didn\'t finish. Try again.</string>
-    <string name="only_launcher_already">Koolest is already the only launcher</string>
+    <string name="only_launcher_already">OUSWIS Glass TV is already the only launcher</string>
     <string name="only_launcher_failed">The TV didn\'t switch its launcher off. Try again.</string>
     <string name="adb_allow">If the TV asks, tick \"Always allow\" and choose Allow</string>
     <string name="adb_denied">The TV didn\'t allow it. Try again and choose Allow.</string>
     <string name="tv_didnt_allow">The TV didn\'t allow it. Try again.</string>
-    <string name="adb_help">Koolest does this through the TV\'s network debugging, which is off.\n\n1. Settings → System → About: press OK on \"Android TV OS build\" 7 times.\n2. Settings → System → Developer options: turn on USB debugging, and Network debugging if it\'s listed.\n3. Come back and choose Try again.\n\nYou can switch debugging off again afterwards; the change stays.</string>
+    <string name="adb_help">OUSWIS Glass TV does this through the TV\'s network debugging, which is off.\n\n1. Settings → System → About: press OK on \"Android TV OS build\" 7 times.\n2. Settings → System → Developer options: turn on USB debugging, and Network debugging if it\'s listed.\n3. Come back and choose Try again.\n\nYou can switch debugging off again afterwards; the change stays.</string>
     <string name="turn_on_debugging">Turn on debugging</string>
     <string name="open_dev_options">Open Developer options</string>
     <string name="try_again">Try again</string>
@@ -171,7 +171,7 @@
     <string name="every_hour">Every hour</string>
     <string name="every_day">Every day</string>
     <string name="photos">Photos</string>
-    <string name="need_photos">Koolest needs access to photos to show your folders</string>
+    <string name="need_photos">OUSWIS Glass TV needs access to photos to show your folders</string>
     <string name="no_photos">No photos found. Copy some to the TV or plug in a USB drive with photos.</string>
     <plurals name="n_photos">
         <item quantity="one">%d photo</item>
@@ -196,9 +196,9 @@
     <string name="choose_pin">Choose a PIN</string>
     <string name="enter_again">Enter it again</string>
     <string name="pins_mismatch">Those PINs didn\'t match. Choose one again.</string>
-    <string name="layout_locked">Layout locked. Koolest settings and home screen changes now need the PIN.</string>
+    <string name="layout_locked">Layout locked. OUSWIS settings and home screen changes now need the PIN.</string>
     <string name="pin_keys_hint">▲ ▼ change  ·  ◀ ▶ move  ·  OK enter. Number keys work too.</string>
-    <string name="pin_forgot">Forgot it? Clearing Koolest\'s data in Android Settings → Apps removes it, and resets everything.</string>
+    <string name="pin_forgot">Forgot it? Clearing OUSWIS Glass TV\'s data in Android Settings → Apps removes it, and resets everything.</string>
 
     <!-- Screensaver -->
     <string name="system_default">System default</string>
@@ -217,14 +217,14 @@
     <string name="cant_start_screensaver">This TV can\'t start the screensaver on demand</string>
 
     <!-- Updates -->
-    <string name="update_available">Koolest %s is available. Update it in Koolest settings.</string>
+    <string name="update_available">OUSWIS Glass TV %s is available. Update it in OUSWIS settings.</string>
     <string name="update_check_failed">Couldn\'t check for updates. Check the connection.</string>
-    <string name="up_to_date">Koolest is up to date</string>
-    <string name="allow_installs">Turn on Koolest in the next list, then press Updates again</string>
+    <string name="up_to_date">OUSWIS Glass TV is up to date</string>
+    <string name="allow_installs">Turn on OUSWIS Glass TV in the next list, then press Updates again</string>
     <string name="no_settings_page">This TV didn’t open its settings</string>
     <!-- Android 9 and older: no way to ask for Home directly. %1$s: the launcher that has it now. -->
-    <string name="clear_defaults_hint">%1$s is the default home: choose “Clear defaults”, then press Home and pick Koolest</string>
-    <string name="pick_home_hint">Pick Koolest, then “Always”</string>
+    <string name="clear_defaults_hint">%1$s is the default home: choose “Clear defaults”, then press Home and pick OUSWIS Glass TV</string>
+    <string name="pick_home_hint">Pick OUSWIS Glass TV, then “Always”</string>
     <string name="home_outranked">This TV’s own launcher always gets Home first: switch on Home button instead</string>
     <string name="update_download_failed">Couldn\'t download the update. Check the connection and try again.</string>
     <string name="update_install_failed">Update failed to install</string>
@@ -290,20 +290,20 @@
     <string name="remote_buttons">Remote buttons</string>
     <string name="remote_add">Add a button</string>
     <string name="remote_press">Now press the button on your remote</string>
-    <string name="remote_not_received">Koolest didn\'t get that button. Your TV probably keeps it for itself.</string>
+    <string name="remote_not_received">OUSWIS Glass TV didn\'t get that button. Your TV probably keeps it for itself.</string>
     <string name="remote_core">This button can\'t be changed</string>
-    <string name="remote_generic">This remote sends the same signal for several buttons, so Koolest can\'t tell them apart.</string>
+    <string name="remote_generic">This remote sends the same signal for several buttons, so OUSWIS Glass TV can\'t tell them apart.</string>
     <string name="remote_tv">As usual</string>
     <string name="remote_none">Nothing</string>
     <string name="remote_an_app">Open an app…</string>
     <string name="remote_menu">App menu</string>
-    <string name="remote_home">Koolest home</string>
+    <string name="remote_home">OUSWIS Glass TV home</string>
     <string name="remote_android_settings">Android settings</string>
     <string name="remote_does">What it does</string>
     <string name="remote_where">Where it works</string>
-    <string name="remote_only_koolest">Only in Koolest</string>
+    <string name="remote_only_koolest">Only in OUSWIS Glass TV</string>
     <string name="remote_everywhere">Everywhere</string>
-    <string name="remote_needs_service">Turn on \"Koolest: Home button\" to use it everywhere</string>
+    <string name="remote_needs_service">Turn on \"OUSWIS Glass TV: Home button\" to use it everywhere</string>
     <string name="remote_rename">Rename</string>
     <string name="remote_forget">Forget this button</string>
     <string name="remote_button_n">Button %1$d</string>
@@ -324,15 +324,15 @@
     <string name="made_by">Made by</string>
     <string name="whats_new">What\'s new</string>
     <string name="whats_new_in">What\'s new in %s</string>
-    <string name="support_koolest">Support Koolest</string>
+    <string name="support_koolest">Original project</string>
     <string name="scan_with_phone">Scan with your phone</string>
     <string name="website">Website</string>
     <string name="source_code">Source code</string>
     <string name="license">License</string>
-    <string name="whats_new_notes">• Apps with several channels, like SmartTube, get a home row per channel. Turn each on or off in Koolest settings → Home screen → Rows.\n• The top bar and the menu are real glass: they show what\'s behind them as it moves.\n• The home screen and settings are much smoother on slower TVs.\n• Light theme: pictures keep their colours, text reads better, and the menu\'s icons are in full colour.\n• Remote buttons that send the same code are told apart, and there\'s an optional Smooth volume.\n• Fixes for the PIN lock, in-app updates and Continue watching.</string>
+    <string name="whats_new_notes">• The first OUSWIS Glass TV release, built on the open-source Koolest TV Launcher.\n• A full Arabic, right-to-left interface.</string>
     <!-- Smooth volume (#46) -->
     <string name="smooth_volume">Smooth volume</string>
-    <string name="smooth_volume_warning">Holding Volume will change it smoothly. In return:\n\n• Home takes about a second: the TV\'s own home screen shows first, then Koolest.\n• Remote buttons set to work everywhere only work inside Koolest.\n\nTurn it off again to get instant Home back.</string>
+    <string name="smooth_volume_warning">Holding Volume will change it smoothly. In return:\n\n• Home takes about a second: the TV\'s own home screen shows first, then OUSWIS Glass TV.\n• Remote buttons set to work everywhere only work inside OUSWIS Glass TV.\n\nTurn it off again to get instant Home back.</string>
     <string name="smooth_volume_turn_on">Turn on</string>
     <string name="smooth_volume_keep_off">Keep it off</string>
 </resources>

@@ -1437,10 +1437,10 @@ class MainActivity : Activity() {
         fun qr(title: Int, vararg links: Pair<String, String>, at: Int) = { qrPage(getString(title), links.toList()) { about(at) } }
         showPage(getString(R.string.about), listOf(
             page(getString(R.string.version), myVersion()) {},
-            page(getString(R.string.made_by), "Parsa Kamalipour") {},
+            page(getString(R.string.made_by), "OUSWIS · Koolest (Parsa Kamalipour) · Plume (aradhyas8)") {},
             page(getString(R.string.whats_new)) { whatsNew { about(2) } },
             page(getString(R.string.support_koolest), getString(R.string.scan_with_phone),
-                qr(R.string.support_koolest, "GitHub Sponsors" to SPONSORS_URL, "Buy Me a Coffee" to COFFEE_URL, at = 3)),
+                qr(R.string.support_koolest, "Koolest TV Launcher" to UPSTREAM_URL, at = 3)),
             page(getString(R.string.website), SITE_URL.removePrefix("https://"), qr(R.string.website, "" to SITE_URL, at = 4)),
             page(getString(R.string.source_code), "GitHub", qr(R.string.source_code, "" to "https://github.com/$REPO", at = 5)),
             page(getString(R.string.license), "GPL-3.0") {},
@@ -3155,7 +3155,7 @@ class MainActivity : Activity() {
                 // confirm screen also get, through their own installer.
                 val apk = UpdateFile.file(this)
                 try {
-                    openStream("https://github.com/$REPO/releases/download/v$ver/Koolest.apk").use { input ->
+                    openStream("https://github.com/$REPO/releases/download/v$ver/$APK_NAME").use { input ->
                         apk.outputStream().use { input.copyTo(it) }
                     }
                 } catch (e: Exception) {
@@ -3172,7 +3172,7 @@ class MainActivity : Activity() {
                 installer.openSession(id).use { session ->
                     try {
                         apk.inputStream().use { input ->
-                            session.openWrite("Koolest.apk", 0, apk.length()).use { out ->
+                            session.openWrite(APK_NAME, 0, apk.length()).use { out ->
                                 input.copyTo(out)
                                 session.fsync(out)
                             }
@@ -4361,7 +4361,7 @@ class MainActivity : Activity() {
         const val SMOOTH_VOLUME_ROW = 35
         const val ABOUT_ROW = 100 // never an index into renderSettings' list: settingsHome opens about() instead
         /** Each language by its own name; "" (the TV's language) is added in front where they're listed. */
-        val LANGUAGES = linkedMapOf("en" to "English", "fr" to "Français", "fa" to "فارسی")
+        val LANGUAGES = linkedMapOf("ar" to "العربية", "en" to "English", "fr" to "Français", "fa" to "فارسی")
         const val ADB_SETUP_ROW = 24
         const val ONLY_LAUNCHER_ROW = 25
         const val DATES_ROW = 26
@@ -4427,15 +4427,17 @@ class MainActivity : Activity() {
         /** Minutes between folder photos. */
         val PHOTO_EVERY = listOf(1, 5, 10, 15, 30, 60, 1440)
         const val CHOSEN = "✓"
-        const val SITE_URL = "https://koolest.parsakp.com"
+        const val SITE_URL = "https://github.com/vipkash13-prog/OUSWIS-Glass-TV"
+        const val UPSTREAM_URL = "https://github.com/KoolestTVLauncher/Koolest-TV-Launcher" // GPL-3.0 original this is built on
+        const val APK_NAME = "OUSWIS-Glass-TV.apk" // the asset every release carries; the in-app updater downloads it
         const val SPONSORS_URL = "https://github.com/sponsors/benymaxparsa"
         const val COFFEE_URL = "https://buymeacoffee.com/parsakamalipour"
-        const val REPO = "KoolestTVLauncher/Koolest-TV-Launcher" // this repo's releases, which the in-app updater installs
+        const val REPO = "vipkash13-prog/OUSWIS-Glass-TV" // this repo's releases, which the in-app updater installs
         const val ACCENT = 0xFFF0454A.toInt() // 30nama red: progress, switches on, the current PIN box
         const val UNSPLASH = "online:Unsplash photos" // a new photo every "Photo changes", see onlinePhoto
         const val PHOTO_TRIES = 6
         const val RAIL_GAP = 12 // dp between the menu's groups: Search/Home, the apps, All apps
-        const val UPDATE_STATUS = "dev.koolest.UPDATE_STATUS"
+        const val UPDATE_STATUS = "io.ouswis.glasstv.UPDATE_STATUS"
         const val WRITE_EPG ="com.android.providers.tv.permission.WRITE_EPG_DATA"
         /** Opened from the top bar instead (Android TV's, and the phone one that some TV boxes have). */
         val SETTINGS_APPS = setOf("com.android.tv.settings", "com.android.settings")

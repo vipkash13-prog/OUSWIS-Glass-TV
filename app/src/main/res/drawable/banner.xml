@@ -1,9 +1,29 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- OUSWIS Glass TV banner: a glowing violet-to-blue play mark on deep night blue. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
     android:width="320dp"
     android:height="180dp"
     android:viewportWidth="32"
     android:viewportHeight="18">
-    <path android:fillColor="#1E2024" android:pathData="M0,0h32v18h-32z" />
-    <path android:fillColor="#FFFFFF" android:pathData="M16,4l-6,5h2v5h3v-3h2v3h3v-5h2z" />
+    <path android:pathData="M0,0h32v18h-32z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="linear" android:startX="0" android:startY="0" android:endX="32" android:endY="18"
+                android:startColor="#FF0B0F2A" android:endColor="#FF1B1150" />
+        </aapt:attr>
+    </path>
+    <!-- Soft glow behind the mark. -->
+    <path android:pathData="M16,9m-7,0a7,7 0,1 1,14 0a7,7 0,1 1,-14 0">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="radial" android:centerX="16" android:centerY="9" android:gradientRadius="7"
+                android:startColor="#667C3AED" android:endColor="#007C3AED" />
+        </aapt:attr>
+    </path>
+    <path android:pathData="M12.5,4.2L21.5,9L12.5,13.8Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="linear" android:startX="12.5" android:startY="4.2" android:endX="21.5" android:endY="13.8"
+                android:startColor="#FF8B5CF6" android:endColor="#FF3B82F6" />
+        </aapt:attr>
+    </path>
+    <path android:fillColor="#FF0B0F2A" android:pathData="M14.6,7.4L17.6,9L14.6,10.6Z" />
 </vector>

@@ -1,8 +1,8 @@
 <resources>
-    <string name="override_desc">Ouvre Koolest chaque fois que l’écran d’accueil de Google TV s’affiche, pour que le bouton Accueil mène ici. Fait aussi fonctionner les boutons de la télécommande réglés pour agir partout (Réglages Koolest → Ce téléviseur → Boutons de la télécommande) ; les autres boutons passent sans changement.</string>
+    <string name="override_desc">Ouvre OUSWIS Glass TV chaque fois que l’écran d’accueil de Google TV s’affiche, pour que le bouton Accueil mène ici. Fait aussi fonctionner les boutons de la télécommande réglés pour agir partout (Réglages OUSWIS Glass TV → Ce téléviseur → Boutons de la télécommande) ; les autres boutons passent sans changement.</string>
 
     <!-- Home screen -->
-    <string name="settings_title">Réglages Koolest</string>
+    <string name="settings_title">Réglages OUSWIS Glass TV</string>
     <string name="all_apps">Toutes les applis</string>
     <string name="cd_network">Réglages réseau</string>
     <string name="cd_settings">Paramètres</string>
@@ -141,15 +141,15 @@
     <string name="add_to_menu">Ajouter au menu</string>
 
     <!-- Home button and the adb shortcuts -->
-    <string name="home_off_hint">Désactivez « Koolest: Home button » dans Paramètres → Système → Accessibilité</string>
-    <string name="home_on_hint">Activez « Koolest: Home button » dans Paramètres → Système → Accessibilité</string>
+    <string name="home_off_hint">Désactivez « OUSWIS Glass TV: Home button » dans Paramètres → Système → Accessibilité</string>
+    <string name="home_on_hint">Activez « OUSWIS Glass TV: Home button » dans Paramètres → Système → Accessibilité</string>
     <string name="adb_setup_failed">La configuration n’a pas abouti. Réessayez.</string>
-    <string name="only_launcher_already">Koolest est déjà le seul lanceur</string>
+    <string name="only_launcher_already">OUSWIS Glass TV est déjà le seul lanceur</string>
     <string name="only_launcher_failed">Le téléviseur n’a pas désactivé son lanceur. Réessayez.</string>
     <string name="adb_allow">Si le téléviseur le demande, cochez « Toujours autoriser » et choisissez Autoriser</string>
     <string name="adb_denied">Le téléviseur ne l’a pas autorisé. Réessayez et choisissez Autoriser.</string>
     <string name="tv_didnt_allow">Le téléviseur ne l’a pas autorisé. Réessayez.</string>
-    <string name="adb_help">Koolest passe par le débogage réseau du téléviseur, qui est désactivé.\n\n1. Paramètres → Système → À propos : appuyez 7 fois sur OK sur « Build de l’OS Android TV ».\n2. Paramètres → Système → Options pour les développeurs : activez le débogage USB, et le débogage réseau s’il est proposé.\n3. Revenez et choisissez Réessayer.\n\nVous pouvez ensuite désactiver le débogage ; le changement reste.</string>
+    <string name="adb_help">OUSWIS Glass TV passe par le débogage réseau du téléviseur, qui est désactivé.\n\n1. Paramètres → Système → À propos : appuyez 7 fois sur OK sur « Build de l’OS Android TV ».\n2. Paramètres → Système → Options pour les développeurs : activez le débogage USB, et le débogage réseau s’il est proposé.\n3. Revenez et choisissez Réessayer.\n\nVous pouvez ensuite désactiver le débogage ; le changement reste.</string>
     <string name="turn_on_debugging">Activer le débogage</string>
     <string name="open_dev_options">Ouvrir les options pour les développeurs</string>
     <string name="try_again">Réessayer</string>
@@ -172,7 +172,7 @@
     <string name="every_hour">Chaque heure</string>
     <string name="every_day">Chaque jour</string>
     <string name="photos">Photos</string>
-    <string name="need_photos">Koolest a besoin d’accéder aux photos pour afficher vos dossiers</string>
+    <string name="need_photos">OUSWIS Glass TV a besoin d’accéder aux photos pour afficher vos dossiers</string>
     <string name="no_photos">Aucune photo trouvée. Copiez-en sur le téléviseur ou branchez une clé USB avec des photos.</string>
     <plurals name="n_photos">
         <item quantity="one">%d photo</item>
@@ -198,9 +198,9 @@
     <string name="choose_pin">Choisissez un code</string>
     <string name="enter_again">Saisissez-le à nouveau</string>
     <string name="pins_mismatch">Les codes ne correspondent pas. Choisissez-en un à nouveau.</string>
-    <string name="layout_locked">Disposition verrouillée. Les réglages Koolest et les changements de l’accueil demandent maintenant le code.</string>
+    <string name="layout_locked">Disposition verrouillée. Les réglages OUSWIS Glass TV et les changements de l’accueil demandent maintenant le code.</string>
     <string name="pin_keys_hint">▲ ▼ changer  ·  ◀ ▶ déplacer  ·  OK valider. Les touches numériques marchent aussi.</string>
-    <string name="pin_forgot">Oublié ? Effacer les données de Koolest dans Paramètres Android → Applis le supprime, et réinitialise tout.</string>
+    <string name="pin_forgot">Oublié ? Effacer les données de OUSWIS Glass TV dans Paramètres Android → Applis le supprime, et réinitialise tout.</string>
 
     <!-- Screensaver -->
     <string name="system_default">Par défaut du système</string>
@@ -219,13 +219,13 @@
     <string name="cant_start_screensaver">Ce téléviseur ne peut pas lancer l’économiseur à la demande</string>
 
     <!-- Updates -->
-    <string name="update_available">Koolest %s est disponible. Mettez-le à jour dans les réglages Koolest.</string>
+    <string name="update_available">OUSWIS Glass TV %s est disponible. Mettez-le à jour dans les réglages OUSWIS Glass TV.</string>
     <string name="update_check_failed">Impossible de rechercher les mises à jour. Vérifiez la connexion.</string>
-    <string name="up_to_date">Koolest est à jour</string>
-    <string name="allow_installs">Activez Koolest dans la liste suivante, puis appuyez de nouveau sur Mises à jour</string>
+    <string name="up_to_date">OUSWIS Glass TV est à jour</string>
+    <string name="allow_installs">Activez OUSWIS Glass TV dans la liste suivante, puis appuyez de nouveau sur Mises à jour</string>
     <string name="no_settings_page">Ce téléviseur n’a pas ouvert ses paramètres</string>
-    <string name="clear_defaults_hint">%1$s est l’accueil par défaut : choisissez « Effacer les valeurs par défaut », puis appuyez sur Accueil et choisissez Koolest</string>
-    <string name="pick_home_hint">Choisissez Koolest, puis « Toujours »</string>
+    <string name="clear_defaults_hint">%1$s est l’accueil par défaut : choisissez « Effacer les valeurs par défaut », puis appuyez sur Accueil et choisissez OUSWIS Glass TV</string>
+    <string name="pick_home_hint">Choisissez OUSWIS Glass TV, puis « Toujours »</string>
     <string name="home_outranked">Le lanceur de ce téléviseur reçoit toujours Accueil en premier : activez plutôt Bouton Accueil</string>
     <string name="update_download_failed">Impossible de télécharger la mise à jour. Vérifiez la connexion et réessayez.</string>
     <string name="update_install_failed">La mise à jour n’a pas pu s’installer</string>
@@ -290,20 +290,20 @@
     <string name="remote_buttons">Boutons de la télécommande</string>
     <string name="remote_add">Ajouter un bouton</string>
     <string name="remote_press">Appuyez maintenant sur le bouton de la télécommande</string>
-    <string name="remote_not_received">Koolest n’a pas reçu ce bouton. Votre téléviseur le garde sans doute pour lui.</string>
+    <string name="remote_not_received">OUSWIS Glass TV n’a pas reçu ce bouton. Votre téléviseur le garde sans doute pour lui.</string>
     <string name="remote_core">Ce bouton ne peut pas être modifié</string>
-    <string name="remote_generic">Cette télécommande envoie le même signal pour plusieurs boutons : Koolest ne peut pas les distinguer.</string>
+    <string name="remote_generic">Cette télécommande envoie le même signal pour plusieurs boutons : OUSWIS Glass TV ne peut pas les distinguer.</string>
     <string name="remote_tv">Comme d’habitude</string>
     <string name="remote_none">Rien</string>
     <string name="remote_an_app">Ouvrir une appli…</string>
     <string name="remote_menu">Menu de l’appli</string>
-    <string name="remote_home">Accueil Koolest</string>
+    <string name="remote_home">Accueil OUSWIS Glass TV</string>
     <string name="remote_android_settings">Paramètres Android</string>
     <string name="remote_does">Ce qu’il fait</string>
     <string name="remote_where">Où il fonctionne</string>
-    <string name="remote_only_koolest">Seulement dans Koolest</string>
+    <string name="remote_only_koolest">Seulement dans OUSWIS Glass TV</string>
     <string name="remote_everywhere">Partout</string>
-    <string name="remote_needs_service">Activez « Koolest: Home button » pour l’utiliser partout</string>
+    <string name="remote_needs_service">Activez « OUSWIS Glass TV: Home button » pour l’utiliser partout</string>
     <string name="remote_rename">Renommer</string>
     <string name="remote_forget">Oublier ce bouton</string>
     <string name="remote_button_n">Bouton %1$d</string>
@@ -324,15 +324,15 @@
     <string name="made_by">Créé par</string>
     <string name="whats_new">Nouveautés</string>
     <string name="whats_new_in">Nouveautés de la version %s</string>
-    <string name="support_koolest">Soutenir Koolest</string>
+    <string name="support_koolest">Projet d\'origine</string>
     <string name="scan_with_phone">Scannez avec votre téléphone</string>
     <string name="website">Site web</string>
     <string name="source_code">Code source</string>
     <string name="license">Licence</string>
-    <string name="whats_new_notes">• Les applis qui ont plusieurs chaînes, comme SmartTube, ont une rangée par chaîne. Activez ou désactivez chacune dans Réglages Koolest → Écran d’accueil → Rangées.\n• La barre du haut et le menu sont du vrai verre : ils montrent ce qui passe derrière eux.\n• L’écran d’accueil et les réglages sont beaucoup plus fluides sur les téléviseurs lents.\n• Thème clair : les images gardent leurs couleurs, le texte se lit mieux et les icônes du menu sont en couleur.\n• Les boutons de la télécommande qui envoient le même code sont distingués, et le Volume fluide est offert en option.\n• Corrections pour le verrouillage par code, les mises à jour et Continuer à regarder.</string>
+    <string name="whats_new_notes">• Première version d\'OUSWIS Glass TV, basée sur le projet libre Koolest TV Launcher.\n• Interface arabe complète, de droite à gauche.</string>
     <!-- Smooth volume (#46) -->
     <string name="smooth_volume">Volume fluide</string>
-    <string name="smooth_volume_warning">Maintenir Volume le changera en continu. En échange :\n\n• Accueil prend environ une seconde : l’écran d’accueil de la télé s’affiche d’abord, puis Koolest.\n• Les boutons de la télécommande réglés pour fonctionner partout ne marchent que dans Koolest.\n\nDésactivez-le pour retrouver un Accueil instantané.</string>
+    <string name="smooth_volume_warning">Maintenir Volume le changera en continu. En échange :\n\n• Accueil prend environ une seconde : l’écran d’accueil de la télé s’affiche d’abord, puis OUSWIS Glass TV.\n• Les boutons de la télécommande réglés pour fonctionner partout ne marchent que dans OUSWIS Glass TV.\n\nDésactivez-le pour retrouver un Accueil instantané.</string>
     <string name="smooth_volume_turn_on">Activer</string>
     <string name="smooth_volume_keep_off">Laisser désactivé</string>
 </resources>

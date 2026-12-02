@@ -62,7 +62,7 @@
     </queries>
 
     <application
-        android:label="Koolest TV Launcher"
+        android:label="OUSWIS Glass TV"
         android:banner="@drawable/banner"
         android:icon="@drawable/banner"
         android:supportsRtl="true"
@@ -144,7 +144,7 @@
         <service
             android:name=".MediaListener"
             android:exported="true"
-            android:label="Koolest now playing"
+            android:label="OUSWIS Glass TV: now playing"
             android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
             <intent-filter>
                 <action android:name="android.service.notification.NotificationListenerService" />
@@ -155,7 +155,7 @@
         <service
             android:name=".HomeOverride"
             android:exported="false"
-            android:label="Koolest: Home button"
+            android:label="OUSWIS Glass TV: Home button"
             android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
             <intent-filter>
                 <action android:name="android.accessibilityservice.AccessibilityService" />

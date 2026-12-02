@@ -1,0 +1,92 @@
+name: Build APK
+
+# Every push to a feature branch builds a signed preview APK and publishes it as a pre-release with a direct link.
+# A push to main only checks that it builds. An official release (tag v<versionName>, the one the in-app updater
+# installs) is made only by running this workflow by hand on main with "official" ticked.
+on:
+  push:
+    branches: [main, 'feature/**']
+  workflow_dispatch:
+    inputs:
+      official:
+        description: 'Publish an official release (main only)'
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: apk-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      OUSWIS_VERSION_CODE: ${{ github.run_number }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+
+      - name: Unit tests
+        run: ./gradlew testSideloadDebugUnitTest
+
+      # The fixed release key. Without it no APK is published: an APK signed with another key would not install
+      # over the official one later.
+      - name: Signing key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.OUSWIS_KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            echo "::error::Missing secret OUSWIS_KEYSTORE_BASE64 (and the password/alias secrets). Add them in Settings > Secrets and variables > Actions."
+            exit 1
+          fi
+          echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
+          echo "OUSWIS_KEYSTORE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+
+      - name: Release APK
+        env:
+          OUSWIS_STORE_PASSWORD: ${{ secrets.OUSWIS_STORE_PASSWORD }}
+          OUSWIS_KEY_ALIAS: ${{ secrets.OUSWIS_KEY_ALIAS }}
+          OUSWIS_KEY_PASSWORD: ${{ secrets.OUSWIS_KEY_PASSWORD }}
+        run: ./gradlew assembleSideloadRelease
+
+      # Proves the APK carries the fixed key, not the debug fallback.
+      - name: Check signature
+        run: |
+          apk=$(ls app/build/outputs/apk/sideload/release/*.apk | head -1)
+          cp "$apk" OUSWIS-Glass-TV.apk
+          signer=$("$ANDROID_HOME"/build-tools/$(ls "$ANDROID_HOME"/build-tools | sort -V | tail -1)/apksigner verify --print-certs OUSWIS-Glass-TV.apk)
+          echo "$signer"
+          echo "$signer" | grep -q "CN=OUSWIS Glass TV" || { echo "::error::APK is not signed with the OUSWIS release key"; exit 1; }
+          echo "VERSION_NAME=$(grep -oP 'versionName = "\K[^"]+' app/build.gradle.kts)" >> "$GITHUB_ENV"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: OUSWIS-Glass-TV-${{ github.run_number }}
+          path: OUSWIS-Glass-TV.apk
+          retention-days: 1
+
+      - name: Preview release (feature branches)
+        if: startsWith(github.ref, 'refs/heads/feature/')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="preview-${{ github.run_number }}"
+          gh release create "$tag" OUSWIS-Glass-TV.apk --prerelease --target "$GITHUB_SHA" \
+            --title "Preview ${{ github.run_number }} (${GITHUB_REF_NAME})" \
+            --notes "Test build from ${GITHUB_REF_NAME} @ ${GITHUB_SHA::7}, versionCode ${{ github.run_number }}. Not an official release."
+
+      - name: Official release (main, by hand)
+        if: github.ref == 'refs/heads/main' && inputs.official
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "v$VERSION_NAME" OUSWIS-Glass-TV.apk --target "$GITHUB_SHA" \
+            --title "OUSWIS Glass TV $VERSION_NAME" --notes "versionCode ${{ github.run_number }}"

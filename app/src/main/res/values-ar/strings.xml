@@ -1,0 +1,349 @@
+<resources>
+    <string name="override_desc">يفتح OUSWIS Glass TV كلما ظهرت الشاشة الرئيسية لجهاز التلفاز، فيصل زر الرئيسية إلى هنا. ويشغّل أيضاً أزرار الريموت التي ضبطتها لتعمل في كل مكان (الإعدادات ← هذا التلفاز ← أزرار الريموت)، وتمر بقية الأزرار كما هي.</string>
+
+    <!-- Home screen -->
+    <string name="settings_title">إعدادات OUSWIS</string>
+    <string name="all_apps">كل التطبيقات</string>
+    <string name="cd_network">إعدادات الشبكة</string>
+    <string name="cd_settings">الإعدادات</string>
+    <string name="search">بحث</string>
+    <string name="home">الرئيسية</string>
+    <string name="row_continue">متابعة المشاهدة</string>
+    <string name="row_apps">التطبيقات</string>
+    <string name="row_consoles">الأجهزة والمداخل</string>
+    <string name="feels">الإحساس %s</string>
+    <string name="tip_move">تلميح: اضغط مطولاً على موافق فوق تطبيق لإعادة ترتيب الصف</string>
+    <string name="no_search">البحث غير متاح على هذا التلفاز</string>
+
+    <!-- Hold menus and editing the apps row -->
+    <string name="open">فتح</string>
+    <string name="unlock_to_edit">افتح القفل للتعديل…</string>
+    <string name="move">نقل</string>
+    <string name="remove_from_row">إزالة من الصف</string>
+    <string name="removed_from_row">أزيل من الصف، وما زال في كل التطبيقات.</string>
+    <string name="app_info">معلومات التطبيق</string>
+    <string name="uninstall">إلغاء التثبيت</string>
+    <string name="first_in_row">ضعه أولاً في الصف</string>
+    <string name="added_to_menu">أضيف إلى القائمة</string>
+    <string name="hide_from_home">إخفاء من الرئيسية</string>
+    <string name="hidden_from_home">أخفي من الشاشة الرئيسية</string>
+    <string name="open_app">فتح التطبيق</string>
+    <string name="turn_apps_row_on">شغّل صف التطبيقات أولاً</string>
+    <string name="moving_hint">نقل:  ◀ ▶ تحريك  ·  موافق للتثبيت</string>
+    <string name="editing_hint">تعديل صف التطبيقات:  موافق للالتقاط والإفلات  ·  ◀ ▶ تحريك  ·  رجوع للإنهاء</string>
+
+    <!-- All apps sort -->
+    <string name="sort_home">ترتيب الرئيسية</string>
+    <string name="sort_az">أبجدي</string>
+    <string name="most_used">الأكثر استخداماً</string>
+    <string name="sort_recent">المستخدمة مؤخراً</string>
+    <string name="sort_installed">المثبتة مؤخراً</string>
+
+    <!-- Settings groups -->
+    <string name="look">المظهر</string>
+    <string name="look_hint">اللغة، السمة، الخلفية</string>
+    <string name="home_screen">الشاشة الرئيسية</string>
+    <string name="home_screen_hint">الصفوف، التطبيقات</string>
+    <string name="continue_hint">العروض</string>
+    <string name="weather">الطقس</string>
+    <string name="weather_hint">الوحدات، المكان</string>
+    <string name="screensaver">شاشة التوقف</string>
+    <string name="screensaver_hint">المعرض، الساعة، الطقس</string>
+    <string name="this_tv">هذا التلفاز</string>
+    <string name="this_tv_hint">زر الرئيسية، التحديثات</string>
+
+    <!-- Settings rows and their values -->
+    <string name="language">اللغة</string>
+    <string name="tv_language">مثل لغة التلفاز</string>
+    <string name="rearrange_apps">إعادة ترتيب التطبيقات</string>
+    <string name="theme">السمة</string>
+    <string name="light">فاتحة</string>
+    <string name="dark">داكنة</string>
+    <string name="auto">تلقائية</string>
+    <string name="light_wallpaper">خلفية الوضع الفاتح</string>
+    <string name="dark_wallpaper">خلفية الوضع الداكن</string>
+    <string name="soften_photos">تنعيم الصور</string>
+    <string name="photo_changes">تغيير الصورة</string>
+    <string name="app_order">ترتيب التطبيقات</string>
+    <string name="your_order">ترتيبك</string>
+    <string name="apps_shown">التطبيقات الظاهرة</string>
+    <string name="all">الكل</string>
+    <string name="n_of_m">%1$d من %2$d</string>
+    <string name="app_names">أسماء التطبيقات</string>
+    <string name="on_focus">عند التحديد</string>
+    <string name="always">دائماً</string>
+    <string name="never">أبداً</string>
+    <string name="logo_colours">ألوان الشعارات</string>
+    <string name="colour">ملونة</string>
+    <string name="plain">سادة</string>
+    <string name="shows_per_app">العروض لكل تطبيق</string>
+    <string name="hidden_shows">العروض المخفية</string>
+    <string name="none">لا شيء</string>
+    <string name="show_n">عرض %d</string>
+    <plurals name="n_off">
+        <item quantity="zero">%d متوقف</item>
+        <item quantity="one">%d متوقف</item>
+        <item quantity="two">%d متوقفان</item>
+        <item quantity="few">%d متوقفة</item>
+        <item quantity="many">%d متوقفاً</item>
+        <item quantity="other">%d متوقف</item>
+    </plurals>
+    <string name="units">الوحدات</string>
+    <string name="location">الموقع</string>
+    <string name="automatic">تلقائي</string>
+    <string name="downloading">جارٍ التنزيل…</string>
+    <string name="gallery">المعرض</string>
+    <string name="preview">معاينة</string>
+    <string name="when_it_starts">متى تبدأ</string>
+    <string name="home_button">زر الرئيسية</string>
+    <string name="default_home">الواجهة الافتراضية</string>
+    <string name="yes">نعم</string>
+    <string name="set">ضبط</string>
+    <string name="updates">التحديثات</string>
+    <string name="updating">جارٍ التحديث…</string>
+    <string name="checking">جارٍ الفحص…</string>
+    <string name="get_version">تنزيل %s</string>
+    <string name="version_latest">%s، الأحدث</string>
+    <string name="pin_lock">قفل بالرمز</string>
+    <string name="menu_apps">تطبيقات القائمة</string>
+    <plurals name="n_apps">
+        <item quantity="zero">%d تطبيق</item>
+        <item quantity="one">تطبيق واحد</item>
+        <item quantity="two">تطبيقان</item>
+        <item quantity="few">%d تطبيقات</item>
+        <item quantity="many">%d تطبيقاً</item>
+        <item quantity="other">%d تطبيق</item>
+    </plurals>
+    <string name="rows">الصفوف</string>
+    <string name="all_on">كلها مفعّلة</string>
+    <string name="keep_home_working">إبقاء زر الرئيسية يعمل</string>
+    <string name="done">تم</string>
+    <string name="set_up">إعداد</string>
+    <string name="only_launcher">الواجهة الوحيدة</string>
+    <string name="dates">التواريخ</string>
+    <string name="gregorian">ميلادي</string>
+    <string name="both_separate">كلاهما، منفصلان</string>
+    <string name="both_one_tile">كلاهما، في بطاقة واحدة</string>
+    <string name="persian">فارسي</string>
+    <string name="both">كلاهما</string>
+    <string name="music">الموسيقى</string>
+    <string name="now_playing">يُشغَّل الآن</string>
+    <string name="starts_after">تبدأ بعد</string>
+    <string name="tv_sleeps_after">ينام التلفاز بعد</string>
+    <string name="top_bar_date">تاريخ الشريط العلوي</string>
+    <string name="on">تشغيل</string>
+    <string name="off">إيقاف</string>
+    <string name="show">إظهار</string>
+    <string name="shown">ظاهر</string>
+    <string name="hidden">مخفي</string>
+    <string name="apps_in_row">التطبيقات في الصف</string>
+    <string name="move_or_remove">نقل أو إزالة</string>
+    <string name="add_an_app">إضافة تطبيق…</string>
+    <string name="move_up">نقل للأعلى</string>
+    <string name="move_down">نقل للأسفل</string>
+    <string name="channels">القنوات</string>
+    <string name="move_channels_apart">نقل القنوات كلٌّ على حدة</string>
+    <string name="remove_from_menu">إزالة من القائمة</string>
+    <string name="add_to_menu">إضافة إلى القائمة</string>
+
+    <!-- Home button and the adb shortcuts -->
+    <string name="home_off_hint">أوقف «OUSWIS Glass TV: زر الرئيسية» من الإعدادات ← النظام ← تسهيل الاستخدام</string>
+    <string name="home_on_hint">شغّل «OUSWIS Glass TV: زر الرئيسية» من الإعدادات ← النظام ← تسهيل الاستخدام</string>
+    <string name="adb_setup_failed">لم يكتمل الإعداد. حاول مجدداً.</string>
+    <string name="only_launcher_already">OUSWIS Glass TV هو الواجهة الوحيدة بالفعل</string>
+    <string name="only_launcher_failed">لم يُوقف التلفاز واجهته. حاول مجدداً.</string>
+    <string name="adb_allow">إذا سألك التلفاز، حدّد «السماح دائماً» ثم اختر سماح</string>
+    <string name="adb_denied">لم يسمح التلفاز بذلك. حاول مجدداً واختر سماح.</string>
+    <string name="tv_didnt_allow">لم يسمح التلفاز بذلك. حاول مجدداً.</string>
+    <string name="adb_help">يقوم OUSWIS Glass TV بهذا عبر تصحيح الأخطاء الشبكي في التلفاز، وهو متوقف.\n\n١. الإعدادات ← النظام ← حول: اضغط موافق على «إصدار نظام التلفاز» ٧ مرات.\n٢. الإعدادات ← النظام ← خيارات المطور: شغّل تصحيح الأخطاء عبر الكابل، وتصحيح الأخطاء الشبكي إن وُجد.\n٣. عد إلى هنا واختر حاول مجدداً.\n\nيمكنك إيقاف تصحيح الأخطاء بعدها، ويبقى التغيير.</string>
+    <string name="turn_on_debugging">شغّل تصحيح الأخطاء</string>
+    <string name="open_dev_options">افتح خيارات المطور</string>
+    <string name="try_again">حاول مجدداً</string>
+
+    <!-- Wallpapers -->
+    <string name="wp_pure_black">أسود خالص</string>
+    <string name="wp_soft_white">أبيض ناعم</string>
+    <string name="wp_rockies_day">جبال روكي (نهاراً)</string>
+    <string name="wp_rockies_dusk">جبال روكي (غروباً)</string>
+    <string name="wp_unsplash">صور من الإنترنت</string>
+    <string name="folder_name">مجلد: %s</string>
+    <string name="add_from_phone">إضافة من الهاتف…</string>
+    <string name="choose_from_tv">اختر مجلداً على هذا التلفاز…</string>
+    <string name="remove_photo_more">إزالة صورة…</string>
+    <string name="light_wallpaper_title">خلفية الوضع الفاتح</string>
+    <string name="dark_wallpaper_title">خلفية الوضع الداكن</string>
+    <string name="folder_photo_changes">تغيير صورة المجلد</string>
+    <string name="every_minute">كل دقيقة</string>
+    <string name="every_n_min">كل %d دقيقة</string>
+    <string name="every_hour">كل ساعة</string>
+    <string name="every_day">كل يوم</string>
+    <string name="photos">الصور</string>
+    <string name="need_photos">يحتاج OUSWIS Glass TV إذن الوصول إلى الصور ليعرض مجلداتك</string>
+    <string name="no_photos">لم توجد صور. انسخ بعضها إلى التلفاز أو وصّل ذاكرة فيها صور.</string>
+    <plurals name="n_photos">
+        <item quantity="zero">%d صورة</item>
+        <item quantity="one">صورة واحدة</item>
+        <item quantity="two">صورتان</item>
+        <item quantity="few">%d صور</item>
+        <item quantity="many">%d صورة</item>
+        <item quantity="other">%d صورة</item>
+    </plurals>
+    <string name="choose_folder">اختر مجلداً</string>
+    <string name="remove_photo">إزالة صورة</string>
+    <string name="delete_q">حذف «%s»؟</string>
+    <string name="cancel">إلغاء</string>
+    <string name="delete">حذف</string>
+    <string name="need_network">وصّل التلفاز بالشبكة أولاً</string>
+    <string name="waiting_photo">بانتظار صورة…</string>
+    <string name="added_photo">أضيفت «%s». أرسل أخرى، أو اضغط تم.</string>
+    <string name="upload_failed">تعذّر تشغيل صفحة الرفع</string>
+    <string name="scan_hint">امسح الرمز بهاتفك، ويجب أن يكون على شبكة التلفاز نفسها.</string>
+    <string name="add_from_your_phone">أضف من هاتفك</string>
+
+    <!-- PIN lock -->
+    <string name="enter_pin">أدخل الرمز</string>
+    <string name="too_many_tries">محاولات كثيرة. حاول بعد %d ثانية.</string>
+    <string name="wrong_pin">رمز خاطئ</string>
+    <string name="choose_pin">اختر رمزاً</string>
+    <string name="enter_again">أدخله مرة أخرى</string>
+    <string name="pins_mismatch">الرمزان غير متطابقين. اختر رمزاً من جديد.</string>
+    <string name="layout_locked">قُفل الترتيب. الإعدادات وتغييرات الشاشة الرئيسية تحتاج الرمز الآن.</string>
+    <string name="pin_keys_hint">▲ ▼ تغيير  ·  ◀ ▶ تحريك  ·  موافق للإدخال. أزرار الأرقام تعمل أيضاً.</string>
+    <string name="pin_forgot">نسيته؟ مسح بيانات OUSWIS Glass TV من إعدادات التلفاز ← التطبيقات يزيله ويعيد ضبط كل شيء.</string>
+
+    <!-- Screensaver -->
+    <string name="system_default">افتراضي النظام</string>
+    <string name="gallery_paintings">لوحات المعرض</string>
+    <string name="your_photos">صورك</string>
+    <string name="choose_gallery_here">اختر «المعرض» شاشةً للتوقف من هنا</string>
+    <string name="no_notification_page">لا توجد في هذا التلفاز صفحة للوصول إلى الإشعارات</string>
+    <string name="n_min">%d دقيقة</string>
+    <string name="n_h">%d ساعة</string>
+    <string name="n_h_min">%1$d ساعة و%2$d دقيقة</string>
+    <string name="screensaver_starts_after">تبدأ شاشة التوقف بعد</string>
+    <string name="setup_keep_home_first">اضبط «إبقاء زر الرئيسية يعمل» في هذا التلفاز أولاً</string>
+    <string name="no_allow_page">لا توجد في هذا التلفاز صفحة للسماح بذلك</string>
+    <string name="downloading_paintings">جارٍ تنزيل لوحات المعرض (%s)…</string>
+    <string name="paintings_failed">تعذّر تنزيل اللوحات. تحقق من الاتصال وحاول مجدداً.</string>
+    <string name="cant_start_screensaver">هذا التلفاز لا يشغّل شاشة التوقف عند الطلب</string>
+
+    <!-- Updates -->
+    <string name="update_available">الإصدار %s من OUSWIS Glass TV متاح. حدّثه من الإعدادات.</string>
+    <string name="update_check_failed">تعذّر فحص التحديثات. تحقق من الاتصال.</string>
+    <string name="up_to_date">OUSWIS Glass TV محدَّث</string>
+    <string name="allow_installs">فعّل OUSWIS Glass TV في القائمة التالية، ثم اضغط التحديثات مجدداً</string>
+    <string name="no_settings_page">لم يفتح التلفاز إعداداته</string>
+    <string name="clear_defaults_hint">%1$s هو الواجهة الافتراضية: اختر «مسح الإعدادات الافتراضية»، ثم اضغط الرئيسية واختر OUSWIS Glass TV</string>
+    <string name="pick_home_hint">اختر OUSWIS Glass TV، ثم «دائماً»</string>
+    <string name="home_outranked">واجهة هذا التلفاز تأخذ زر الرئيسية أولاً دائماً: شغّل زر الرئيسية بدلاً من ذلك</string>
+    <string name="update_download_failed">تعذّر تنزيل التحديث. تحقق من الاتصال وحاول مجدداً.</string>
+    <string name="update_install_failed">فشل تثبيت التحديث</string>
+
+    <!-- Weather location -->
+    <string name="city_hint">اكتب اسم مدينة، ثم ابحث</string>
+    <string name="weather_location">موقع الطقس</string>
+    <string name="searching">جارٍ البحث…</string>
+    <string name="search_failed">تعذّر البحث. تحقق من الاتصال وحاول مجدداً.</string>
+    <string name="no_places">لا توجد أماكن باسم «%s».</string>
+
+    <!-- Continue watching -->
+    <string name="no_watch_sources">لا توجد تطبيقات مثبتة تدعم متابعة المشاهدة</string>
+    <string name="sep">" · "</string>
+    <string name="season_episode">م%1$s · ح%2$s</string>
+    <string name="time_left_h">بقي %1$d ساعة و%2$d دقيقة</string>
+    <string name="time_left_min">بقي %d دقيقة</string>
+    <string name="almost_done">أوشك على الانتهاء</string>
+
+    <!-- Weather words (WMO codes) and the screensaver's weather card -->
+    <string name="wx_clear">صحو</string>
+    <string name="wx_partly">غائم جزئياً</string>
+    <string name="wx_cloudy">غائم</string>
+    <string name="wx_fog">ضباب</string>
+    <string name="wx_drizzle">رذاذ</string>
+    <string name="wx_rain">مطر</string>
+    <string name="wx_snow">ثلج</string>
+    <string name="wx_storm">عاصفة رعدية</string>
+    <string name="ss_feels_range">الإحساس %1$s  ·  العظمى %2$s  الصغرى %3$s</string>
+    <string name="now">الآن</string>
+    <string name="today">اليوم</string>
+    <string name="humidity">الرطوبة</string>
+    <string name="wind">الرياح %s</string>
+    <string name="rain_today">مطر اليوم</string>
+    <string name="uv">الأشعة فوق البنفسجية · %s</string>
+    <string name="air">الهواء · %s</string>
+    <string name="sunrise">الشروق</string>
+    <string name="sunset">الغروب</string>
+    <string name="kmh">%d كم/س</string>
+    <string name="mph">%d ميل/س</string>
+    <string-array name="compass">
+        <item>ش</item>
+        <item>ش ق</item>
+        <item>ق</item>
+        <item>ج ق</item>
+        <item>ج</item>
+        <item>ج غ</item>
+        <item>غ</item>
+        <item>ش غ</item>
+    </string-array>
+    <string name="uv_low">منخفضة</string>
+    <string name="moderate">معتدلة</string>
+    <string name="uv_high">مرتفعة</string>
+    <string name="uv_very_high">مرتفعة جداً</string>
+    <string name="uv_extreme">شديدة</string>
+    <string name="aqi_good">جيد</string>
+    <string name="aqi_poor">ضعيف</string>
+    <string name="aqi_unhealthy">غير صحي</string>
+    <string name="aqi_hazardous">خطر</string>
+
+    <!-- Remote buttons (Settings → This TV) -->
+    <string name="remote_buttons">أزرار الريموت</string>
+    <string name="remote_add">إضافة زر</string>
+    <string name="remote_press">اضغط الآن الزر في الريموت</string>
+    <string name="remote_not_received">لم يصل الزر إلى OUSWIS Glass TV. غالباً يحتفظ به التلفاز لنفسه.</string>
+    <string name="remote_core">لا يمكن تغيير هذا الزر</string>
+    <string name="remote_generic">هذا الريموت يرسل الإشارة نفسها لعدة أزرار، فلا يمكن التمييز بينها.</string>
+    <string name="remote_tv">كالمعتاد</string>
+    <string name="remote_none">لا شيء</string>
+    <string name="remote_an_app">فتح تطبيق…</string>
+    <string name="remote_menu">قائمة التطبيق</string>
+    <string name="remote_home">رئيسية OUSWIS</string>
+    <string name="remote_android_settings">إعدادات النظام</string>
+    <string name="remote_does">ماذا يفعل</string>
+    <string name="remote_where">أين يعمل</string>
+    <string name="remote_only_koolest">داخل OUSWIS فقط</string>
+    <string name="remote_everywhere">في كل مكان</string>
+    <string name="remote_needs_service">شغّل «OUSWIS Glass TV: زر الرئيسية» ليعمل في كل مكان</string>
+    <string name="remote_rename">إعادة تسمية</string>
+    <string name="remote_forget">انسَ هذا الزر</string>
+    <string name="remote_button_n">الزر %1$d</string>
+    <string name="not_installed">غير مثبت</string>
+    <string name="remote_hint">وظائف الأزرار</string>
+    <string name="remote_empty">امنح زراً في الريموت وظيفة جديدة: اختر إضافة زر، ثم اضغط ذلك الزر.</string>
+    <string name="remote_name_title">سمِّ هذا الزر</string>
+    <string name="remote_name_why">التلفاز لا يذكر ما هذا الزر. أعطه اسماً تعرفه، مثل الكلمة المطبوعة عليه.</string>
+    <string name="remote_name_hint">مثلاً: نتفليكس</string>
+    <string name="remote_reset">إعادة ضبط كل الأزرار</string>
+    <string name="remote_reset_why">يعود كل زر إلى وظيفته السابقة، وتُزال الأزرار التي أضفتها من هذه القائمة.</string>
+    <string name="remote_reset_do">إعادة الضبط</string>
+    <string name="remote_reset_keep">احتفظ بأزراري</string>
+
+    <!-- About -->
+    <string name="about">حول</string>
+    <string name="about_hint">الإصدار، المصدر، الترخيص</string>
+    <string name="version">الإصدار</string>
+    <string name="made_by">التطوير</string>
+    <string name="whats_new">ما الجديد</string>
+    <string name="whats_new_in">ما الجديد في %s</string>
+    <string name="support_koolest">المشروع الأصلي</string>
+    <string name="scan_with_phone">امسح بهاتفك</string>
+    <string name="website">الموقع</string>
+    <string name="source_code">الكود المصدري</string>
+    <string name="license">الترخيص</string>
+    <string name="whats_new_notes">• أول إصدار من OUSWIS Glass TV، مبني على مشروع Koolest TV Launcher المفتوح المصدر.\n• واجهة عربية كاملة من اليمين إلى اليسار.</string>
+
+    <!-- Smooth volume -->
+    <string name="smooth_volume">صوت متدرج</string>
+    <string name="smooth_volume_warning">سيتغير الصوت بتدرج عند الضغط المطول على أزرار الصوت. في المقابل:\n\n• يستغرق زر الرئيسية نحو ثانية: تظهر شاشة التلفاز الأصلية أولاً، ثم OUSWIS Glass TV.\n• الأزرار المضبوطة لتعمل في كل مكان لن تعمل إلا داخل OUSWIS Glass TV.\n\nأوقفه لتستعيد زر الرئيسية الفوري.</string>
+    <string name="smooth_volume_turn_on">تشغيل</string>
+    <string name="smooth_volume_keep_off">إبقاؤه متوقفاً</string>
+</resources>

@@ -1,3 +1,20 @@
+# OUSWIS Glass TV
+
+An Arabic-first Android TV launcher with a glass design, made for TV boxes such as the MECOOL KM2 Plus Deluxe.
+
+**This is a modified version of [Koolest TV Launcher](https://github.com/KoolestTVLauncher/Koolest-TV-Launcher) 2.7.0**
+(commit ddbc7df), itself based on [Plume Launcher](https://github.com/aradhyas8/Plume_Launcher). Changes started
+on 2026-12-02 and are listed in the commit history of this repository. Like the original, OUSWIS Glass TV is free
+software under the [GNU General Public License v3.0](LICENSE). "Koolest" is the name of the original project and
+is used here only to credit it.
+
+- Application ID: `io.ouswis.glasstv`
+- APKs: [Releases](https://github.com/vipkash13-prog/OUSWIS-Glass-TV/releases)
+
+---
+
+The original project's README follows.
+
 <p align="center"><img src="docs/logo.svg" alt="Koolest logo" width="112"></p>
 
 <h1 align="center">Koolest TV Launcher</h1>

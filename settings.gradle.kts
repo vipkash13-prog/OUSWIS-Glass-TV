@@ -13,5 +13,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "koolest-tv-launcher"
+rootProject.name = "ouswis-glass-tv"
 include(":app")
