@@ -15,8 +15,11 @@ evidence() {
   adb shell dumpsys window windows > "$OUT/windows.txt" 2>&1
   adb exec-out screencap -p > "$OUT/screen.png" 2>/dev/null
   adb logcat -d > "$OUT/logcat.txt" 2>&1
+  echo "--- focused view and its parents ---"
+  python3 "$HERE/focus.py" chain < "$OUT/activity-top.txt"
+  echo "--- settings panel shown: $(python3 "$HERE/focus.py" visible settingsScrim < "$OUT/activity-top.txt"), all apps shown: $(python3 "$HERE/focus.py" visible allApps < "$OUT/activity-top.txt")"
   echo "--- OUSWIS log lines and crashes ---"
-  grep -E 'OUSWIS|FATAL EXCEPTION|AndroidRuntime' "$OUT/logcat.txt" | head -80
+  grep -E 'OUSWIS|Koolest|FATAL EXCEPTION|AndroidRuntime|^\\s+at ' "$OUT/logcat.txt" | head -80
 }
 fail() { echo "FAIL: $*"; evidence; exit 1; }
 pass() { echo "ok: $*"; }
@@ -76,5 +79,6 @@ pass "OK on the featured spot's button acts"
 key KEYCODE_BACK
 
 echo "ALL REMOTE CHECKS PASSED"
-evidence > /dev/null
-grep -E 'OUSWIS' "$OUT/logcat.txt" | head -40
+adb logcat -d > "$OUT/logcat.txt" 2>&1
+echo "--- OUSWIS log lines (matches, Xtream, weather) ---"
+grep -E 'OUSWIS|Koolest' "$OUT/logcat.txt" | head -60

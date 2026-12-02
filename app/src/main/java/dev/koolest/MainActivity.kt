@@ -355,7 +355,7 @@ class MainActivity : Activity() {
         }
         buildRail()
         buildDash() // OUSWIS Glass TV's home, over Koolest's (whose rail and rows stay built but hidden)
-        ui.post { dashHome()?.requestFocus() }
+        dash.post { claimFocus() }
         // Top end: network, Android settings, Koolest settings. Round, lit on focus.
         for ((id, action) in listOf<Pair<Int, () -> Unit>>(
             R.id.wifi to { unlock { openSettings(Settings.ACTION_WIFI_SETTINGS) } },
@@ -377,7 +377,7 @@ class MainActivity : Activity() {
         // focusing Android's pick (a top button). Start at the rows instead, as on a TV. Posted, so Android still
         // treats that press as just "show focus" (were something focused already, it would also move or click).
         window.decorView.viewTreeObserver.addOnTouchModeChangeListener { touch ->
-            if (!touch && !navigated && settingsScrim.visibility != View.VISIBLE && allApps.visibility != View.VISIBLE) ui.post { dashHome()?.requestFocus() }
+            if (!touch && settingsScrim.visibility != View.VISIBLE && allApps.visibility != View.VISIBLE) ui.post { claimFocus() }
         }
 
         val reopen = prefs.getInt("reopen_row", -1) // a theme or language change rebuilt the screen
@@ -3528,6 +3528,7 @@ class MainActivity : Activity() {
             val arabic = Locale.getDefault().language == "ar"
             ouswisIo.execute {
                 val list = try { Matches.load(arabic) } catch (e: Exception) { null }
+                android.util.Log.i("OUSWIS", "matches: ${list?.size ?: "failed"} ${Matches.lastError}")
                 if (list != null) { OUSWIS_MATCHES = list; OUSWIS_MATCH_STATE = "ok" }
                 else if (OUSWIS_MATCH_STATE != "ok") { OUSWIS_MATCH_STATE = "error"; OUSWIS_MATCHES_AT = now - 8 * 60_000L } // again in 2 minutes
                 ui.post { dashMatches(); if (dashTab == "sport") dashRow() }
@@ -3633,19 +3634,25 @@ class MainActivity : Activity() {
             clipToPadding = false
         }
         content.addView(dash, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        // Koolest's full-screen art layer stays off here: posters (with their own lettering) showed behind the top bar.
+        hero.visibility = View.GONE
+        // A dark band behind the top bar, so the clock and sections read over any wallpaper.
+        dash.addView(View(this).apply {
+            background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(0xF20B0F2A.toInt(), 0xB30B0F2A.toInt(), 0x000B0F2A))
+        }, FrameLayout.LayoutParams(MATCH_PARENT, dp(110)))
 
         // Top bar: logo, sections, clock.
         dash.addView(LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
             addView(ImageView(context).apply { setImageResource(R.drawable.ic_logo) }, LinearLayout.LayoutParams(dp(30), dp(30)))
-            addView(txt("", 18f, bold = true).apply {
+            addView(txt("", 15f, bold = true).apply {
                 text = android.text.SpannableString("OUSWIS Glass TV").apply {
                     setSpan(android.text.style.ForegroundColorSpan(0xFFA78BFA.toInt()), 7, 15, 0)
                 }
                 setPadding(dp(8), 0, 0, 0)
                 textDirection = View.TEXT_DIRECTION_LTR
             })
-        }, at(30, 22, 190, 34))
+        }, FrameLayout.LayoutParams(WRAP_CONTENT, dp(34)).apply { leftMargin = dp(26); topMargin = dp(22) })
         val nav = LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
             background = glassBg(20)
@@ -3653,9 +3660,9 @@ class MainActivity : Activity() {
         }
         listOf("home" to R.string.dash_home, "movies" to R.string.dash_movies, "series" to R.string.dash_series,
             "sport" to R.string.dash_sport, "apps" to R.string.row_apps, "settings" to R.string.cd_settings).forEach { (key, name) ->
-            val pill = txt(getString(name), 12.5f, bold = true).apply {
+            val pill = txt(getString(name), 12f, bold = true).apply {
                 gravity = Gravity.CENTER
-                setPadding(dp(14), 0, dp(14), 0)
+                setPadding(dp(12), 0, dp(12), 0)
                 if (key == "home" || key == "settings") {
                     val icon = getDrawable(if (key == "home") R.drawable.rail_home else R.drawable.rail_gear)!!.mutate()
                     icon.setBounds(0, 0, dp(14), dp(14))
@@ -3676,7 +3683,7 @@ class MainActivity : Activity() {
             navPills[key] = pill
             nav.addView(pill, LinearLayout.LayoutParams(WRAP_CONTENT, dp(30)).apply { setMargins(dp(2), 0, dp(2), 0) })
         }
-        dash.addView(nav, FrameLayout.LayoutParams(WRAP_CONTENT, dp(38)).apply { gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL; topMargin = dp(20); leftMargin = dp(-40) })
+        dash.addView(nav, FrameLayout.LayoutParams(WRAP_CONTENT, dp(38)).apply { gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL; topMargin = dp(20); leftMargin = dp(10) })
         dash.addView(LinearLayout(this).apply {
             id = R.id.dashClock
             orientation = LinearLayout.VERTICAL
@@ -3767,6 +3774,22 @@ class MainActivity : Activity() {
 
         setTab("home", focus = false)
         dashDate(); dashWeather(); dashPrayer(); dashHero(); dashMatches(); dashDock()
+    }
+
+    private fun inDash(v: View): Boolean = ::dash.isInitialized && generateSequence(v) { it.parent as? View }.any { it === dash }
+
+    /** Gives the home's first item focus unless an overlay is open or focus is already somewhere on the home. */
+    private fun claimFocus() {
+        if (!::dash.isInitialized || settingsScrim.visibility == View.VISIBLE || allApps.visibility == View.VISIBLE) return
+        if (currentFocus?.let(::inDash) == true) return
+        val target = dashHome()
+        val took = target?.requestFocus() == true
+        android.util.Log.i("OUSWIS", "focus: ${if (took) resources.getResourceEntryName(target!!.id) else "refused"} (was $currentFocus)")
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus && ::dash.isInitialized) dash.post { claimFocus() }
     }
 
     private fun setTab(tab: String, focus: Boolean = true) {
@@ -3992,11 +4015,7 @@ class MainActivity : Activity() {
         card.addView(txt(getString(if (todays.isNotEmpty() || shown.isEmpty()) R.string.dash_matches_today else R.string.row_matches) + "  🏆", 13f, bold = true).apply { gravity = Gravity.END },
             LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         if (shown.isEmpty()) {
-            card.addView(txt(getString(when (OUSWIS_MATCH_STATE) {
-                "loading" -> R.string.dash_loading
-                "error" -> R.string.dash_matches_error
-                else -> R.string.dash_matches_none
-            }), 12f, alpha = 0.85f, lines = 4).apply { gravity = Gravity.CENTER }, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+            card.addView(txt(matchNote(), 11f, alpha = 0.85f, lines = 6).apply { gravity = Gravity.CENTER }, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
         } else shown.forEachIndexed { i, m ->
             if (i > 0) card.addView(View(this).apply { setBackgroundColor(0x26FFFFFF) }, LinearLayout.LayoutParams(MATCH_PARENT, dp(1)).apply { setMargins(dp(4), dp(2), dp(4), dp(2)) })
             val at = java.time.Instant.ofEpochMilli(m.kickoff).atZone(zone)
@@ -4033,6 +4052,12 @@ class MainActivity : Activity() {
         if (hadFocus) findViewById<View>(R.id.dashAllMatches)?.requestFocus()
     }
 
+    private fun matchNote(): String = when (OUSWIS_MATCH_STATE) {
+        "loading" -> getString(R.string.dash_loading)
+        "error" -> getString(R.string.dash_matches_error) + Matches.lastError.takeIf { it.isNotEmpty() }?.let { "\n$it" }.orEmpty()
+        else -> getString(R.string.dash_matches_none)
+    }
+
     /** The row under the featured spot: films and series (Home), films, series, or matches (Sport). */
     private fun dashRow() {
         val row = findViewById<LinearLayout>(R.id.dashRow) ?: return
@@ -4053,7 +4078,7 @@ class MainActivity : Activity() {
         row.removeAllViews()
         if (items.isEmpty()) {
             empty.visibility = View.VISIBLE
-            empty.text = if (dashTab == "sport") getString(when (OUSWIS_MATCH_STATE) { "loading" -> R.string.dash_loading; "error" -> R.string.dash_matches_error; else -> R.string.dash_matches_none })
+            empty.text = if (dashTab == "sport") matchNote()
                 else if (xtream() == null) getString(R.string.dash_x_none) else xtreamNote()
             return
         }
@@ -4594,6 +4619,7 @@ class MainActivity : Activity() {
 
     /** Focus moved: open or close the menu, glide its row and track into place, rewind the row left, update the billboard. */
     private fun onHomeFocus(@Suppress("UNUSED_PARAMETER") old: View?, v: View?) {
+        if (v != null && inDash(v)) { if (railOpen) setRail(false); return } // OUSWIS home: none of Koolest's rail, rows or billboard
         val inRail = (v?.parent as? View)?.parent === railItems
         if (inRail != railOpen) setRail(inRail)
         val row = rowOf(v)
@@ -4952,6 +4978,7 @@ class MainActivity : Activity() {
     /** Cross-fades the billboard art to [art] (no dip to the wallpaper between cards); [swap] sharpens the same picture in place. */
     private fun showArt(art: Bitmap?, swap: Boolean = false) {
         val wallpaper = findViewById<View>(R.id.wallpaper)
+        if (::dash.isInitialized) { wallpaper.visibility = View.VISIBLE; return } // the OUSWIS home keeps its wallpaper
         updateBackdrop(art ?: wallpaperBmp)
         if (art == null) {
             wallpaper.visibility = View.VISIBLE

@@ -158,29 +158,47 @@ internal object Matches {
         return name
     }
 
+    /** Why the last load found nothing, as "league: error" (shown on the card when every competition failed). */
+    @Volatile var lastError = ""
+
+    /** One competition's scoreboard for today and the next 7 days, in one request (a whole month timed out). */
+    private fun scoreboard(league: String, from: LocalDate): JSONObject {
+        fun day(d: LocalDate) = "%04d%02d%02d".format(d.year, d.monthValue, d.dayOfMonth)
+        val url = "https://site.api.espn.com/apis/site/v2/sports/soccer/$league/scoreboard?dates=${day(from.minusDays(1))}-${day(from.plusDays(7))}&limit=200"
+        val c = (URL(url).openConnection() as HttpURLConnection).apply {
+            connectTimeout = 10000
+            readTimeout = 20000
+            setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android TV) OUSWIS-Glass-TV")
+            setRequestProperty("Accept", "application/json")
+        }
+        try {
+            val code = c.responseCode
+            if (code != 200) throw java.io.IOException("HTTP $code")
+            return JSONObject(c.inputStream.use { it.readBytes().decodeToString() })
+        } finally {
+            c.disconnect()
+        }
+    }
+
     /** Live matches and the next 7 days', soonest first, at most [limit]; null if no competition answered. */
     fun load(arabic: Boolean, limit: Int = 30, now: Long = System.currentTimeMillis()): List<Match>? {
-        val zone = ZoneId.systemDefault()
-        val today = LocalDate.now(zone)
-        val months = listOf(today, today.plusDays(7)).map { "%04d%02d".format(it.year, it.monthValue) }.distinct()
+        val today = LocalDate.now(ZoneId.systemDefault())
+        val errors = java.util.concurrent.ConcurrentLinkedQueue<String>()
         val pool = Executors.newFixedThreadPool(4)
         try {
             val jobs = LEAGUES.map { league ->
                 pool.submit(Callable<List<Match>?> {
-                    var answered = false
-                    val found = months.flatMap { month ->
-                        try {
-                            parse(fetchJson("https://site.api.espn.com/apis/site/v2/sports/soccer/$league/scoreboard?dates=$month&limit=1000"), league, arabic, now)
-                                .also { answered = true }
-                        } catch (e: Exception) {
-                            android.util.Log.w("OUSWIS", "matches $league: $e")
-                            emptyList()
-                        }
+                    try {
+                        parse(scoreboard(league, today), league, arabic, now)
+                    } catch (e: Exception) {
+                        android.util.Log.w("OUSWIS", "matches $league: $e")
+                        errors += "$league: ${e.javaClass.simpleName}${e.message?.let { ": " + it.take(60) }.orEmpty()}"
+                        null
                     }
-                    if (answered) found else null
                 })
             }
-            val results = jobs.map { try { it.get(25, TimeUnit.SECONDS) } catch (e: Exception) { null } }
+            val results = jobs.map { try { it.get(40, TimeUnit.SECONDS) } catch (e: Exception) { errors += "timeout: $e"; null } }
+            lastError = if (results.all { it == null }) errors.firstOrNull().orEmpty() else ""
             if (results.all { it == null }) return null // no competition answered: a failure, not an empty schedule
             return results.filterNotNull().flatten().distinctBy { it.key }.sortedBy { it.kickoff }.take(limit)
         } finally {
@@ -222,6 +240,31 @@ internal object Matches {
 
 // ---------------------------------------------------------------- Xtream catalogue
 
+/** Panel titles carry tags ("FR - ", "AR-SUBS - ", "|NF|", "(IT)"): shown without them; Arabic ones ranked first. */
+internal object Titles {
+    // Language codes and quality tags only, so real words ("NCIS - Origins", "الهيبة - العودة") are kept.
+    private const val TAG = "(?:[A-Z]{2,3}|4K|8K|UHD|FHD|HD|VIP|NEW|MULTI)(?:[-_ ]?(?:SUBS?|DUB|MULTI|4K|HD))?"
+    private val LEAD = Regex("^(?:\\s*(?:[\\[|(]\\s*$TAG\\s*[\\]|)]\\s*[-–:|•]?|$TAG\\s*[-–:|•]))+\\s*")
+    private val TRAIL = Regex("(?:\\s*\\((?:[A-Z]{2,3}|\\d{4})\\))+\\s*$")
+    private val ARABIC_LETTERS = Regex("[\\u0600-\\u06FF]")
+    private val AR_TAG = Regex("^\\s*[\\[|(]?\\s*(?:AR|ARA|ARB|ARAB|ARABIC)\\s*[\\]|)]?\\s*[-–:|•]|عربي|مدبلج", RegexOption.IGNORE_CASE)
+    private val AR_SUBS = Regex("^\\s*[\\[|(]?\\s*AR[-_ ]?SUBS?\\b|مترجم", RegexOption.IGNORE_CASE)
+
+    fun clean(raw: String): String {
+        val out = TRAIL.replace(LEAD.replace(raw, ""), "").trim()
+        return out.ifEmpty { raw.trim() }
+    }
+
+    fun arabicCategory(name: String) = ARABIC_LETTERS.containsMatchIn(name) || Regex("(?i)\\barab(ic)?\\b|^\\s*AR\\b").containsMatchIn(name)
+
+    /** 2: Arabic (Arabic title, AR tag, or Arabic category); 1: Arabic subtitles; 0: the rest. */
+    fun arabicRank(raw: String, arabicCategory: Boolean): Int = when {
+        AR_SUBS.containsMatchIn(raw) -> if (ARABIC_LETTERS.containsMatchIn(clean(raw))) 2 else 1
+        ARABIC_LETTERS.containsMatchIn(raw) || AR_TAG.containsMatchIn(raw) || arabicCategory -> 2
+        else -> 0
+    }
+}
+
 /** The person's own Xtream Codes account, entered in settings. */
 internal class XtreamAccount(server: String, val user: String, val pass: String) {
     /** "http://host:port", without a trailing slash; http:// is added when no scheme was typed. */
@@ -259,9 +302,10 @@ internal object Xtream {
         false
     }
 
-    /** Category ids whose names mark them as adult, for [kind] "vod" or "series". */
-    private fun hiddenCategories(a: XtreamAccount, kind: String): Set<String> = try {
-        val out = HashSet<String>()
+    /** Category ids that are adult (left out) and that are Arabic (shown first), for [kind] "vod" or "series". */
+    private fun categories(a: XtreamAccount, kind: String): Pair<Set<String>, Set<String>> = try {
+        val hidden = HashSet<String>()
+        val arabic = HashSet<String>()
         JsonReader(InputStreamReader(open(a.api("get_${kind}_categories")), Charsets.UTF_8)).use { r ->
             r.beginArray()
             while (r.hasNext()) {
@@ -274,13 +318,14 @@ internal object Xtream {
                     else -> r.skipValue()
                 }
                 r.endObject()
-                if (ADULT.containsMatchIn(name)) out += id
+                if (ADULT.containsMatchIn(name)) hidden += id
+                else if (Titles.arabicCategory(name)) arabic += id
             }
             r.endArray()
         }
-        out
+        hidden to arabic
     } catch (e: Exception) {
-        emptySet()
+        emptySet<String>() to emptySet()
     }
 
     /**
@@ -288,8 +333,9 @@ internal object Xtream {
      * never sits in memory at once. Adult categories and titles are left out.
      */
     fun newest(a: XtreamAccount, series: Boolean, limit: Int = 20): List<XItem> {
-        val hidden = hiddenCategories(a, if (series) "series" else "vod")
-        val best = java.util.PriorityQueue<XItem>(limit + 1, compareBy<XItem> { it.time })
+        val (hidden, arabicCats) = categories(a, if (series) "series" else "vod")
+        // The newest [limit] of each kind: Arabic (name, tag or category), Arabic-subtitled, and the rest; Arabic first.
+        val best = List(3) { java.util.PriorityQueue<XItem>(limit + 1, compareBy<XItem> { it.time }) }
         JsonReader(InputStreamReader(open(a.api(if (series) "get_series" else "get_vod_streams")), Charsets.UTF_8)).use { r ->
             if (r.peek() != JsonToken.BEGIN_ARRAY) return emptyList()
             r.beginArray()
@@ -306,8 +352,9 @@ internal object Xtream {
                     }
                 }
                 r.endObject()
-                val name = f["name"].orEmpty().trim()
-                if (name.isEmpty() || f["category_id"] in hidden || ADULT.containsMatchIn(name)) continue
+                val raw = f["name"].orEmpty().trim()
+                if (raw.isEmpty() || f["category_id"] in hidden || ADULT.containsMatchIn(raw)) continue
+                val name = Titles.clean(raw)
                 val item = XItem(
                     id = (if (series) f["series_id"] else f["stream_id"]).orEmpty(),
                     name = name,
@@ -321,12 +368,13 @@ internal object Xtream {
                     series = series,
                 )
                 if (item.id.isEmpty()) continue
-                best += item
-                if (best.size > limit) best.poll()
+                val rank = Titles.arabicRank(raw, f["category_id"] in arabicCats)
+                best[rank] += item
+                if (best[rank].size > limit) best[rank].poll()
             }
             r.endArray()
         }
-        return best.sortedByDescending { it.time }
+        return best.reversed().flatMap { q -> q.sortedByDescending { it.time } }.take(limit)
     }
 
     /** A series' episodes, season by season. */

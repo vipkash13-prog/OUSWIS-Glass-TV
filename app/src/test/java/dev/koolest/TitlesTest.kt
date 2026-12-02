@@ -1,0 +1,28 @@
+package dev.koolest
+
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+class TitlesTest {
+    @Test fun tagsGo() {
+        assertEquals("The Good Boss", Titles.clean("AR-SUBS - The Good Boss (2026) (IT)"))
+        assertEquals("Joyeux Noël, Mr. Plankton", Titles.clean("FR - Joyeux Noël, Mr. Plankton"))
+        assertEquals("On the Hunt", Titles.clean("NF - On the Hunt"))
+        assertEquals("Dune: Part Two", Titles.clean("|EN| Dune: Part Two"))
+        assertEquals("Wednesday", Titles.clean("4K - Wednesday"))
+    }
+
+    @Test fun wordsStay() {
+        assertEquals("NCIS - Origins", Titles.clean("NCIS - Origins"))
+        assertEquals("الهيبة - العودة", Titles.clean("الهيبة - العودة"))
+        assertEquals("AR", Titles.clean("AR")) // nothing left: keep it as it was
+    }
+
+    @Test fun arabicFirst() {
+        assertEquals(2, Titles.arabicRank("الاختيار 3", false))
+        assertEquals(2, Titles.arabicRank("AR - Al Hayba", false))
+        assertEquals(1, Titles.arabicRank("AR-SUBS - The Good Boss", false))
+        assertEquals(2, Titles.arabicRank("Some film", true))
+        assertEquals(0, Titles.arabicRank("FR - Mickey, Noël", false))
+    }
+}
