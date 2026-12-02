@@ -1264,7 +1264,8 @@ class MainActivity : Activity() {
         settingsScrim.visibility = View.GONE // instant: a dozen key paths read "visible" as "open"
         if (Build.VERSION.SDK_INT >= 31) listOf(findViewById<View>(R.id.home), allApps).forEach { it.setRenderEffect(null) }
         homeFocusable(allApps.visibility != View.VISIBLE) // the PIN can open over All apps
-        (panelFrom?.takeIf { it.isAttachedToWindow } ?: findViewById(R.id.launcherSettings)).requestFocus()
+        // Back where it opened from; if that item was rebuilt meanwhile, the home's first item.
+        (panelFrom?.takeIf { it.isAttachedToWindow && it.isShown } ?: (if (::dash.isInitialized) dashHome() else null) ?: findViewById(R.id.launcherSettings))?.requestFocus()
         panelFrom = null
     }
 
@@ -3647,7 +3648,14 @@ class MainActivity : Activity() {
 
     private fun buildDash() {
         val content = findViewById<FrameLayout>(R.id.content)
-        for (i in 0 until content.childCount) content.getChildAt(i).visibility = View.GONE // Koolest's own home: rail, rows, top bar
+        // Koolest's own home (rail, rows, top bar) stays built but hidden, and can never take the focus: a hidden view
+        // still accepts requestFocus, and Koolest's code asks for its buttons and rows in many places (closing a panel,
+        // a row loading), which left the remote driving something no one could see.
+        for (i in 0 until content.childCount) content.getChildAt(i).let {
+            it.visibility = View.GONE
+            it.isFocusable = false
+            (it as? ViewGroup)?.descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
+        }
         dash = FrameLayout(this).apply {
             layoutDirection = View.LAYOUT_DIRECTION_LTR // placed as on the design; the text inside is still Arabic
             clipChildren = false

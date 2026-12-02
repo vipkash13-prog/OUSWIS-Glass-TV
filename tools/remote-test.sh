@@ -195,8 +195,10 @@ if [ -f test-media.mp4 ]; then
   adb shell input keyevent KEYCODE_DPAD_CENTER; sleep 6
   for i in 1 2 3 4 5; do [ "$(visible settingsScrim)" = no ] && break; adb shell input keyevent KEYCODE_BACK; sleep 1.5; done
   [ "$(visible settingsScrim)" = no ] || fail "the settings panel did not close"
+  case "$(focus)" in dash*|FrameLayout*|LinearLayout*|TextView*) pass "after the panel closed, focus is on the home ($(focus))" ;; *) fail "after the panel closed, focus went to $(focus)" ;; esac
+  case "$(adb shell dumpsys activity top | python3 "$HERE/focus.py" chain | sed -n 2p)" in *" flags=G"*|*" flags=I"*) fail "focus sits inside a hidden part of the screen" ;; esac
   h=""
-  for i in $(seq 1 20); do h=$(adb logcat -d -s OUSWIS:I | grep -o 'hero: .*' | tail -1); [ -n "$h" ] && break; sleep 3; done
+  for i in $(seq 1 20); do h=$(adb logcat -d -s OUSWIS:I | grep -o 'hero: .* (1/[0-9]*)' | head -1); [ -n "$h" ] && break; sleep 3; done # the first featured title (it rotates)
   echo "$h"
   case "$h" in "hero: فيلم عربي "*) pass "Arabic first, shown without its tag ($h)" ;; *) fail "the first featured film should be the Arabic one, untagged: '$h' $(adb logcat -d -s OUSWIS:I | grep xtream | tail -2)" ;; esac
 
