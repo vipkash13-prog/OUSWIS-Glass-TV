@@ -428,4 +428,7 @@
     <string name="player_quality">الجودة</string>
     <string name="player_quality_plain">عادية</string>
     <string name="match_unknown_channel">لم تُحدَّد القناة الناقلة لهذه المباراة</string>
+    <string name="match_site_no_channel">الموقع لم يذكر القناة</string>
+    <string name="match_site_channel">القناة حسب الموقع: %1$s</string>
+    <string name="match_not_in_subscription">غير موجودة في اشتراكك</string>
 </resources>

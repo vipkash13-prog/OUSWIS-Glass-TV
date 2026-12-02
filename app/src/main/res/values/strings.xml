@@ -417,4 +417,7 @@
     <string name="player_quality">Quality</string>
     <string name="player_quality_plain">Standard</string>
     <string name="match_unknown_channel">The broadcasting channel for this match has not been determined</string>
+    <string name="match_site_no_channel">The site did not name the channel</string>
+    <string name="match_site_channel">Channel per the site: %1$s</string>
+    <string name="match_not_in_subscription">Not in your subscription</string>
 </resources>

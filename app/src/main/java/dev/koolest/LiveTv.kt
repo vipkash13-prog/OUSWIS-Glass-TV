@@ -121,7 +121,7 @@ internal object LiveMatch {
         return dedupe(ar.ifEmpty { all.filter { bein(it.name) } }, all.filter { bein(it.name) })
     }
 
-    private val BROADCASTERS = Regex("(?i)shahid|شاهد|mbc ?action|on ?sport|on ?time|ontime|al ?kass|الكاس|الكأس|abu ?dhabi|ad ?sport|أبوظبي|dubai ?sport|ksa ?sport|sharjah|oman ?sport|thmanyah|ثمانية|ssc|alkass|kuwait ?sport|bahrain ?sport|jordan ?sport")
+    private val BROADCASTERS = Regex("(?i)shahid|شاهد|mbc ?action|on ?sport|on ?time|ontime|al ?kass|الكاس|الكأس|abu ?dhabi|ad ?sport|أبوظبي|dubai ?sport|ksa ?sport|sharjah|oman ?sport|thmanyah|thamanyah|thmanya|ثمانية|ثمانيه|ssc|إس إس سي|اس اس سي|alkass|kuwait ?sport|bahrain ?sport|jordan ?sport")
 
     /** Arab channels that carry matches outside the sports sections too (Shahid, MBC Action, ON Sport...). */
     fun broadcaster(name: String) = BROADCASTERS.containsMatchIn(name)
@@ -270,15 +270,42 @@ internal object LiveTv {
 
     /** The subscription's copies of the first channel the sites name that it has: the exact name first, then the loose one. */
     fun carrier(names: List<String>, all: List<LiveChannel>): List<LiveChannel> {
-        for (pass in 0..1) {
+        for (pass in 0..2) {
             for (raw in names) {
-                val key = if (pass == 0) ChannelHints.hintKey(raw) else ChannelHints.looseKey(raw)
+                val key = when (pass) { 0 -> ChannelHints.hintKey(raw); 1 -> ChannelHints.looseKey(raw); else -> aliasKey(raw) }
                 if (key.length < 4) continue
-                val pool = all.filter { (if (pass == 0) ChannelHints.hintKey(it.name) else ChannelHints.looseKey(it.name)) == key }
+                val pool = all.filter { (when (pass) { 0 -> ChannelHints.hintKey(it.name); 1 -> ChannelHints.looseKey(it.name); else -> aliasKey(it.name) }) == key }
                 if (pool.isNotEmpty()) return pool.distinctBy { it.id }.sortedBy { copyRank(it.name) }
             }
         }
         return emptyList()
+    }
+
+    // The Arab sports networks under every spelling a site or a panel uses: Arabic or Latin letters, with or without
+    // "Sports", a country prefix, quality tags, Arabic-Indic digits.
+    private val FAMILIES = listOf(
+        "thmanyah" to Regex("thmanyah|thamanyah|thmanyh|thmanya|thamanya|thamaniya|thmaniya|ثمانيه"),
+        "ssc" to Regex("\\bssc\\b|اس اس سي|اس\\.? ?اس\\.? ?سي"),
+        "bein" to Regex("be ?in|بي ?ان"),
+        "adsports" to Regex("abu ?dhabi ?sports?|\\bad ?sports?|ابوظبي الرياضيه|ابو ظبي الرياضيه"),
+        "alkass" to Regex("al ?kass|الكاس"),
+        "dubaisports" to Regex("dubai ?sports?|دبي الرياضيه"),
+        "shahid" to Regex("shahid|شاهد"),
+    )
+    private val EXTRAS = listOf("extra" to Regex("\\bx?tra\\b|\\bextra\\b|اكسترا"), "max" to Regex("\\bmax\\b|ماكس"),
+        "premium" to Regex("premium|بريميوم"), "news" to Regex("\\bnews\\b|اخباري"), "plus" to Regex("\\bplus\\b|بلس"))
+
+    /** "THMANYAH 1 HD", "SA| Thmanyah Sports 1" and "ثمانية ١" are all "thmanyah1"; "" for a channel of no known network. */
+    fun aliasKey(name: String): String {
+        var n = MatchTitles.channelName(java.text.Normalizer.normalize(name, java.text.Normalizer.Form.NFKC)).lowercase(Locale.ROOT)
+        n = n.replace(Regex("[\\u064b-\\u065f\\u0640]"), "").replace('أ', 'ا').replace('إ', 'ا').replace('آ', 'ا')
+            .replace('ة', 'ه').replace('ى', 'ي')
+        n = buildString { for (ch in n) append(if (ch in '٠'..'٩') ('0' + (ch - '٠')) else if (ch in '۰'..'۹') ('0' + (ch - '۰')) else ch) }
+        val family = FAMILIES.firstOrNull { it.second.containsMatchIn(n) }?.first ?: return ""
+        val extras = EXTRAS.filter { it.second.containsMatchIn(n) }.joinToString("") { it.first }
+        // the channel's number: the first short one ("1080p" or a year is no channel number)
+        val number = Regex("\\d+").findAll(n).map { it.value }.firstOrNull { it.length <= 2 }?.trimStart('0').orEmpty()
+        return family + extras + number
     }
 
     /** A copy's label in the player's quality list: "HD", "FHD", "4K", "SD" (or "" when unmarked), with its provider prefix when it has one. */

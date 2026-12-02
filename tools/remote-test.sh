@@ -297,7 +297,7 @@ if [ -f test-media.mp4 ]; then
   want() { case $(( $1 % 4 )) in
     0|1) echo "site site=beIN SPORTS 1 names=AR| beIN SPORTS 1 HD / beIN SPORTS 1 FHD / AR| beIN SPORTS 1 SD / FR| beIN SPORTS 1 4K" ;;
     2) echo "site site=beIN SPORTS 4 names=AR| beIN SPORTS 4 HD" ;;
-    3) echo "site site=ثمانية 1 names=AR| ثمانية 1 HD" ;; esac; }
+    3) echo "site site=ثمانية 1 names=SA| THMANYAH 1 HD" ;; esac; }
   # OK on the focused match: its own channel plays at once; [quality] also switches to FHD in the player; Back returns.
   playmatch() {
     openmatch
@@ -385,8 +385,23 @@ if [ -f test-media.mp4 ]; then
   [ "$(visible settingsScrim)" = yes ] || fail "no channel named, but no line saying so"
   case "$(adb shell dumpsys window | grep -m1 'mCurrentFocus')" in *PlayerActivity*) fail "no channel named, yet something plays" ;; esac
   adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
-  adb shell cat /sdcard/ui.xml | grep -q -e 'لم تُحدَّد القناة الناقلة لهذه المباراة' -e 'has not been determined' || fail "the line 'channel not determined' is not on screen"
-  pass "no channel named: «لم تُحدَّد القناة الناقلة لهذه المباراة», no list, nothing plays"
+  adb shell cat /sdcard/ui.xml | grep -q -e 'الموقع لم يذكر القناة' -e 'The site did not name the channel' || fail "the reason 'the site did not name the channel' is not on screen"
+  pass "no channel named: «الموقع لم يذكر القناة», no list, nothing plays"
+  adb shell input keyevent KEYCODE_BACK; sleep 2
+  case "$(focus)" in "$mid "*) pass "BACK returns to the same match" ;; *) fail "after the line, focus is on $(focus), not the match ($mid)" ;; esac
+
+  # The site names a channel the subscription lacks: the line names it and says it isn't in the subscription.
+  sites 8002
+  tomatch
+  case "$(focus)" in "$mid "*) ;; dashMatch1*) adb shell input keyevent KEYCODE_DPAD_DOWN; sleep 1 ;; dashMatch2*) adb shell input keyevent KEYCODE_DPAD_UP; sleep 1 ;; esac
+  openmatch
+  case "$mo" in *"source=none site=AD Sports 7 names=") ;; *) fail "a channel the subscription lacks, yet: $mo" ;; esac
+  sleep 2
+  case "$(adb shell dumpsys window | grep -m1 'mCurrentFocus')" in *PlayerActivity*) fail "the channel isn't in the subscription, yet something plays" ;; esac
+  adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
+  adb shell cat /sdcard/ui.xml | grep -q -e 'القناة حسب الموقع: AD Sports 7' -e 'Channel per the site: AD Sports 7' || fail "the line does not name the site's channel"
+  adb shell cat /sdcard/ui.xml | grep -q -e 'غير موجودة في اشتراكك' -e 'Not in your subscription' || fail "the line does not say it isn't in the subscription"
+  pass "the site's channel isn't in the subscription: «القناة حسب الموقع: AD Sports 7 — غير موجودة في اشتراكك»"
   adb shell input keyevent KEYCODE_BACK; sleep 2
   case "$(focus)" in "$mid "*) pass "BACK returns to the same match" ;; *) fail "after the line, focus is on $(focus), not the match ($mid)" ;; esac
   kill $FAKE 2>/dev/null

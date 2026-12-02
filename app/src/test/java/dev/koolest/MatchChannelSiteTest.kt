@@ -40,7 +40,29 @@ class MatchChannelSiteTest {
         load()
         val m = match("الهلال", "النصر", "Al Hilal", "Al Nassr")
         assertEquals(listOf("ثمانية 1", "SSC 1"), ChannelHints.channelsFor(m))
-        assertEquals(listOf("111"), LiveTv.carrier(ChannelHints.channelsFor(m), all).map { it.id }) // "ثمانية 1" isn't in the subscription under that name: SSC 1
+        // "ثمانية 1" is "Thmanyah 1" in the subscription: found by its network and number
+        assertEquals(listOf("112"), LiveTv.carrier(ChannelHints.channelsFor(m), all).map { it.id })
+    }
+
+    @Test fun arabNetworksUnderEverySpelling() {
+        for (n in listOf("ثمانية 1", "ثمانيه ١", "THMANYAH 1 HD", "SA| Thmanyah Sports 1", "Thamanyah 1 FHD", "AR: THMANYAH 1 (H.265)")) assertEquals(n, "thmanyah1", LiveTv.aliasKey(n))
+        for (n in listOf("SSC 1", "AR| SSC 1 HD", "SSC SPORT 1", "إس إس سي 1", "اس اس سي ١ HD", "KSA| SSC SPORTS 1 1080p")) assertEquals(n, "ssc1", LiveTv.aliasKey(n))
+        assertEquals("sscextra1", LiveTv.aliasKey("SSC EXTRA 1 HD"))
+        assertEquals("bein4", LiveTv.aliasKey("بي إن سبورت 4"))
+        assertEquals("bein4", LiveTv.aliasKey("beIN SPORTS 4 HD"))
+        assertEquals("adsports1", LiveTv.aliasKey("أبوظبي الرياضية 1"))
+        assertEquals("adsports1", LiveTv.aliasKey("AD SPORTS 1 HD"))
+        assertEquals("", LiveTv.aliasKey("MBC 1"))
+        assertEquals("", LiveTv.aliasKey("US (Peacock 002) | Goal Rush: Matchweek 13 (2026)"))
+    }
+
+    @Test fun theSitesArabicNameFindsTheSubscriptionsLatinOne() {
+        val panel = listOf(LiveChannel("1", "SA| THMANYAH 2 HD", ""), LiveChannel("2", "THMANYAH 1 HD", ""), LiveChannel("3", "THMANYAH 1 4K", ""),
+            LiveChannel("4", "KSA| SSC SPORT 1", ""), LiveChannel("5", "SSC EXTRA 1", ""))
+        assertEquals(listOf("2", "3"), LiveTv.carrier(listOf("ثمانية 1"), panel).map { it.id })
+        assertEquals(listOf("1"), LiveTv.carrier(listOf("ثمانية 2"), panel).map { it.id })
+        assertEquals(listOf("4"), LiveTv.carrier(listOf("إس إس سي 1"), panel).map { it.id })
+        assertEquals(emptyList<String>(), LiveTv.carrier(listOf("ثمانية 3"), panel).map { it.id })
     }
 
     @Test fun noChannelNamedNothingOffered() {

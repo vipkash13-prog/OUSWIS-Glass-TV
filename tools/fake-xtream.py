@@ -6,7 +6,8 @@ the adult and the general channel; matches with an even event id on beIN SPORTS 
 with byte ranges, for films and channels.
 It also stands in for the Arabic match site (Yallakora's match-center page, same markup) that names each match's
 channel: on <port>, by event id (id % 4): 0 and 1 on "beIN SPORTS 1" (four copies in the panel: HD, FHD, SD, 4K),
-2 on "beIN SPORTS 4", 3 on "ثمانية 1"; on <port>+1, no match has a channel. The teams are written "نادي <name>". Filgoal answers an empty page.
+2 on "beIN SPORTS 4", 3 on "ثمانية 1" (the panel calls it "SA| THMANYAH 1 HD"); on <port>+1, no match has a
+channel; on <port>+2, every match on "AD Sports 7", which the panel doesn't have. The teams are written "نادي <name>". Filgoal answers an empty page.
 Usage: fake-xtream.py <port> <video.mp4>"""
 import http.server
 import base64
@@ -43,7 +44,7 @@ LIVE = [
     {"stream_id": 109, "name": "beIN SPORTS 1 FHD", "category_id": "10"},
     {"stream_id": 110, "name": "AR| beIN SPORTS 1 SD", "category_id": "10"},
     {"stream_id": 111, "name": "AR| beIN SPORTS 4 HD", "category_id": "10"},
-    {"stream_id": 112, "name": "AR| ثمانية 1 HD", "category_id": "10"},
+    {"stream_id": 112, "name": "SA| THMANYAH 1 HD", "category_id": "10"},
 ]
 LEAGUES = ["ksa.1", "ksa.kings.cup", "afc.champions", "afc.cup", "fifa.world", "fifa.worldq.afc", "fifa.friendly",
            "uefa.champions", "uefa.europa", "eng.1", "esp.1", "ita.1", "ger.1", "fra.1"]
@@ -106,7 +107,7 @@ def channel_for(eid):
     return ["beIN SPORTS 1", "beIN SPORTS 1", "beIN SPORTS 4", "ثمانية 1"][eid % 4]
 
 
-def yalla_page(date, named):
+def yalla_page(date, mode):
     """Yallakora's markup for one day (date MM/DD/YYYY, Riyadh time): team names in <p>, the channel in div.channel."""
     riyadh = datetime.timezone(datetime.timedelta(hours=3))
     out = ['<html><body><div class="matchesList">']
@@ -115,7 +116,7 @@ def yalla_page(date, named):
             continue
         out.append('<div class="liItem"><a href="/match/%d/?liveScoreMatchId=%d"><div class="teamA"><p>نادي %s</p></div>'
                    '<div class="MResult"><span class="time">00:00</span></div><div class="teamB"><p>نادي %s</p></div>'
-                   '<div class="channel icon-channel">%s</div></a></div>' % (eid, eid, home, away, channel_for(eid) if named else ""))
+                   '<div class="channel icon-channel">%s</div></a></div>' % (eid, eid, home, away, {0: channel_for(eid), 1: "", 2: "AD Sports 7"}[mode]))
     out.append("</div></body></html>")
     return "".join(out)
 
@@ -143,7 +144,7 @@ class H(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
         u = urlparse(self.path)
         if u.path.startswith("/yallakora/"):
-            return self.send_html(yalla_page(parse_qs(u.query).get("date", [""])[0], self.server.server_port != PORT + 1))
+            return self.send_html(yalla_page(parse_qs(u.query).get("date", [""])[0], self.server.server_port - PORT))
         if u.path.startswith("/filgoal/"):
             return self.send_html("<html><body></body></html>")
         if u.path.endswith("player_api.php"):
@@ -192,5 +193,6 @@ class H(http.server.BaseHTTPRequestHandler):
 
 
 import threading
-threading.Thread(target=http.server.ThreadingHTTPServer(("0.0.0.0", PORT + 1), H).serve_forever, daemon=True).start()
+for extra in (1, 2):
+    threading.Thread(target=http.server.ThreadingHTTPServer(("0.0.0.0", PORT + extra), H).serve_forever, daemon=True).start()
 http.server.ThreadingHTTPServer(("0.0.0.0", PORT), H).serve_forever()
