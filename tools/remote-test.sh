@@ -267,9 +267,9 @@ if [ -f test-media.mp4 ]; then
   # are listed. The fake guides: every match on beIN SPORTS 1 (two copies: one entry), even event ids on beIN SPORTS 2
   # too; the adult and the general channels must never be offered.
   start; sleep 3
-  for i in 1 2 3 4 5; do case "$(focus)" in dashMatch1*) break ;; esac; adb shell input keyevent KEYCODE_DPAD_RIGHT; sleep 1; done
-  case "$(focus)" in dashMatch1*) pass "a match on the card has the focus" ;; *) fail "RIGHT never reached a match on the card ($(focus))" ;; esac
-  rm1=$(rect)
+  for i in 1 2 3 4 5; do case "$(focus)" in dashMatch*) break ;; esac; adb shell input keyevent KEYCODE_DPAD_RIGHT; sleep 1; done
+  case "$(focus)" in dashMatch*) pass "a match on the card has the focus ($(focus))" ;; *) fail "RIGHT never reached a match on the card ($(focus))" ;; esac
+  mid=$(focus | cut -d' ' -f1)
   adb logcat -c
   adb shell input keyevent KEYCODE_DPAD_CENTER
   mo=""
@@ -295,7 +295,7 @@ if [ -f test-media.mp4 ]; then
   adb logcat -d -s OUSWIS-PLAYER:I | grep -q ' ready' || fail "the channel never got ready: $(adb logcat -d -s OUSWIS-PLAYER:I | tail -3)"
   adb shell input keyevent KEYCODE_BACK; sleep 3
   case "$(adb shell dumpsys window | grep -m1 'mCurrentFocus')" in *"dev.koolest.MainActivity"*) ;; *) fail "BACK did not leave the channel" ;; esac
-  case "$(focus)" in dashMatch1*) pass "BACK returns to the same match" ;; *) fail "after the channel, focus is on $(focus), not the match" ;; esac
+  case "$(focus)" in "$mid "*) pass "BACK returns to the same match" ;; *) fail "after the channel, focus is on $(focus), not the match ($mid)" ;; esac
   kill $FAKE 2>/dev/null
 else
   echo "no test-media.mp4: player test skipped"
