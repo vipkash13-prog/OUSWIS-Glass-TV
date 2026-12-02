@@ -317,6 +317,9 @@ if [ -f test-media.mp4 ]; then
   # The day's matches load anew at each start: wait for them on the card before pressing one.
   for i in $(seq 1 30); do [ "$(visible dashMatch1)" = yes ] && break; sleep 2; done
   [ "$(visible dashMatch1)" = yes ] || fail "no match on the card after a restart"
+  # and for the featured spot (its films load anew too), then start from it, as the Home button does
+  for i in $(seq 1 30); do [ "$(visible dashPlay)" = yes ] && break; sleep 2; done
+  start; sleep 2
   for i in 1 2 3 4 5; do case "$(focus)" in dashMatch*) break ;; esac; adb shell input keyevent KEYCODE_DPAD_RIGHT; sleep 1; done
   case "$(focus)" in dashMatch*) ;; *) fail "after a restart, RIGHT never reached a match ($(focus))" ;; esac
   adb shell input keyevent KEYCODE_DPAD_CENTER
