@@ -4320,8 +4320,23 @@ class MainActivity : Activity() {
         tiles += tile(getString(R.string.row_apps), white(R.drawable.rail_apps), violet) { openAllApps() }
         tiles += tile(getString(R.string.dash_movies), white(R.drawable.ic_s_play), violet) { setTab("movies") }
         tiles += tile(getString(R.string.dash_series), white(R.drawable.ic_s_tv), violet) { setTab("series") }
-        // The pinned apps look like the violet buttons beside them, with the app's own icon large above its name.
-        pinned.forEach { a -> tiles += tile(a.label, a.icon.constantState?.newDrawable(resources) ?: a.icon, violet, iconDp = 38, small = true) { launch(a) } }
+        // The pinned apps: the app's own picture (its TV banner, else its icon) fills the whole tile, the size of
+        // Films and Series beside it, with its name over a dark shade at the bottom.
+        pinned.forEach { a ->
+            tiles += FrameLayout(this).apply {
+                background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, violet).apply { cornerRadius = dp(14).toFloat() }
+                clip(this, 14)
+                val pic = (a.banner ?: a.icon).let { it.constantState?.newDrawable(resources) ?: it }
+                addView(ImageView(context).apply { setImageDrawable(pic); scaleType = ImageView.ScaleType.CENTER_CROP }, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+                addView(txt(a.label, 9f, bold = true).apply {
+                    gravity = Gravity.CENTER; maxLines = 1; setPadding(dp(3), dp(6), dp(3), dp(1))
+                    background = GradientDrawable(GradientDrawable.Orientation.BOTTOM_TOP, intArrayOf(0xCC000000.toInt(), 0x00000000))
+                }, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.BOTTOM))
+                contentDescription = a.label
+                glow(this, 14, 1.1f)
+                setOnClickListener { launch(a) }
+            }
+        }
         tiles += tile(getString(R.string.dash_add), null, deep) { unlock { showPanel(); pickRailApps() } }.apply {
             addView(txt("+", 24f, bold = true).apply { gravity = Gravity.CENTER }, 0, LinearLayout.LayoutParams(WRAP_CONTENT, dp(26)))
         }
