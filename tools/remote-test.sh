@@ -304,6 +304,7 @@ if [ -f test-media.mp4 ]; then
     ev=$(echo "$mo" | sed -n 's/.* id=[^ ]*:\([0-9]*\) .*/\1/p'); got=$(echo "$mo" | sed -n 's/.* source=//p')
     [ -n "$ev" ] || fail "no event id in: $mo"
     [ "$got" = "$(want $ev)" ] || fail "match $ev opened \"$got\", the site names \"$(want $ev)\""
+    [ "$(visible settingsScrim)" = no ] || fail "match $ev: a panel opened before the player"
     pass "match $ev opens its own channel: $(echo "$got" | sed -n 's/^site site=\([^=]*\) names=.*/\1/p')"
     sleep 5
     case "$(adb shell dumpsys window | grep -m1 'mCurrentFocus')" in *PlayerActivity*) ;; *) fail "match $ev: the channel did not open in the built-in player" ;; esac
@@ -372,6 +373,9 @@ if [ -f test-media.mp4 ]; then
   for i in 1 2 3; do case "$(adb shell dumpsys window | grep -m1 'mCurrentFocus')" in *"dev.koolest.MainActivity"*) [ "$(visible settingsScrim)" = no ] && break ;; esac; adb shell input keyevent KEYCODE_BACK; sleep 2; done
   case "$mo" in *":$played "*) ;; *) fail "after a restart, another match was opened ($mo), not $played" ;; esac
   again=$(echo "$mo" | sed -n 's/.* source=//p')
+  ms=$(echo "$mo" | sed -n 's/match open: \([0-9]*\) ms.*/\1/p')
+  [ -n "$ms" ] && [ "$ms" -le 300 ] || fail "after a restart, the match's channel was not known ahead (${ms:-?} ms)"
+  pass "after a restart, the channel was known ahead: the player opened in $ms ms"
   [ "$again" = "$played_names" ] || fail "match $played gave \"$played_names\", and after a restart \"$again\""
   pass "after a restart, the same match gives the same channel ($again)"
 

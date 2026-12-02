@@ -64,6 +64,7 @@ class PlayerActivity : Activity() {
     private var tracksApplied = false
     private var cues: List<Cue> = emptyList()
     private var seekTarget = -1L
+    private var started = false // the first picture: until then the bar stays, with the name and "loading"
     private var qualityLabels: List<String> = emptyList()
     private var qualityUrls: List<String> = emptyList()
 
@@ -113,7 +114,7 @@ class PlayerActivity : Activity() {
         p.setVideoSurfaceView(surface)
         p.addListener(object : Player.Listener {
             override fun onPlaybackStateChanged(state: Int) {
-                if (state == Player.STATE_READY) { error = ""; log("ready, ${p.duration / 1000} s") }
+                if (state == Player.STATE_READY) { error = ""; log("ready, ${p.duration / 1000} s"); if (!started) { started = true; bar.show(false) } }
                 if (state == Player.STATE_ENDED) finish()
                 bar.invalidate()
             }
@@ -264,7 +265,7 @@ class PlayerActivity : Activity() {
 
         private fun visibleNow(): Boolean {
             val paused = player?.playWhenReady == false
-            return paused || error.isNotEmpty() || seekTarget >= 0 || SystemClock.uptimeMillis() < until
+            return !started || paused || error.isNotEmpty() || seekTarget >= 0 || SystemClock.uptimeMillis() < until
         }
 
         private fun drawCues(c: Canvas, barUp: Boolean) {
@@ -297,7 +298,7 @@ class PlayerActivity : Activity() {
 
         override fun onDraw(c: Canvas) {
             val pl = player
-            val buffering = pl?.playbackState == Player.STATE_BUFFERING
+            val buffering = pl?.playbackState == Player.STATE_BUFFERING || (!started && error.isEmpty())
             val up = visibleNow()
             c.save(); c.scale(k, k); drawCues(c, up); c.restore()
             if (!up) {

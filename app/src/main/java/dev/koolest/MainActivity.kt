@@ -325,7 +325,8 @@ class MainActivity : Activity() {
         window.decorView.layoutDirection = resources.configuration.layoutDirection
         setContentView(R.layout.activity_main)
         takeTestSites(intent)
-        ChannelHints.onChange = Runnable { ui.post { OUSWIS_MATCHES = withSiteNames(OUSWIS_MATCHES); dashMatches(); if (dashTab == "sport") dashRow() } }
+        ChannelHints.onChange = Runnable { ui.post { OUSWIS_MATCHES = withSiteNames(OUSWIS_MATCHES); dashMatches(); if (dashTab == "sport") dashRow(); resolveMatchChannels() } }
+        ouswisIo.execute { restoreMatchChannels() }
         if (Build.VERSION.SDK_INT >= 29) {
             // Drawn into its own quarter-size layer, scaled back up smoothly by the glass: the softening. One GPU pass;
             // a blur effect took four or five on the TCL, each a render-target switch its tiled GPU pays dearly for.
@@ -3554,7 +3555,7 @@ class MainActivity : Activity() {
             ouswisIo.execute {
                 val list = try { Matches.load(arabic) } catch (e: Throwable) { Matches.lastError = e.toString().take(80); null }
                 android.util.Log.i("OUSWIS", "matches: ${list?.size ?: "failed"} ${Matches.lastError}")
-                if (list != null) { OUSWIS_MATCHES = withSiteNames(list); OUSWIS_MATCH_STATE = "ok" }
+                if (list != null) { OUSWIS_MATCHES = withSiteNames(list); OUSWIS_MATCH_STATE = "ok"; resolveMatchChannels() }
                 else if (OUSWIS_MATCH_STATE != "ok") { OUSWIS_MATCH_STATE = "error"; OUSWIS_MATCHES_AT = now - 8 * 60_000L } // again in 2 minutes
                 ui.post { dashMatches(); if (dashTab == "sport") dashRow() }
             }
@@ -3578,7 +3579,7 @@ class MainActivity : Activity() {
                 if (OUSWIS_X_STATE == "error") OUSWIS_X_AT = now - 6 * 3600_000L + 5 * 60_000L // again in 5 minutes
                 android.util.Log.i("OUSWIS", "xtream: ${OUSWIS_MOVIES.size} films, ${OUSWIS_SERIES.size} series, $OUSWIS_X_STATE $OUSWIS_X_ERROR")
                 // The live sports channels and their guides, so a match opens its channel at once.
-                if (OUSWIS_X_STATE == "ok") try { LiveTv.load(acc) } catch (e: Throwable) { android.util.Log.w("OUSWIS", "live: $e") }
+                if (OUSWIS_X_STATE == "ok") try { LiveTv.load(acc); resolveMatchChannels() } catch (e: Throwable) { android.util.Log.w("OUSWIS", "live: $e") }
                 ui.post { dashHero(); dashRow() }
             }
         }
@@ -4119,10 +4120,14 @@ class MainActivity : Activity() {
      */
     private fun openMatch(m: Match) {
         val acc = xtream() ?: return unlock { showPanel(); xtreamPage() }
-        val title = "${m.home} × ${m.away}"
-        showPanel()
-        showPage(title, listOf(page(getString(R.string.match_searching)) {}), back = { closeLauncherSettings() })
         val asked = SystemClock.elapsedRealtime()
+        // Worked out ahead (resolveMatchChannels): the player opens at once on the match's channel, no panel.
+        OUSWIS_MATCH_OPTS[m.key]?.takeIf { it.channels.isNotEmpty() }?.let { o ->
+            logMatchOpen(m, o, asked)
+            return playChannel(m, o.channels)
+        }
+        if (matchOpening) return
+        matchOpening = true
         ChannelHints.refreshIfStale(this)
         ouswisIo.execute {
             val result = try {
@@ -4139,21 +4144,76 @@ class MainActivity : Activity() {
                 null
             }
             ui.post {
-                if (settingsScrim.visibility != View.VISIBLE || findViewById<TextView>(R.id.settingsTitle).text.toString() != title) return@post
-                android.util.Log.i("OUSWIS", "match open: id=${m.key} source=${result?.source} site=${result?.names?.joinToString(" / ")} names=${result?.channels?.joinToString(" / ") { it.name }}")
+                matchOpening = false
+                if (isFinishing) return@post
+                resolveMatchChannels() // everything is loaded now: the other matches' channels too
+                if (result != null) logMatchOpen(m, result, asked)
+                val title = "${m.home} × ${m.away}"
                 when {
-                    result == null -> showPage(title, listOf(page(getString(R.string.dash_x_error), getString(R.string.try_again)) { openMatch(m) }), back = { closeLauncherSettings() })
-                    // the reason, so the viewer knows where it fails: the site named none, or named one the subscription lacks
-                    result.channels.isEmpty() && result.names.isEmpty() ->
-                        showPage(title, listOf(page(getString(R.string.match_site_no_channel)) { closeLauncherSettings() }), back = { closeLauncherSettings() })
+                    result != null && result.channels.isNotEmpty() -> playChannel(m, result.channels)
+                    // only when the channel is unknown: a panel that says why (the site named none, or the subscription lacks it)
+                    result == null -> { showPanel(); showPage(title, listOf(page(getString(R.string.dash_x_error), getString(R.string.try_again)) { closeLauncherSettings(); openMatch(m) }), back = { closeLauncherSettings() }) }
+                    result.names.isEmpty() -> { showPanel(); showPage(title, listOf(page(getString(R.string.match_site_no_channel)) { closeLauncherSettings() }), back = { closeLauncherSettings() }) }
                     // one short line each (a row is one line: a title with a long value beside it was squeezed out)
-                    result.channels.isEmpty() ->
-                        showPage(title, listOf(page(getString(R.string.match_site_channel, result.names.joinToString(" / "))) { closeLauncherSettings() },
-                            page(getString(R.string.match_not_in_subscription)) { closeLauncherSettings() }), back = { closeLauncherSettings() })
-                    else -> { closeLauncherSettings(); playChannel(m, result.channels) }
+                    else -> { showPanel(); showPage(title, listOf(page(getString(R.string.match_site_channel, result.names.joinToString(" / "))) { closeLauncherSettings() },
+                        page(getString(R.string.match_not_in_subscription)) { closeLauncherSettings() }), back = { closeLauncherSettings() }) }
                 }
             }
         }
+    }
+
+    private var matchOpening = false
+
+    private fun logMatchOpen(m: Match, o: LiveTv.Options, asked: Long) =
+        android.util.Log.i("OUSWIS", "match open: ${SystemClock.elapsedRealtime() - asked} ms id=${m.key} source=${o.source} site=${o.names.joinToString(" / ")} names=${o.channels.joinToString(" / ") { it.name }}")
+
+    /**
+     * Every listed match's channel, worked out in the background whenever the matches, the subscription's channels or
+     * the sites' answer change, and kept in a file, so pressing a match opens the player at once (after a restart too).
+     */
+    private fun resolveMatchChannels() {
+        val acc = xtream() ?: return
+        val list = OUSWIS_MATCHES
+        ouswisIo.execute {
+            try {
+                // (the sites' reading may be finishing: it tells its listeners just before it ends)
+                for (i in 0 until 50) { if (!ChannelHints.busy()) break; Thread.sleep(100) }
+                if (LiveTv.channels.isEmpty() || !ChannelHints.ready() || list.isEmpty()) return@execute
+                val out = HashMap(OUSWIS_MATCH_OPTS)
+                list.forEach { m -> out[m.key] = LiveTv.options(this, m) }
+                OUSWIS_MATCH_OPTS = out
+                val items = org.json.JSONObject()
+                out.forEach { (k, o) ->
+                    items.put(k, org.json.JSONObject().put("n", org.json.JSONArray(o.names))
+                        .put("c", org.json.JSONArray().apply { o.channels.forEach { put(org.json.JSONArray().put(it.id).put(it.name)) } }))
+                }
+                java.io.File(filesDir, "match-channels.json").writeText(org.json.JSONObject().put("who", acc.server + "|" + acc.user).put("items", items).toString())
+                android.util.Log.i("OUSWIS", "match channels: ${out.values.count { it.channels.isNotEmpty() }} of ${list.size} matches known ahead")
+            } catch (e: Throwable) {
+                android.util.Log.w("OUSWIS", "match channels: $e")
+            }
+        }
+    }
+
+    /** The answers saved by the last run (same account), so the first press after a restart is instant too. */
+    private fun restoreMatchChannels() {
+        val acc = xtream() ?: return
+        if (OUSWIS_MATCH_OPTS.isNotEmpty()) return
+        try {
+            val f = java.io.File(filesDir, "match-channels.json")
+            if (!f.exists()) return
+            val root = org.json.JSONObject(f.readText())
+            if (root.optString("who") != acc.server + "|" + acc.user) return
+            val items = root.getJSONObject("items")
+            val out = HashMap<String, LiveTv.Options>()
+            for (k in items.keys()) {
+                val o = items.getJSONObject(k)
+                val n = o.getJSONArray("n").let { a -> (0 until a.length()).map { a.getString(it) } }
+                val c = o.getJSONArray("c").let { a -> (0 until a.length()).map { a.getJSONArray(it).let { r -> LiveChannel(r.getString(0), r.getString(1), "") } } }
+                out[k] = LiveTv.Options(c, if (c.isEmpty()) "none" else "site", c.isNotEmpty(), n)
+            }
+            OUSWIS_MATCH_OPTS = out
+        } catch (e: Exception) { }
     }
 
     /** The carrying channel's best copy plays; its other copies are the player's quality choices. */
@@ -4180,7 +4240,9 @@ class MainActivity : Activity() {
         val base = i?.getStringExtra("ouswis_sites")
         if (base != null && base.matches(Regex("http://10\\.0\\.2\\.2:\\d{2,5}"))) {
             prefs.edit().putString("test_sites", base).apply()
+            if (base != ChannelHints.testBase) { OUSWIS_MATCH_OPTS = emptyMap(); java.io.File(filesDir, "match-channels.json").delete() }
             ChannelHints.useTestBase(this, base)
+            ChannelHints.refreshIfStale(this)
         } else if (ChannelHints.testBase == null) {
             prefs.getString("test_sites", null)?.let { ChannelHints.testBase = it }
         }
@@ -5408,6 +5470,8 @@ class MainActivity : Activity() {
         @Volatile var OUSWIS_MOVIES: List<XItem> = emptyList()
         @Volatile var OUSWIS_SERIES: List<XItem> = emptyList()
         @Volatile var OUSWIS_MATCHES: List<Match> = emptyList()
+        /** Each match's channel, worked out ahead (match key → the channel's copies and what the sites call it). */
+        @Volatile var OUSWIS_MATCH_OPTS: Map<String, LiveTv.Options> = emptyMap()
         @Volatile var OUSWIS_X_AT = 0L
         @Volatile var OUSWIS_MATCHES_AT = 0L
         @Volatile var OUSWIS_X_STATE = "none" // none, loading, ok, error

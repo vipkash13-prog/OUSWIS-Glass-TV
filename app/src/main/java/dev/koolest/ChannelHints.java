@@ -173,6 +173,9 @@ final class ChannelHints {
     /** True while the sites are being read. */
     static boolean busy() { return running.get(); }
 
+    /** True once the sites' answer (or the saved copy of it) is in, and no reading is under way. */
+    static boolean ready() { return loaded && !running.get(); }
+
     /** Asks the sites again when an address is older than 30 minutes. Returns at once; the work happens on its own thread. */
     static void refreshIfStale(Context c) {
         try {
