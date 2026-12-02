@@ -3526,7 +3526,9 @@ class MainActivity : Activity() {
     private val heroTick = object : Runnable {
         override fun run() {
             val inHero = currentFocus?.let { f -> generateSequence(f) { it.parent as? View }.any { it.id == R.id.dashHero } } == true
-            if (!inHero && heroItems().size > 1) { heroAt = (heroAt + 1) % heroItems().size; dashHero() }
+            // Turns only once the spot shows the current list (a list just arrived starts at its first title).
+            val items = heroItems()
+            if (!inHero && items.size > 1 && heroIds == items.joinToString(",") { it.id + it.series }) { heroAt = (heroAt + 1) % items.size; dashHero() }
             ui.postDelayed(this, 9_000L)
         }
     }
@@ -4014,12 +4016,15 @@ class MainActivity : Activity() {
     }
 
     private var heroShown: String? = null
+    private var heroIds = ""
 
     /** Rebuilds the featured spot only when what it shows changed, keeping focus in it if it was there. */
     private fun dashHero() {
         val hero = findViewById<FrameLayout>(R.id.dashHero) ?: return
         val items = heroItems()
-        val key = "${xtream()?.server}|$OUSWIS_X_STATE|$OUSWIS_X_ERROR|$heroAt|" + items.joinToString(",") { it.id + it.series }
+        val ids = items.joinToString(",") { it.id + it.series }
+        if (ids != heroIds) { heroIds = ids; heroAt = 0 } // a new list: from its first (Arabic first) title
+        val key = "${xtream()?.server}|$OUSWIS_X_STATE|$OUSWIS_X_ERROR|$heroAt|$ids"
         if (key == heroShown && hero.childCount > 0) return
         heroShown = key
         val hadFocus = hero.hasFocus()
