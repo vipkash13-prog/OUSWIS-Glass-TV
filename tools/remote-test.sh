@@ -174,6 +174,11 @@ pass "OK on the featured spot's button acts"
 key KEYCODE_BACK
 
 
+n=$(adb logcat -d -s OUSWIS-KEY:I | grep -c ' down ')
+echo "keys logged by the app: $n"
+[ "$n" -ge 10 ] || fail "the app logged only $n key presses"
+pass "every key reaching the app is logged"
+
 # The built-in player, against a small fake Xtream panel (tools/fake-xtream.py) on this machine (10.0.2.2 from the
 # emulator): an Arabic-tagged film and a French one, both a 60 s file with English and Arabic sound and Arabic
 # subtitles.
@@ -254,10 +259,6 @@ else
   echo "no test-media.mp4: player test skipped"
 fi
 
-n=$(adb logcat -d -s OUSWIS-KEY:I | grep -c ' down ')
-echo "keys logged by the app: $n"
-[ "$n" -ge 10 ] || fail "the app logged only $n key presses"
-pass "every key reaching the app is logged"
 echo "system language: $(adb shell getprop persist.sys.locale)"
 # The matches must load in this language too (an Arabic TV once sent Arabic digits in the request: HTTP 400).
 for i in $(seq 1 12); do m=$(adb logcat -d -s OUSWIS:I | grep -o 'matches: [^ ]*' | tail -1); [ -n "$m" ] && break; sleep 5; done
