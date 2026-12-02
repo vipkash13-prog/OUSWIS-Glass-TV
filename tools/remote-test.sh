@@ -314,7 +314,11 @@ if [ -f test-media.mp4 ]; then
   adb shell am force-stop $PKG; adb logcat -c; start; sleep 3
   adb logcat -d -s OUSWIS:I | grep -q 'from the saved copy' || fail "the sports channels were not read from the saved copy at start"
   pass "the sports channels come back from the saved copy at start"
+  # The day's matches load anew at each start: wait for them on the card before pressing one.
+  for i in $(seq 1 30); do [ "$(visible dashMatch1)" = yes ] && break; sleep 2; done
+  [ "$(visible dashMatch1)" = yes ] || fail "no match on the card after a restart"
   for i in 1 2 3 4 5; do case "$(focus)" in dashMatch*) break ;; esac; adb shell input keyevent KEYCODE_DPAD_RIGHT; sleep 1; done
+  case "$(focus)" in dashMatch*) ;; *) fail "after a restart, RIGHT never reached a match ($(focus))" ;; esac
   adb shell input keyevent KEYCODE_DPAD_CENTER
   for i in $(seq 1 30); do mo=$(adb logcat -d -s OUSWIS:I | grep -o 'match open: .*' | tail -1); [ -n "$mo" ] && break; sleep 1; done
   echo "$mo"
