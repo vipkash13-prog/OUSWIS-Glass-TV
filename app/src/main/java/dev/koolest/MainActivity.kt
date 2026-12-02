@@ -4145,9 +4145,11 @@ class MainActivity : Activity() {
                     result == null -> showPage(title, listOf(page(getString(R.string.dash_x_error), getString(R.string.try_again)) { openMatch(m) }), back = { closeLauncherSettings() })
                     // the reason, so the viewer knows where it fails: the site named none, or named one the subscription lacks
                     result.channels.isEmpty() && result.names.isEmpty() ->
-                        showPage(title, listOf(page(getString(R.string.match_site_no_channel), getString(R.string.match_unknown_channel)) { closeLauncherSettings() }), back = { closeLauncherSettings() })
+                        showPage(title, listOf(page(getString(R.string.match_site_no_channel)) { closeLauncherSettings() }), back = { closeLauncherSettings() })
+                    // one short line each (a row is one line: a title with a long value beside it was squeezed out)
                     result.channels.isEmpty() ->
-                        showPage(title, listOf(page(getString(R.string.match_site_channel, result.names.joinToString(" / ")), getString(R.string.match_not_in_subscription)) { closeLauncherSettings() }), back = { closeLauncherSettings() })
+                        showPage(title, listOf(page(getString(R.string.match_site_channel, result.names.joinToString(" / "))) { closeLauncherSettings() },
+                            page(getString(R.string.match_not_in_subscription)) { closeLauncherSettings() }), back = { closeLauncherSettings() })
                     else -> { closeLauncherSettings(); playChannel(m, result.channels) }
                 }
             }
