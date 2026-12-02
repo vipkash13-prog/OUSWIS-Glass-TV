@@ -120,7 +120,9 @@ internal object LiveMatch {
 
 /**
  * The sports channels of the viewer's Xtream subscription and their guides, read in the background (never on the
- * screen's thread) and kept in memory: channels for 6 hours, guides for 3. Adult categories and names are never read.
+ * screen's thread), kept in memory and in a file on the TV (live-<account>.json): at the app's start the file is read
+ * at once and refreshed behind it (channels after 6 hours, guides after 3), so a match finds its channel instantly.
+ * Adult categories and names are never read.
  */
 internal object LiveTv {
     @Volatile var channels: List<LiveChannel> = emptyList()
@@ -130,6 +132,72 @@ internal object LiveTv {
     @Volatile private var guidesFor = ""
     @Volatile private var guidesAt = 0L
     private val lock = Any()
+    @Volatile var busy = false // a refresh is under way
+    private val worker = Executors.newSingleThreadExecutor()
+
+    private fun who(a: XtreamAccount) = a.server + "|" + a.user
+    private fun file(c: Context, a: XtreamAccount) = java.io.File(c.filesDir, "live-" + Integer.toHexString(who(a).hashCode()) + ".json")
+
+    /** True once the channels and their guides are there for this account (from the file or a fresh read). */
+    fun ready(a: XtreamAccount) = channelsFor == who(a) && guidesFor == who(a) && channels.isNotEmpty()
+
+    /** The saved copy, if it belongs to this account (whatever its age: a stale guide still names the coming matches). */
+    private fun restore(c: Context, a: XtreamAccount) {
+        if (channelsFor == who(a)) return
+        try {
+            val f = file(c, a)
+            if (!f.exists()) return
+            val root = JSONObject(f.readText())
+            if (root.optString("who") != who(a)) return
+            val chs = root.getJSONArray("channels")
+            channels = (0 until chs.length()).map { chs.getJSONArray(it).let { r -> LiveChannel(r.getString(0), r.getString(1), r.optString(2)) } }
+            val gs = root.getJSONObject("guides")
+            guides.clear()
+            for (id in gs.keys()) {
+                val arr = gs.getJSONArray(id)
+                guides[id] = (0 until arr.length()).map { arr.getJSONArray(it).let { r -> Programme(r.getString(0), r.getLong(1), r.getLong(2)) } }
+            }
+            channelsFor = who(a); channelsAt = root.optLong("chAt")
+            guidesFor = who(a); guidesAt = root.optLong("gAt")
+            android.util.Log.i("OUSWIS", "live: ${channels.size} sports channels and ${guides.size} guides from the saved copy")
+        } catch (e: Exception) {
+            android.util.Log.w("OUSWIS", "live: saved copy unreadable: $e")
+        }
+    }
+
+    private fun save(c: Context, a: XtreamAccount) {
+        try {
+            val chs = org.json.JSONArray()
+            channels.forEach { chs.put(org.json.JSONArray().put(it.id).put(it.name).put(it.category)) }
+            val gs = JSONObject()
+            guides.forEach { (id, ps) -> gs.put(id, org.json.JSONArray().apply { ps.forEach { p -> put(org.json.JSONArray().put(p.title).put(p.start).put(p.end)) } }) }
+            val tmp = java.io.File(c.filesDir, file(c, a).name + ".tmp")
+            tmp.writeText(JSONObject().put("who", who(a)).put("chAt", channelsAt).put("gAt", guidesAt).put("channels", chs).put("guides", gs).toString())
+            tmp.renameTo(file(c, a))
+        } catch (e: Exception) { }
+    }
+
+    /** At the app's start (and on every return to it): the saved copy now, then a refresh in the background when due. */
+    fun prepare(c: Context, a: XtreamAccount) {
+        val app = c.applicationContext
+        worker.execute {
+            busy = true
+            try {
+                restore(app, a)
+                val stale = channelsFor != who(a) || System.currentTimeMillis() - channelsAt > 6 * 3600_000L ||
+                    guidesFor != who(a) || System.currentTimeMillis() - guidesAt > 3 * 3600_000L
+                if (stale) {
+                    load(a)
+                    scan(a)
+                    save(app, a)
+                }
+            } catch (e: Throwable) {
+                android.util.Log.w("OUSWIS", "live: $e")
+            } finally {
+                busy = false
+            }
+        }
+    }
     private const val GUIDE_CAP = 200
 
     private fun open(url: String) = (URL(url).openConnection() as HttpURLConnection).apply {
@@ -150,6 +218,7 @@ internal object LiveTv {
         synchronized(lock) {
             val who = a.server + "|" + a.user
             if (who == channelsFor && System.currentTimeMillis() - channelsAt < 6 * 3600_000L && channels.isNotEmpty()) return
+            if (who != channelsFor) { guides.clear(); guidesFor = "" } // another account: nothing of the old one
             val sports = HashSet<String>()
             val adult = HashSet<String>()
             JsonReader(InputStreamReader(open(a.api("get_live_categories")), Charsets.UTF_8)).use { r ->
@@ -188,7 +257,7 @@ internal object LiveTv {
         val who = a.server + "|" + a.user
         if (who == guidesFor && System.currentTimeMillis() - guidesAt < 3 * 3600_000L) return
         val list = channels.filter { LiveMatch.sportRank(it.name) < 2 }.take(GUIDE_CAP)
-        val pool = Executors.newFixedThreadPool(4)
+        val pool = Executors.newFixedThreadPool(8)
         val fresh = ConcurrentHashMap<String, List<Programme>>()
         try {
             list.map { ch ->

@@ -3551,6 +3551,8 @@ class MainActivity : Activity() {
             }
         }
         val acc = xtream()
+        // The sports channels for the matches: the saved copy at once, a refresh behind it when due (its own thread).
+        if (acc != null && (force || !LiveTv.ready(acc)) && !LiveTv.busy) LiveTv.prepare(this, acc)
         if (acc == null) {
             OUSWIS_MOVIES = emptyList(); OUSWIS_SERIES = emptyList(); OUSWIS_X_STATE = "none"
             dashHero(); dashRow()
@@ -3568,8 +3570,7 @@ class MainActivity : Activity() {
                 OUSWIS_X_ERROR = error?.let { it.javaClass.simpleName + (it.message?.let { m -> ": " + m.take(80) } ?: "") }.orEmpty()
                 if (OUSWIS_X_STATE == "error") OUSWIS_X_AT = now - 6 * 3600_000L + 5 * 60_000L // again in 5 minutes
                 android.util.Log.i("OUSWIS", "xtream: ${OUSWIS_MOVIES.size} films, ${OUSWIS_SERIES.size} series, $OUSWIS_X_STATE $OUSWIS_X_ERROR")
-                // The live sports channels and their guides, so a match opens its channel at once.
-                if (OUSWIS_X_STATE == "ok") try { LiveTv.load(acc); LiveTv.scan(acc) } catch (e: Throwable) { android.util.Log.w("OUSWIS", "live: $e") }
+
                 ui.post { dashHero(); dashRow() }
             }
         }
@@ -4112,20 +4113,25 @@ class MainActivity : Activity() {
         val title = "${m.home} × ${m.away}"
         showPanel()
         showPage(title, listOf(page(getString(R.string.match_searching)) {}), back = { closeLauncherSettings() })
+        val asked = SystemClock.elapsedRealtime()
+        if (!LiveTv.ready(acc) && !LiveTv.busy) LiveTv.prepare(this, acc)
         ouswisIo.execute {
             val result = try {
-                LiveTv.load(acc)
-                LiveTv.scan(acc)
-                LiveTv.options(this, m)
+                // Instant when the channels are already here; else wait for them, 10 seconds at most, then list what there is.
+                while (!LiveTv.ready(acc) && SystemClock.elapsedRealtime() - asked < 10_000) Thread.sleep(150)
+                val o = LiveTv.options(this, m)
+                if (!LiveTv.ready(acc)) LiveTv.Options(o.channels, "timeout", false) else o
             } catch (e: Throwable) {
                 android.util.Log.w("OUSWIS", "match channels: $e")
                 null
             }
             ui.post {
                 if (settingsScrim.visibility != View.VISIBLE || findViewById<TextView>(R.id.settingsTitle).text.toString() != title) return@post
-                android.util.Log.i("OUSWIS", "match open: id=${m.key} options=${result?.channels?.size ?: -1} source=${result?.source} names=${result?.channels?.take(8)?.joinToString(" / ") { it.name }}")
+                android.util.Log.i("OUSWIS", "match open: ${SystemClock.elapsedRealtime() - asked} ms id=${m.key} options=${result?.channels?.size ?: -1} source=${result?.source} names=${result?.channels?.take(8)?.joinToString(" / ") { it.name }}")
                 when {
                     result == null -> showPage(title, listOf(page(getString(R.string.dash_x_error), getString(R.string.try_again)) { openMatch(m) }), back = { closeLauncherSettings() })
+                    result.channels.isEmpty() && result.source == "timeout" ->
+                        showPage(title, listOf(page(getString(R.string.dash_loading), getString(R.string.try_again)) { openMatch(m) }), back = { closeLauncherSettings() })
                     result.channels.isEmpty() -> showPage(title, listOf(page(getString(R.string.match_no_channels)) { closeLauncherSettings() }), back = { closeLauncherSettings() })
                     result.sure && result.channels.size == 1 -> { closeLauncherSettings(); playChannel(m, result.channels[0], remember = false) }
                     else -> showPage(getString(if (result.sure) R.string.match_pick_channel else R.string.match_choose_channel),
@@ -4296,13 +4302,13 @@ class MainActivity : Activity() {
         dockKey = key
         val hadFocus = dock.hasFocus()
         dock.removeAllViews()
-        fun tile(name: String, icon: Drawable?, fill: IntArray, iconDp: Int = 26, action: () -> Unit) = LinearLayout(this).apply {
+        fun tile(name: String, icon: Drawable?, fill: IntArray, iconDp: Int = 26, small: Boolean = false, action: () -> Unit) = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
             background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, fill).apply { cornerRadius = dp(14).toFloat(); setStroke(dp(1), 0x33FFFFFF) }
             clip(this, 14)
             if (icon != null) addView(ImageView(context).apply { setImageDrawable(icon); scaleType = ImageView.ScaleType.FIT_CENTER }, LinearLayout.LayoutParams(dp(iconDp), dp(iconDp)))
-            addView(txt(name, 10.5f, bold = true).apply { gravity = Gravity.CENTER; setPadding(dp(3), dp(4), dp(3), 0) })
+            addView(txt(name, if (small) 9f else 10.5f, bold = true).apply { gravity = Gravity.CENTER; setPadding(dp(3), if (small) dp(1) else dp(4), dp(3), 0) })
             contentDescription = name
             glow(this, 14, 1.1f)
             setOnClickListener { action() }
@@ -4315,7 +4321,7 @@ class MainActivity : Activity() {
         tiles += tile(getString(R.string.dash_movies), white(R.drawable.ic_s_play), violet) { setTab("movies") }
         tiles += tile(getString(R.string.dash_series), white(R.drawable.ic_s_tv), violet) { setTab("series") }
         // The pinned apps look like the violet buttons beside them, with the app's own icon large above its name.
-        pinned.forEach { a -> tiles += tile(a.label, a.icon.constantState?.newDrawable(resources) ?: a.icon, violet, iconDp = 32) { launch(a) } }
+        pinned.forEach { a -> tiles += tile(a.label, a.icon.constantState?.newDrawable(resources) ?: a.icon, violet, iconDp = 38, small = true) { launch(a) } }
         tiles += tile(getString(R.string.dash_add), null, deep) { unlock { showPanel(); pickRailApps() } }.apply {
             addView(txt("+", 24f, bold = true).apply { gravity = Gravity.CENTER }, 0, LinearLayout.LayoutParams(WRAP_CONTENT, dp(26)))
         }

@@ -148,6 +148,12 @@ f=$(focus); echo "bottom: $f"
 frame "the bottom bar ($f)"
 for i in 1 2 3 4 5 6; do case "$(focus)" in dashNav*) break ;; esac; key KEYCODE_DPAD_UP; alive UP; done
 
+# The bottom bar: every tile (apps included) the same size as Films and Series.
+sizes=$(adb shell dumpsys activity top | python3 "$HERE/focus.py" kids dashDock)
+echo "bottom bar tiles:"; echo "$sizes"
+[ "$(echo "$sizes" | awk '{print $2}' | sort -u | wc -l)" = 1 ] || fail "the bottom bar's tiles are not all the same size"
+pass "the bottom bar's $(echo "$sizes" | wc -l) tiles are all the same size"
+
 # OK on Settings opens the settings panel; Back closes it and focus comes back to the home.
 for i in 1 2 3 4 5 6; do case "$(focus)" in dashNavSettings*) break ;; esac; key KEYCODE_DPAD_RIGHT; alive RIGHT; done
 case "$(focus)" in dashNavSettings*) ;; *) fail "RIGHT never reached Settings ($(focus))" ;; esac
@@ -279,6 +285,9 @@ if [ -f test-media.mp4 ]; then
   for i in $(seq 1 60); do mo=$(adb logcat -d -s OUSWIS:I | grep -o 'match open: .*' | tail -1); [ -n "$mo" ] && break; sleep 2; done
   echo "$mo"
   [ -n "$mo" ] || fail "OK on a match found no answer $(adb logcat -d -s OUSWIS:W | tail -3)"
+  ms=$(echo "$mo" | sed -n 's/match open: \([0-9]*\) ms.*/\1/p')
+  [ -n "$ms" ] && [ "$ms" -le 1500 ] || fail "finding the channel took ${ms:-?} ms (the channels should already be loaded)"
+  pass "channel found in $ms ms"
   ev=$(echo "$mo" | sed -n 's/.*id=[^ ]*:\([0-9]*\) .*/\1/p'); n=$(echo "$mo" | sed -n 's/.*options=\([-0-9]*\) .*/\1/p')
   want=$(( ev % 2 == 0 ? 2 : 1 ))
   case "$mo" in *XXX*|*MBC*) fail "an adult or non-sports channel was offered: $mo" ;; esac
@@ -299,6 +308,20 @@ if [ -f test-media.mp4 ]; then
   adb shell input keyevent KEYCODE_BACK; sleep 3
   case "$(adb shell dumpsys window | grep -m1 'mCurrentFocus')" in *"dev.koolest.MainActivity"*) ;; *) fail "BACK did not leave the channel" ;; esac
   case "$(focus)" in "$mid "*) pass "BACK returns to the same match" ;; *) fail "after the channel, focus is on $(focus), not the match ($mid)" ;; esac
+
+  # After the app is closed: the saved copy of the channels makes the search instant at once.
+  adb shell am force-stop $PKG; adb logcat -c; start; sleep 3
+  adb logcat -d -s OUSWIS:I | grep -q 'from the saved copy' || fail "the sports channels were not read from the saved copy at start"
+  pass "the sports channels come back from the saved copy at start"
+  for i in 1 2 3 4 5; do case "$(focus)" in dashMatch*) break ;; esac; adb shell input keyevent KEYCODE_DPAD_RIGHT; sleep 1; done
+  adb shell input keyevent KEYCODE_DPAD_CENTER
+  for i in $(seq 1 30); do mo=$(adb logcat -d -s OUSWIS:I | grep -o 'match open: .*' | tail -1); [ -n "$mo" ] && break; sleep 1; done
+  echo "$mo"
+  ms=$(echo "$mo" | sed -n 's/match open: \([0-9]*\) ms.*/\1/p')
+  [ -n "$ms" ] && [ "$ms" -le 1500 ] || fail "after a restart, finding the channel took ${ms:-?} ms"
+  pass "after a restart, channel found in $ms ms"
+  sleep 4
+  for i in 1 2 3; do case "$(adb shell dumpsys window | grep -m1 'mCurrentFocus')" in *"dev.koolest.MainActivity"*) [ "$(visible settingsScrim)" = no ] && break ;; esac; adb shell input keyevent KEYCODE_BACK; sleep 2; done
   kill $FAKE 2>/dev/null
 else
   echo "no test-media.mp4: player test skipped"

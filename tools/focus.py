@@ -4,6 +4,7 @@
   focus.py visible <id>   -> "yes" if a view with that id is visible (V) along with all its ancestors, else "no"
   focus.py chain          -> the focused view and every ancestor, one per line (for failure reports)
   focus.py rect [id]      -> screen bounds "l t r b" of the focused view (or of the view with that id)
+  focus.py kids <id>      -> "<name> <width>x<height>" for each direct child of the view with that id
 """
 import re
 import sys
@@ -73,6 +74,18 @@ def main():
             print(x + l, y + t, x + r, y + b)
             return
         print('NONE')
+    elif cmd == 'kids':
+        for i, v in enumerate(vs):
+            if v[5] != sys.argv[2]:
+                continue
+            for u in vs[i + 1:]:
+                if u[0] <= v[0]:
+                    break
+                depth = min(x[0] for x in vs[i + 1:i + 2])
+                if u[0] == depth:
+                    (l, t), (r, b) = [map(int, c.split(',')) for c in u[4].split('-')]
+                    print(name(u).split(' ')[0], '%dx%d' % (r - l, b - t))
+            return
     elif cmd == 'visible':
         want = sys.argv[2]
         stack = []  # (indent, visible)
