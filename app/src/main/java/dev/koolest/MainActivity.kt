@@ -1270,7 +1270,10 @@ class MainActivity : Activity() {
         if (Build.VERSION.SDK_INT >= 31) listOf(findViewById<View>(R.id.home), allApps).forEach { it.setRenderEffect(null) }
         homeFocusable(allApps.visibility != View.VISIBLE) // the PIN can open over All apps
         // Back where it opened from; if that item was rebuilt meanwhile, the home's first item.
-        (panelFrom?.takeIf { it.isAttachedToWindow && it.isShown } ?: (if (::dash.isInitialized) dashHome() else null) ?: findViewById(R.id.launcherSettings))?.requestFocus()
+        // (A match card redrawn meanwhile, when the site's team names came in: the new card with the same id.)
+        (panelFrom?.takeIf { it.isAttachedToWindow && it.isShown }
+            ?: panelFrom?.id?.takeIf { it == R.id.dashMatch1 || it == R.id.dashMatch2 }?.let { findViewById<View>(it) }?.takeIf { it.isShown }
+            ?: (if (::dash.isInitialized) dashHome() else null) ?: findViewById(R.id.launcherSettings))?.requestFocus()
         panelFrom = null
     }
 
