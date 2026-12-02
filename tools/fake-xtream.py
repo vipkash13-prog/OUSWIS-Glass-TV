@@ -1,5 +1,5 @@
 """A tiny Xtream Codes panel for the emulator test: two films (French tagged, Arabic tagged), no series, live channels
-(two copies of beIN SPORTS 1, beIN SPORTS 2, an adult channel, a general channel) whose guides carry the real
+(two copies of beIN SPORTS 1, beIN SPORTS 2, two American Peacock channels, an adult channel, a general channel) whose guides carry the real
 matches of the coming days (read from the same public feed the app uses): every match on beIN SPORTS 1 (both copies),
 the adult and the general channel; matches with an even event id on beIN SPORTS 2 as well. One video file, served
 with byte ranges, for films and channels. Usage: fake-xtream.py <port> <video.mp4>"""
@@ -28,6 +28,10 @@ LIVE = [
     {"stream_id": 102, "name": "beIN SPORTS 2", "category_id": "10"},
     {"stream_id": 103, "name": "XXX Hot Sports", "category_id": "11"},
     {"stream_id": 105, "name": "MBC 1", "category_id": "12"},
+    # American channels in the sports section, as real panels have them: one with a show at each kickoff, one with
+    # the match's highlights; neither carries the match, so neither may ever be offered.
+    {"stream_id": 106, "name": "US (Peacock 002) | Goal Rush: Matchweek 13 (2026)", "category_id": "10"},
+    {"stream_id": 107, "name": "US (Peacock 027) | Goal Rush: Matchweek 14 (2026)", "category_id": "10"},
 ]
 LEAGUES = ["ksa.1", "ksa.kings.cup", "afc.champions", "afc.cup", "fifa.world", "fifa.worldq.afc", "fifa.friendly",
            "uefa.champions", "uefa.europa", "eng.1", "esp.1", "ita.1", "ger.1", "fra.1"]
@@ -78,7 +82,8 @@ def guide(stream_id):
     for eid, k, home, away in matches():
         if stream_id == 102 and eid % 2:
             continue
-        t = base64.b64encode(("Live: %s vs %s" % (home, away)).encode()).decode()
+        title = {106: "Goal Rush: Matchweek 13", 107: "Highlights: %s vs %s" % (home, away)}.get(stream_id, "Live: %s vs %s" % (home, away))
+        t = base64.b64encode(title.encode()).decode()
         items.append({"title": t, "start_timestamp": str(k - 15 * 60), "stop_timestamp": str(k + 4 * 3600)})
     return {"epg_listings": items}
 
@@ -102,7 +107,7 @@ class H(http.server.BaseHTTPRequestHandler):
             action = q.get("action", [""])[0]
             if action == "get_short_epg":
                 sid = int(q.get("stream_id", ["0"])[0])
-                return self.send_json(guide(sid) if sid in (101, 102, 103, 104, 105) else {"epg_listings": []})
+                return self.send_json(guide(sid) if sid in (101, 102, 103, 104, 105, 106, 107) else {"epg_listings": []})
             return self.send_json({
                 "get_live_categories": LIVE_CATS, "get_live_streams": LIVE,
                 "": {"user_info": {"auth": 1}, "server_info": {}},

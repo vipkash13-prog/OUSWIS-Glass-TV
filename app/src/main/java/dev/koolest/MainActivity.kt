@@ -4117,21 +4117,20 @@ class MainActivity : Activity() {
         if (!LiveTv.ready(acc) && !LiveTv.busy) LiveTv.prepare(this, acc)
         ouswisIo.execute {
             val result = try {
-                // Instant when the channels are already here; else wait for them, 10 seconds at most, then list what there is.
-                while (!LiveTv.ready(acc) && SystemClock.elapsedRealtime() - asked < 10_000) Thread.sleep(150)
-                val o = LiveTv.options(this, m)
-                if (!LiveTv.ready(acc)) LiveTv.Options(o.channels, "timeout", false) else o
+                // As preview 23: the channels and guides read in full before choosing (at once when the saved copy is
+                // fresh; never a choice from half-read guides).
+                LiveTv.load(acc)
+                LiveTv.scan(acc)
+                LiveTv.options(this, m)
             } catch (e: Throwable) {
                 android.util.Log.w("OUSWIS", "match channels: $e")
                 null
             }
             ui.post {
                 if (settingsScrim.visibility != View.VISIBLE || findViewById<TextView>(R.id.settingsTitle).text.toString() != title) return@post
-                android.util.Log.i("OUSWIS", "match open: ${SystemClock.elapsedRealtime() - asked} ms id=${m.key} options=${result?.channels?.size ?: -1} source=${result?.source} names=${result?.channels?.take(8)?.joinToString(" / ") { it.name }}")
+                android.util.Log.i("OUSWIS", "match open: ${SystemClock.elapsedRealtime() - asked} ms id=${m.key} options=${result?.channels?.size ?: -1} source=${result?.source} names=${result?.channels?.take(8)?.joinToString(" / ") { it.name }} guide=${try { LiveTv.guided(m).joinToString(" / ") { it.name } } catch (e: Throwable) { "?" }}")
                 when {
                     result == null -> showPage(title, listOf(page(getString(R.string.dash_x_error), getString(R.string.try_again)) { openMatch(m) }), back = { closeLauncherSettings() })
-                    result.channels.isEmpty() && result.source == "timeout" ->
-                        showPage(title, listOf(page(getString(R.string.dash_loading), getString(R.string.try_again)) { openMatch(m) }), back = { closeLauncherSettings() })
                     result.channels.isEmpty() -> showPage(title, listOf(page(getString(R.string.match_no_channels)) { closeLauncherSettings() }), back = { closeLauncherSettings() })
                     result.sure && result.channels.size == 1 -> { closeLauncherSettings(); playChannel(m, result.channels[0], remember = false) }
                     else -> showPage(getString(if (result.sure) R.string.match_pick_channel else R.string.match_choose_channel),

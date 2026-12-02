@@ -136,12 +136,17 @@ internal object LiveTv {
     private val worker = Executors.newSingleThreadExecutor()
 
     private fun who(a: XtreamAccount) = a.server + "|" + a.user
-    private fun file(c: Context, a: XtreamAccount) = java.io.File(c.filesDir, "live-" + Integer.toHexString(who(a).hashCode()) + ".json")
+    // "live2-": copies written by preview 27 (its guides could be incomplete) are never read.
+    private fun file(c: Context, a: XtreamAccount) = java.io.File(c.filesDir, "live2-" + Integer.toHexString(who(a).hashCode()) + ".json")
 
     /** True once the channels and their guides are there for this account (from the file or a fresh read). */
-    fun ready(a: XtreamAccount) = channelsFor == who(a) && guidesFor == who(a) && channels.isNotEmpty()
+    fun ready(a: XtreamAccount) = channelsFor == who(a) && guidesFor == who(a) && channels.isNotEmpty() &&
+        System.currentTimeMillis() - channelsAt < 6 * 3600_000L && System.currentTimeMillis() - guidesAt < 3 * 3600_000L
 
-    /** The saved copy, if it belongs to this account (whatever its age: a stale guide still names the coming matches). */
+    /**
+     * The saved copy, only if it belongs to this account and is as fresh as a copy in memory would be (channels under
+     * 6 hours, guides under 3): then the answer is the one a fresh read would give, only sooner.
+     */
     private fun restore(c: Context, a: XtreamAccount) {
         if (channelsFor == who(a)) return
         try {
@@ -149,6 +154,8 @@ internal object LiveTv {
             if (!f.exists()) return
             val root = JSONObject(f.readText())
             if (root.optString("who") != who(a)) return
+            val now = System.currentTimeMillis()
+            if (now - root.optLong("chAt") >= 6 * 3600_000L || now - root.optLong("gAt") >= 3 * 3600_000L) return
             val chs = root.getJSONArray("channels")
             channels = (0 until chs.length()).map { chs.getJSONArray(it).let { r -> LiveChannel(r.getString(0), r.getString(1), r.optString(2)) } }
             val gs = root.getJSONObject("guides")
@@ -180,6 +187,7 @@ internal object LiveTv {
     /** At the app's start (and on every return to it): the saved copy now, then a refresh in the background when due. */
     fun prepare(c: Context, a: XtreamAccount) {
         val app = c.applicationContext
+        forgetBrokenPicks(app)
         worker.execute {
             busy = true
             try {
@@ -253,11 +261,13 @@ internal object LiveTv {
     }
 
     /** The next programmes of the sports channels (four requests at a time, at most [GUIDE_CAP] channels). */
-    fun scan(a: XtreamAccount) {
+    fun scan(a: XtreamAccount) = synchronized(lock) { scanLocked(a) }
+
+    private fun scanLocked(a: XtreamAccount) {
         val who = a.server + "|" + a.user
         if (who == guidesFor && System.currentTimeMillis() - guidesAt < 3 * 3600_000L) return
         val list = channels.filter { LiveMatch.sportRank(it.name) < 2 }.take(GUIDE_CAP)
-        val pool = Executors.newFixedThreadPool(8)
+        val pool = Executors.newFixedThreadPool(4)
         val fresh = ConcurrentHashMap<String, List<Programme>>()
         try {
             list.map { ch ->
@@ -299,15 +309,27 @@ internal object LiveTv {
      * kickoff); else what the feed says carries it; else the pick for its competition. [sure] only for those. With
      * none, every sports channel, for the viewer to choose.
      */
-    fun options(c: Context, m: Match): Options {
-        val all = channels
-        LiveChannel.from(prefs(c).getString("m:" + m.key, null))?.let { p -> all.firstOrNull { it.id == p.id }?.let { return Options(listOf(it), "pick", true) } }
-        val now = System.currentTimeMillis()
+    fun options(c: Context, m: Match): Options = choose(channels, guides, m, System.currentTimeMillis(),
+        LiveChannel.from(prefs(c).getString("m:" + m.key, null)), LiveChannel.from(prefs(c).getString("l:" + m.competition, null)))
+
+    /** What the guides alone give for [m] (no picks): logged, so a test can see the same answer from a fresh read and from the saved copy. */
+    fun guided(m: Match): List<LiveChannel> = choose(channels, guides, m, System.currentTimeMillis(), null, null).let { if (it.source == "guide") it.channels else emptyList() }
+
+    /** The rules of [options] on their own (the same as preview 23's), so a test can hold them fixed. */
+    fun choose(all: List<LiveChannel>, guides: Map<String, List<Programme>>, m: Match, now: Long, matchPick: LiveChannel?, leaguePick: LiveChannel?): Options {
+        matchPick?.let { p -> all.firstOrNull { it.id == p.id }?.let { return Options(listOf(it), "pick", true) } }
         val guided = all.filter { ch -> guides[ch.id]?.any { LiveMatch.carries(it, m.kickoff, now, m.homeEn, m.home, m.awayEn, m.away) } == true }
         if (guided.isNotEmpty()) return Options(LiveMatch.dedupe(guided, all), "guide", true)
         val cast = LiveMatch.byBroadcast(m.broadcasts, all)
         if (cast.isNotEmpty()) return Options(LiveMatch.dedupe(cast, all), "feed", true)
-        LiveChannel.from(prefs(c).getString("l:" + m.competition, null))?.let { p -> all.firstOrNull { it.id == p.id }?.let { return Options(listOf(it), "league", true) } }
+        leaguePick?.let { p -> all.firstOrNull { it.id == p.id }?.let { return Options(listOf(it), "league", true) } }
         return Options(LiveMatch.dedupe(all, all), "all", false)
+    }
+
+    /** Once: the channels picked while preview 27 offered wrong ones are forgotten, so they don't come back as picks. */
+    private fun forgetBrokenPicks(c: Context) {
+        val p = prefs(c)
+        if (p.getBoolean("picksReset27", false)) return
+        p.edit().apply { p.all.keys.filter { it.startsWith("m:") || it.startsWith("l:") }.forEach { remove(it) } }.putBoolean("picksReset27", true).commit()
     }
 }

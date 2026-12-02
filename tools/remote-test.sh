@@ -292,6 +292,9 @@ if [ -f test-media.mp4 ]; then
   ev=$(echo "$mo" | sed -n 's/.*id=[^ ]*:\([0-9]*\) .*/\1/p'); n=$(echo "$mo" | sed -n 's/.*options=\([-0-9]*\) .*/\1/p')
   want=$(( ev % 2 == 0 ? 2 : 1 ))
   case "$mo" in *XXX*|*MBC*) fail "an adult or non-sports channel was offered: $mo" ;; esac
+  case "$mo" in *Peacock*) fail "an American channel that doesn't carry the match was offered: $mo" ;; esac
+  case "$mo" in *"names=AR| beIN SPORTS 1 HD"*) pass "beIN SPORTS 1 (Arabic copy) comes first" ;; *) fail "beIN SPORTS 1's Arabic copy is not first: $mo" ;; esac
+  g1=$(echo "$mo" | sed -n 's/.* guide=//p'); mkey=$(echo "$mo" | sed -n 's/.* id=\([^ ]*\) .*/\1/p')
   case "$mo" in *"source=guide"*) ;; *) fail "the channel did not come from the guide: $mo" ;; esac
   [ "$n" = "$want" ] || fail "match $ev: $n channels offered, the guides carry it on $want"
   pass "match $ev: $n channel(s) from the guide, copies merged, adult and general channels left out"
@@ -328,6 +331,12 @@ if [ -f test-media.mp4 ]; then
   ms=$(echo "$mo" | sed -n 's/match open: \([0-9]*\) ms.*/\1/p')
   [ -n "$ms" ] && [ "$ms" -le 1500 ] || fail "after a restart, finding the channel took ${ms:-?} ms"
   pass "after a restart, channel found in $ms ms"
+  # The same match gives the same channels from the saved copy as from the fresh read (no change in the answer).
+  g2=$(echo "$mo" | sed -n 's/.* guide=//p')
+  case "$mo" in *"id=$mkey "*) [ -n "$g1" ] && [ "$g1" = "$g2" ] || fail "match $mkey: the guide gave \"$g1\" from a fresh read and \"$g2\" from the saved copy" ;;
+    *) fail "after a restart, another match was opened ($mo), not $mkey" ;; esac
+  case "$mo" in *Peacock*) fail "after a restart, an American channel was offered: $mo" ;; esac
+  pass "the same match gives the same channels after a restart ($g2)"
   sleep 4
   for i in 1 2 3; do case "$(adb shell dumpsys window | grep -m1 'mCurrentFocus')" in *"dev.koolest.MainActivity"*) [ "$(visible settingsScrim)" = no ] && break ;; esac; adb shell input keyevent KEYCODE_BACK; sleep 2; done
   kill $FAKE 2>/dev/null
