@@ -59,19 +59,63 @@ jobs:
 
       # Proves the APK carries the fixed key, not the debug fallback.
       - name: Check signature
+        id: sig
         run: |
           apk=$(ls app/build/outputs/apk/sideload/release/*.apk | head -1)
           cp "$apk" OUSWIS-Glass-TV.apk
           signer=$("$ANDROID_HOME"/build-tools/$(ls "$ANDROID_HOME"/build-tools | sort -V | tail -1)/apksigner verify --print-certs OUSWIS-Glass-TV.apk)
           echo "$signer"
           echo "$signer" | grep -q "CN=OUSWIS Glass TV" || { echo "::error::APK is not signed with the OUSWIS release key"; exit 1; }
-          echo "VERSION_NAME=$(grep -oP 'versionName = "\K[^"]+' app/build.gradle.kts)" >> "$GITHUB_ENV"
+          echo "VERSION_NAME=$(grep -oP 'versionName = "\K[^"]+' app/build.gradle.kts)" >> "$GITHUB_OUTPUT"
 
       - uses: actions/upload-artifact@v4
         with:
           name: OUSWIS-Glass-TV-${{ github.run_number }}
           path: OUSWIS-Glass-TV.apk
           retention-days: 1
+    outputs:
+      version_name: ${{ steps.sig.outputs.VERSION_NAME }}
+
+  # The remote on a real Android TV system image: focus at start, arrows, OK and Back (tools/remote-test.sh).
+  # Nothing is published unless this passes.
+  remote:
+    needs: apk
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v4
+        with:
+          name: OUSWIS-Glass-TV-${{ github.run_number }}
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Remote test (Android TV emulator)
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 30
+          target: android-tv
+          arch: x86
+          profile: tv_1080p
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: bash tools/remote-test.sh OUSWIS-Glass-TV.apk remote-test-out
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: remote-test-${{ github.run_number }}
+          path: remote-test-out
+          retention-days: 1
+
+  publish:
+    needs: [apk, remote]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: OUSWIS-Glass-TV-${{ github.run_number }}
 
       - name: Preview release (feature branches)
         if: startsWith(github.ref, 'refs/heads/feature/')
@@ -79,14 +123,15 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           tag="preview-${{ github.run_number }}"
-          gh release create "$tag" OUSWIS-Glass-TV.apk --prerelease --target "$GITHUB_SHA" \
+          gh release create "$tag" OUSWIS-Glass-TV.apk --prerelease --target "$GITHUB_SHA" -R "$GITHUB_REPOSITORY" \
             --title "Preview ${{ github.run_number }} (${GITHUB_REF_NAME})" \
-            --notes "Test build from ${GITHUB_REF_NAME} @ ${GITHUB_SHA::7}, versionCode ${{ github.run_number }}. Not an official release."
+            --notes "Test build from ${GITHUB_REF_NAME} @ ${GITHUB_SHA::7}, versionCode ${{ github.run_number }}. Remote test passed. Not an official release."
 
       - name: Official release (main, by hand)
         if: github.ref == 'refs/heads/main' && inputs.official
         env:
           GH_TOKEN: ${{ github.token }}
+          VERSION_NAME: ${{ needs.apk.outputs.version_name }}
         run: |
-          gh release create "v$VERSION_NAME" OUSWIS-Glass-TV.apk --target "$GITHUB_SHA" \
+          gh release create "v$VERSION_NAME" OUSWIS-Glass-TV.apk --target "$GITHUB_SHA" -R "$GITHUB_REPOSITORY" \
             --title "OUSWIS Glass TV $VERSION_NAME" --notes "versionCode ${{ github.run_number }}"

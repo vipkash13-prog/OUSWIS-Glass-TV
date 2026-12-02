@@ -3670,6 +3670,8 @@ class MainActivity : Activity() {
                     }
                 }
             }
+            pill.id = mapOf("home" to R.id.dashNavHome, "movies" to R.id.dashNavMovies, "series" to R.id.dashNavSeries,
+                "sport" to R.id.dashNavSport, "apps" to R.id.dashNavApps, "settings" to R.id.dashNavSettings).getValue(key)
             glow(pill, 16, 1.04f)
             navPills[key] = pill
             nav.addView(pill, LinearLayout.LayoutParams(WRAP_CONTENT, dp(30)).apply { setMargins(dp(2), 0, dp(2), 0) })

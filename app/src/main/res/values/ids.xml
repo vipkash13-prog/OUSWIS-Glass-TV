@@ -22,4 +22,10 @@
     <item name="dashClock" type="id" />
     <item name="dashDate" type="id" />
     <item name="dashWifi" type="id" />
+    <item name="dashNavHome" type="id" />
+    <item name="dashNavMovies" type="id" />
+    <item name="dashNavSeries" type="id" />
+    <item name="dashNavSport" type="id" />
+    <item name="dashNavApps" type="id" />
+    <item name="dashNavSettings" type="id" />
 </resources>
