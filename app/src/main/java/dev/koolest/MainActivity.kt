@@ -3758,6 +3758,7 @@ class MainActivity : Activity() {
         }, at(18, 330, 160, 96))
         dash.addView(android.widget.HorizontalScrollView(this).apply {
             id = R.id.dashRowScroll
+            isFocusable = false // only its cards are; an empty row is skipped
             isHorizontalScrollBarEnabled = false
             clipToPadding = false
             clipChildren = false
@@ -3916,11 +3917,22 @@ class MainActivity : Activity() {
         else -> getString(R.string.dash_x_empty)
     }
 
+    private var heroShown: String? = null
+
+    /** Rebuilds the featured spot only when what it shows changed, keeping focus in it if it was there. */
     private fun dashHero() {
         val hero = findViewById<FrameLayout>(R.id.dashHero) ?: return
+        val items = heroItems()
+        val key = "${xtream()?.server}|$OUSWIS_X_STATE|$OUSWIS_X_ERROR|$heroAt|" + items.joinToString(",") { it.id + it.series }
+        if (key == heroShown && hero.childCount > 0) return
+        heroShown = key
         val hadFocus = hero.hasFocus()
         hero.removeAllViews()
-        val items = heroItems()
+        buildHero(hero, items)
+        if (hadFocus) dashHome()?.requestFocus()
+    }
+
+    private fun buildHero(hero: FrameLayout, items: List<XItem>) {
         if (xtream() == null) {
             emptyNote(hero, getString(R.string.dash_x_none), getString(R.string.xtream_account)) { unlock { showPanel(); xtreamPage() } }
             return
@@ -3987,7 +3999,6 @@ class MainActivity : Activity() {
                 }
             }, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply { bottomMargin = dp(12) })
         }
-        if (hadFocus) dashHome()?.requestFocus()
     }
 
     private fun openItem(x: XItem) {
@@ -4079,6 +4090,7 @@ class MainActivity : Activity() {
         val hadFocus = row.hasFocus()
         row.removeAllViews()
         if (items.isEmpty()) {
+            if (hadFocus) dashHome()?.requestFocus()
             empty.visibility = View.VISIBLE
             empty.text = if (dashTab == "sport") matchNote()
                 else if (xtream() == null) getString(R.string.dash_x_none) else xtreamNote()

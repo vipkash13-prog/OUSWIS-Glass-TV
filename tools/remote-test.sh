@@ -26,7 +26,10 @@ pass() { echo "ok: $*"; }
 
 focus() { adb shell dumpsys activity top | python3 "$HERE/focus.py" focus; }
 visible() { adb shell dumpsys activity top | python3 "$HERE/focus.py" visible "$1"; }
-key() { adb shell input keyevent "$1"; sleep 1.2; }
+key() {
+  adb shell input keyevent "$1"; sleep 1.2
+  case "$(focus)" in dashRowScroll*|dashDock*|dashMatches*|dashHero\ *|dashRow\ *|NONE) fail "after $1 the focus is on $(focus), which does nothing" ;; esac
+}
 alive() { adb shell pidof $PKG > /dev/null || fail "the app is no longer running after $1 (crash?)"; }
 
 adb install -r -g "$APK" || fail "install"
@@ -71,6 +74,12 @@ key KEYCODE_BACK; alive BACK
 [ "$(visible settingsScrim)" = no ] || fail "BACK did not close the settings panel"
 f=$(focus); [ "$f" != NONE ] || fail "focus was lost after closing the settings"
 pass "BACK closes Settings, focus back on $f"
+
+# A minute on the featured spot: the home's own refresh must not move the focus away.
+adb shell am start -n $PKG/dev.koolest.MainActivity > /dev/null; sleep 3
+case "$(focus)" in dashPlay*) ;; *) fail "reopening focused $(focus), not the featured spot's button" ;; esac
+sleep 65; alive "a minute's wait"
+case "$(focus)" in dashPlay*) pass "focus stays put through the home's refresh" ;; *) fail "the home's refresh moved the focus to $(focus)" ;; esac
 
 # Opening the app again (as the Home button does) brings focus back to the featured spot; OK on its button acts.
 adb shell am start -n $PKG/dev.koolest.MainActivity > /dev/null; sleep 3; alive "reopen"
