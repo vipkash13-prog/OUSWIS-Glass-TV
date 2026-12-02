@@ -353,7 +353,7 @@ class PlayerActivity : Activity() {
             sel = qn() + audio.indexOfFirst { it.selected }.coerceAtLeast(0)
             scroll = 0f
             visibility = View.VISIBLE
-            log("menu: ${qn()} qualities, ${audio.size} sound, ${subs.size} subtitles")
+            log("menu: " + (if (qn() > 0) "${qn()} qualities, " else "") + "${audio.size} sound, ${subs.size} subtitles")
             invalidate()
         }
 
