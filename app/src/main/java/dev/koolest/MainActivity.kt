@@ -385,9 +385,9 @@ class MainActivity : Activity() {
             prefs.edit().remove("reopen_row").apply()
             ui.post { openLauncherSettings(focus = reopen) }
         } else if (!homeServiceOn() && !prefs.getBoolean("setup_shown", false)) {
-            // Fresh install: open settings on the Home button row, the one step that has to happen by hand.
+            // Fresh install. Koolest opened settings here on the Home button row; on the OUSWIS home that panel held
+            // the remote's focus from the start, so it no longer opens by itself (Settings → This TV → Home button).
             prefs.edit().putBoolean("setup_shown", true).apply()
-            ui.post { openLauncherSettings(focus = HOME_BUTTON_ROW) }
             prefs.edit().putString("seen_version", myVersion()).apply() // nothing is new on a fresh install
         } else whatsNewOnce()
         // Started by the Home button service to run a remote button's Koolest action (see onNewIntent).
