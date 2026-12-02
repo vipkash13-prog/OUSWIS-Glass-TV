@@ -4291,12 +4291,12 @@ class MainActivity : Activity() {
         dockKey = key
         val hadFocus = dock.hasFocus()
         dock.removeAllViews()
-        fun tile(name: String, icon: Drawable?, fill: IntArray, action: () -> Unit) = LinearLayout(this).apply {
+        fun tile(name: String, icon: Drawable?, fill: IntArray, iconDp: Int = 26, action: () -> Unit) = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
             background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, fill).apply { cornerRadius = dp(14).toFloat(); setStroke(dp(1), 0x33FFFFFF) }
             clip(this, 14)
-            if (icon != null) addView(ImageView(context).apply { setImageDrawable(icon); scaleType = ImageView.ScaleType.FIT_CENTER }, LinearLayout.LayoutParams(dp(26), dp(26)))
+            if (icon != null) addView(ImageView(context).apply { setImageDrawable(icon); scaleType = ImageView.ScaleType.FIT_CENTER }, LinearLayout.LayoutParams(dp(iconDp), dp(iconDp)))
             addView(txt(name, 10.5f, bold = true).apply { gravity = Gravity.CENTER; setPadding(dp(3), dp(4), dp(3), 0) })
             contentDescription = name
             glow(this, 14, 1.1f)
@@ -4309,7 +4309,8 @@ class MainActivity : Activity() {
         tiles += tile(getString(R.string.row_apps), white(R.drawable.rail_apps), violet) { openAllApps() }
         tiles += tile(getString(R.string.dash_movies), white(R.drawable.ic_s_play), violet) { setTab("movies") }
         tiles += tile(getString(R.string.dash_series), white(R.drawable.ic_s_tv), violet) { setTab("series") }
-        pinned.forEach { a -> tiles += tile(a.label, a.icon.constantState?.newDrawable(resources) ?: a.icon, deep) { launch(a) } }
+        // The pinned apps look like the violet buttons beside them, with the app's own icon large above its name.
+        pinned.forEach { a -> tiles += tile(a.label, a.icon.constantState?.newDrawable(resources) ?: a.icon, violet, iconDp = 32) { launch(a) } }
         tiles += tile(getString(R.string.dash_add), null, deep) { unlock { showPanel(); pickRailApps() } }.apply {
             addView(txt("+", 24f, bold = true).apply { gravity = Gravity.CENTER }, 0, LinearLayout.LayoutParams(WRAP_CONTENT, dp(26)))
         }
