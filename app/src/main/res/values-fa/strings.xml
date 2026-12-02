@@ -391,4 +391,9 @@
     <string name="dash_all_matches">همه مسابقه‌ها</string>
     <string name="dash_row">فیلم و سریال</string>
     <string name="dash_add">افزودن</string>
+    <string name="dash_build">نسخه %1$s (شماره %2$s)</string>
+    <string name="dash_last_key">آخرین دکمه: %s</string>
+    <string name="keys_received">آخرین دکمه‌های دریافتی</string>
+    <string name="keys_clear">پاک کردن فهرست</string>
+    <string name="keys_none">هنوز دکمه‌ای نرسیده</string>
 </resources>

@@ -3,6 +3,7 @@
   focus.py focus          -> the focused view: "<id or class> <bounds>", or "NONE"
   focus.py visible <id>   -> "yes" if a view with that id is visible (V) along with all its ancestors, else "no"
   focus.py chain          -> the focused view and every ancestor, one per line (for failure reports)
+  focus.py rect [id]      -> screen bounds "l t r b" of the focused view (or of the view with that id)
 """
 import re
 import sys
@@ -51,6 +52,26 @@ def main():
                 for u in chain:
                     print('  ' + name(u) + ' flags=' + u[2])
                 return
+        print('NONE')
+    elif cmd == 'rect':
+        want = sys.argv[2] if len(sys.argv) > 2 else None
+        for i, v in enumerate(vs):
+            hit = (v[5] == want) if want else (len(v[3]) > 1 and v[3][1] == 'F')
+            if not hit:
+                continue
+            # Each view's bounds are relative to its parent: add up the chain.
+            chain, depth = [v], v[0]
+            for u in reversed(vs[:i]):
+                if u[0] < depth:
+                    chain.append(u)
+                    depth = u[0]
+            x = y = 0
+            for u in chain[1:]:
+                l, t = u[4].split('-')[0].split(',')
+                x += int(l); y += int(t)
+            (l, t), (r, b) = [map(int, c.split(',')) for c in v[4].split('-')]
+            print(x + l, y + t, x + r, y + b)
+            return
         print('NONE')
     elif cmd == 'visible':
         want = sys.argv[2]

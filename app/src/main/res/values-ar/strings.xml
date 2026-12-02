@@ -401,4 +401,9 @@
     <string name="dash_all_matches">جميع المباريات</string>
     <string name="dash_row">أفلام ومسلسلات</string>
     <string name="dash_add">إضافة</string>
+    <string name="dash_build">الإصدار %1$s (رقم %2$s)</string>
+    <string name="dash_last_key">آخر زر: %s</string>
+    <string name="keys_received">آخر الأزرار المستلمة</string>
+    <string name="keys_clear">مسح السجل</string>
+    <string name="keys_none">لم يصل أي زر بعد</string>
 </resources>

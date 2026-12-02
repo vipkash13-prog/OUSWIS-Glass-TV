@@ -390,4 +390,9 @@
     <string name="dash_all_matches">All matches</string>
     <string name="dash_row">Films and series</string>
     <string name="dash_add">Add</string>
+    <string name="dash_build">Version %1$s (build %2$s)</string>
+    <string name="dash_last_key">Last button: %s</string>
+    <string name="keys_received">Last buttons received</string>
+    <string name="keys_clear">Clear the log</string>
+    <string name="keys_none">No button received yet</string>
 </resources>

@@ -1397,6 +1397,8 @@ class MainActivity : Activity() {
                 Toast.makeText(this, R.string.refreshing, Toast.LENGTH_SHORT).show()
                 renderSettings(OUSWIS_REFRESH_ROW)
             },
+            // 38
+            Triple(s(R.string.keys_received), lastKey) { keysPage() },
         )
         val (name, _, picks) = SETTINGS_GROUPS.first { focus in it.third }
         showPage(s(name), picks.map { rows[it] }, picks.indexOf(focus), back = { settingsHome(SETTINGS_GROUPS.indexOfFirst { it.first == name }) })
@@ -2166,6 +2168,7 @@ class MainActivity : Activity() {
      * listener in style() is a fallback for remotes that send no repeats. [holdFired] stops both firing.
      */
     override fun dispatchKeyEvent(e: KeyEvent): Boolean {
+        logKey(e)
         val confirm = e.keyCode == KeyEvent.KEYCODE_DPAD_CENTER || e.keyCode == KeyEvent.KEYCODE_ENTER ||
             e.keyCode == KeyEvent.KEYCODE_NUMPAD_ENTER
         remoteKey(e)?.let { return it }
@@ -3597,14 +3600,23 @@ class MainActivity : Activity() {
     }
 
     /** Focus as on the design: a glowing violet ring, a small lift. */
-    private fun glow(v: View, radius: Int, lift: Float = 1.05f) {
+    /**
+     * The focus frame on every OUSWIS item: a 3 dp white ring inside a violet halo, and a lift. White reads on the
+     * violet buttons as well as on posters (a violet ring vanished on violet). The remote test looks for it on screen.
+     */
+    private fun glow(v: View, radius: Int, lift: Float = 1.08f) {
         v.isFocusable = true
-        val ring = GradientDrawable().apply { cornerRadius = dp(radius).toFloat(); setStroke(dp(2), 0xFFB794FF.toInt()); alpha = 0 }
+        val r = dp(radius).toFloat()
+        val ring = LayerDrawable(arrayOf(
+            GradientDrawable().apply { cornerRadius = r; setStroke(dp(5), 0x998B5CF6.toInt()) },
+            GradientDrawable().apply { cornerRadius = r; setStroke(dp(3), Color.WHITE) },
+        )).apply { alpha = 0 }
         v.foreground = ring
         v.setOnFocusChangeListener { _, f ->
             ring.alpha = if (f) 255 else 0
+            v.invalidate()
             v.animate().scaleX(if (f) lift else 1f).scaleY(if (f) lift else 1f).translationZ(if (f) dp(8).toFloat() else 0f)
-                .setDuration(180).setInterpolator(EMPH).start()
+                .setDuration(160).setInterpolator(EMPH).start()
         }
     }
 
@@ -3655,6 +3667,10 @@ class MainActivity : Activity() {
                 textDirection = View.TEXT_DIRECTION_LTR
             })
         }, FrameLayout.LayoutParams(WRAP_CONTENT, dp(34)).apply { leftMargin = dp(26); topMargin = dp(22) })
+        dash.addView(txt("", 9.5f, alpha = 0.75f).apply {
+            id = R.id.dashBuild
+            textDirection = View.TEXT_DIRECTION_RTL
+        }, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { leftMargin = dp(30); topMargin = dp(58) })
         val nav = LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
             background = glassBg(20)
@@ -3776,7 +3792,66 @@ class MainActivity : Activity() {
         }, at(18, 444, 924, 70))
 
         setTab("home", focus = false)
+        showBuild()
         dashDate(); dashWeather(); dashPrayer(); dashHero(); dashMatches(); dashDock()
+    }
+
+    // ----- key log: what the remote actually sends to this app (Settings → OUSWIS → Last buttons received) -----
+
+    private val keyFile by lazy { java.io.File(filesDir, "keys.log") }
+    private val keyStamp = java.text.SimpleDateFormat("HH:mm:ss", Locale.US)
+
+    private fun viewName(v: View?): String = when {
+        v == null -> "none"
+        v.id != View.NO_ID -> try { resources.getResourceEntryName(v.id) } catch (e: Exception) { v.javaClass.simpleName }
+        else -> v.javaClass.simpleName + (v.contentDescription?.let { " \"" + it.toString().take(20) + "\"" } ?: "")
+    }
+
+    /** One line in the key log file (newest last; trimmed to the last 400 lines) and in the system log. */
+    private fun keyLogLine(text: String) {
+        val line = keyStamp.format(java.util.Date()) + "  " + text
+        android.util.Log.i("OUSWIS-KEY", line)
+        io.execute {
+            try {
+                keyFile.appendText(line + "\n")
+                if (keyFile.length() > 64_000) keyFile.writeText(keyFile.readLines().takeLast(400).joinToString("\n", postfix = "\n"))
+            } catch (e: Exception) { }
+        }
+    }
+
+    private fun logKey(e: KeyEvent) {
+        if (e.action == KeyEvent.ACTION_DOWN && e.repeatCount > 0) return // a held key: its first press is enough
+        val name = KeyEvent.keyCodeToString(e.keyCode).removePrefix("KEYCODE_")
+        keyLogLine("${if (e.action == KeyEvent.ACTION_DOWN) "down" else "up  "} ${e.keyCode} $name scan=${e.scanCode} device=${e.deviceId} focus=${viewName(currentFocus)}")
+        if (e.action == KeyEvent.ACTION_DOWN && ::dash.isInitialized) {
+            lastKey = "$name (${e.keyCode})"
+            showBuild()
+        }
+    }
+
+    private var lastKey = ""
+
+    /** Version and the last button received, under the logo: which build is installed, and whether keys arrive. */
+    private fun showBuild() {
+        val info = packageManager.getPackageInfo(packageName, 0)
+        findViewById<TextView>(R.id.dashBuild)?.text = getString(R.string.dash_build, info.versionName, info.longVersionCode.toString()) +
+            if (lastKey.isEmpty()) "" else "   ·   " + getString(R.string.dash_last_key, lastKey)
+    }
+
+    /** Settings → OUSWIS → Last buttons received: the newest 60 lines of the key log. */
+    private fun keysPage() {
+        io.execute {
+            val lines = try { if (keyFile.exists()) keyFile.readLines().filter { it.isNotBlank() }.takeLast(60).reversed() else emptyList() } catch (e: Exception) { emptyList() }
+            ui.post {
+                if (settingsScrim.visibility != View.VISIBLE) return@post
+                showPage(getString(R.string.keys_received), listOf(page(getString(R.string.keys_clear)) {
+                    io.execute { try { keyFile.delete() } catch (e: Exception) { } }
+                    renderSettings(KEYS_ROW)
+                }) + (if (lines.isEmpty()) listOf(page(getString(R.string.keys_none)) {}) else lines.map { l ->
+                    page(l.substringAfter("  ").substringBefore(" focus="), l.substringBefore("  ") + (l.substringAfter(" focus=", "").takeIf { it.isNotEmpty() }?.let { "  ·  $it" } ?: "")) {}
+                }), back = { renderSettings(KEYS_ROW) })
+            }
+        }
     }
 
     private fun inDash(v: View): Boolean = ::dash.isInitialized && generateSequence(v) { it.parent as? View }.any { it === dash }
@@ -3792,6 +3867,7 @@ class MainActivity : Activity() {
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
+        keyLogLine("window focus: $hasFocus")
         if (hasFocus && ::dash.isInitialized) dash.post { claimFocus() }
     }
 
@@ -4633,6 +4709,7 @@ class MainActivity : Activity() {
 
     /** Focus moved: open or close the menu, glide its row and track into place, rewind the row left, update the billboard. */
     private fun onHomeFocus(@Suppress("UNUSED_PARAMETER") old: View?, v: View?) {
+        if (::dash.isInitialized) keyLogLine("focus -> ${viewName(v)}")
         if (v != null && inDash(v)) { if (railOpen) setRail(false); return } // OUSWIS home: none of Koolest's rail, rows or billboard
         val inRail = (v?.parent as? View)?.parent === railItems
         if (inRail != railOpen) setRail(inRail)
@@ -5181,7 +5258,7 @@ class MainActivity : Activity() {
         const val CITY_ROW = 14 // positions in the settings list (see renderSettings), not where they show
         /** Settings groups: name, a hint of what's in it, and its settings (positions in renderSettings' list) in show order. */
         val SETTINGS_GROUPS = listOf(
-            Triple(R.string.ouswis_group, R.string.ouswis_hint, listOf(XTREAM_ROW, OUSWIS_REFRESH_ROW)),
+            Triple(R.string.ouswis_group, R.string.ouswis_hint, listOf(XTREAM_ROW, OUSWIS_REFRESH_ROW, KEYS_ROW)),
             Triple(R.string.look, R.string.look_hint, listOf(LANG_ROW, 1, 2, 3, 4, 5)),
             Triple(R.string.home_screen, R.string.home_screen_hint, listOf(ROWS_ROW, 0, 22, HOME_MUSIC_ROW, BAR_DATES_ROW, 6, 7, 8, 9)),
             Triple(R.string.row_continue, R.string.continue_hint, listOf(PER_APP_ROW, 11, 10)),
@@ -5195,6 +5272,7 @@ class MainActivity : Activity() {
         const val LANG_ROW = 32
         const val XTREAM_ROW = 36
         const val OUSWIS_REFRESH_ROW = 37
+        const val KEYS_ROW = 38
         /** The "package" of OUSWIS's own cards (films, series, matches, prayer times). */
         const val OUSWIS_PKG = "io.ouswis.glasstv.rows"
         const val SERIES_SCHEME = "ouswis-series:"

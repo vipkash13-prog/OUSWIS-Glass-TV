@@ -26,6 +26,21 @@ pass() { echo "ok: $*"; }
 
 focus() { adb shell dumpsys activity top | python3 "$HERE/focus.py" focus; }
 visible() { adb shell dumpsys activity top | python3 "$HERE/focus.py" visible "$1"; }
+rect() { adb shell dumpsys activity top | python3 "$HERE/focus.py" rect "$@"; }
+# The focus frame must show on screen: on the focused item (share >= 0.8 of its edges), and not on [2] (<= 0.3).
+frame() {
+  local what=$1 r; r=$(rect)
+  adb exec-out screencap -p > "$OUT/shot.png"
+  local on; on=$(python3 "$HERE/ring.py" "$OUT/shot.png" $r)
+  echo "frame on $what ($r): $on"
+  python3 -c "import sys; sys.exit(0 if float('$on') >= 0.8 else 1)" || fail "no visible focus frame on $what (edge share $on)"
+  if [ -n "${2:-}" ]; then
+    local off; off=$(python3 "$HERE/ring.py" "$OUT/shot.png" ${2})
+    echo "frame on the item left before ($2): $off"
+    python3 -c "import sys; sys.exit(0 if float('$off') <= 0.3 else 1)" || fail "the frame stays on the item focus left (edge share $off)"
+  fi
+  pass "focus frame visible on $what"
+}
 key() {
   adb shell input keyevent "$1"; sleep 1.2
   case "$(focus)" in dashRowScroll*|dashDock*|dashMatches*|dashHero\ *|dashRow\ *|NONE) fail "after $1 the focus is on $(focus), which does nothing" ;; esac
@@ -44,6 +59,8 @@ f0=$(focus)
 echo "start focus: $f0"
 [ "$f0" != NONE ] || fail "nothing has focus when the home opens"
 case "$f0" in dashPlay*|dashNavHome*) pass "focus starts on the featured spot or Home" ;; *) fail "focus starts on $f0, not on the home's first item" ;; esac
+sleep 1; frame "the featured spot's button"
+r0=$(rect)
 
 # Down, then Up: each must move the focus.
 key KEYCODE_DPAD_DOWN; alive DOWN; f1=$(focus); echo "after DOWN: $f1"
@@ -63,6 +80,13 @@ for i in 1 2 3 4 5 6 7; do case "$(focus)" in dashNavHome*) break ;; esac; key K
 case "$(focus)" in dashNavHome*) pass "LEFT moves along the top bar" ;; *) fail "LEFT never reached Home ($(focus))" ;; esac
 key KEYCODE_DPAD_RIGHT; alive RIGHT
 case "$(focus)" in dashNavMovies*) pass "RIGHT moves along the top bar" ;; *) fail "RIGHT from Home went to $(focus), not Films" ;; esac
+frame "Films in the top bar" "$r0"
+
+# A dock tile: down to the bottom bar.
+for i in 1 2 3 4 5; do key KEYCODE_DPAD_DOWN; alive DOWN; done
+f=$(focus); echo "bottom: $f"
+frame "the bottom bar ($f)"
+for i in 1 2 3 4 5 6; do case "$(focus)" in dashNav*) break ;; esac; key KEYCODE_DPAD_UP; alive UP; done
 
 # OK on Settings opens the settings panel; Back closes it and focus comes back to the home.
 for i in 1 2 3 4 5 6; do case "$(focus)" in dashNavSettings*) break ;; esac; key KEYCODE_DPAD_RIGHT; alive RIGHT; done
@@ -89,6 +113,10 @@ key KEYCODE_DPAD_CENTER; alive OK
 pass "OK on the featured spot's button acts"
 key KEYCODE_BACK
 
+n=$(adb logcat -d -s OUSWIS-KEY:I | grep -c ' down ')
+echo "keys logged by the app: $n"
+[ "$n" -ge 10 ] || fail "the app logged only $n key presses"
+pass "every key reaching the app is logged"
 echo "ALL REMOTE CHECKS PASSED"
 sleep 20 # let the matches and weather answer, for the log below
 adb logcat -d > "$OUT/logcat.txt" 2>&1

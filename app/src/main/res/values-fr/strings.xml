@@ -390,4 +390,9 @@
     <string name="dash_all_matches">Tous les matchs</string>
     <string name="dash_row">Films et séries</string>
     <string name="dash_add">Ajouter</string>
+    <string name="dash_build">Version %1$s (build %2$s)</string>
+    <string name="dash_last_key">Dernier bouton : %s</string>
+    <string name="keys_received">Derniers boutons reçus</string>
+    <string name="keys_clear">Effacer le journal</string>
+    <string name="keys_none">Aucun bouton reçu</string>
 </resources>

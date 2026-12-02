@@ -28,4 +28,5 @@
     <item name="dashNavSport" type="id" />
     <item name="dashNavApps" type="id" />
     <item name="dashNavSettings" type="id" />
+    <item name="dashBuild" type="id" />
 </resources>
