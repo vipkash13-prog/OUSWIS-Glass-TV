@@ -40,8 +40,9 @@ class MatchChannelSiteTest {
         load()
         val m = match("الهلال", "النصر", "Al Hilal", "Al Nassr")
         assertEquals(listOf("ثمانية 1", "SSC 1"), ChannelHints.channelsFor(m))
-        // "ثمانية 1" is "Thmanyah 1" in the subscription: found by its network and number
-        assertEquals(listOf("112"), LiveTv.carrier(ChannelHints.channelsFor(m), all).map { it.id })
+        // both carry it: an exact name ("SSC 1") is taken before a network-and-number one ("ثمانية 1" = "Thmanyah 1")
+        assertEquals(listOf("111"), LiveTv.carrier(ChannelHints.channelsFor(m), all).map { it.id })
+        assertEquals(listOf("112"), LiveTv.carrier(listOf("ثمانية 1"), all).map { it.id })
     }
 
     @Test fun arabNetworksUnderEverySpelling() {
