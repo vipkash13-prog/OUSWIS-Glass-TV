@@ -201,10 +201,13 @@ if [ -f test-media.mp4 ]; then
   adb shell input keyevent KEYCODE_DPAD_CENTER; sleep 2
   [ "$(visible settingsScrim)" = yes ] || fail "the Xtream account page did not open"
   case "$(focus)" in EditText*) ;; *) fail "the server field has no focus ($(focus))" ;; esac
-  adb shell input text "10.0.2.2:8000"; adb shell input keyevent KEYCODE_DPAD_DOWN; sleep 0.5
-  adb shell input text "u"; adb shell input keyevent KEYCODE_DPAD_DOWN; sleep 0.5
-  adb shell input text "p"; adb shell input keyevent KEYCODE_DPAD_DOWN; sleep 1
-  case "$(focus)" in EditText*) fail "could not leave the fields for Save" ;; esac
+  # Where the on-screen keyboard still shows (it takes the arrows), Back hides it first, as on the TV.
+  hideime() { sleep 1; adb shell dumpsys input_method | grep -q 'mInputShown=true' && { adb shell input keyevent KEYCODE_BACK; sleep 1; }; true; }
+  adb shell input text "10.0.2.2:8000"; hideime; adb shell input keyevent KEYCODE_DPAD_DOWN; sleep 0.5
+  adb shell input text "u"; hideime; adb shell input keyevent KEYCODE_DPAD_DOWN; sleep 0.5
+  adb shell input text "p"; hideime; adb shell input keyevent KEYCODE_DPAD_DOWN; sleep 1
+  case "$(focus)" in EditText*) fail "could not leave the fields for Save ($(adb shell dumpsys input_method | grep -m1 mInputShown))" ;; esac
+  [ "$(visible settingsScrim)" = yes ] || fail "the Xtream page closed while typing"
   adb shell input keyevent KEYCODE_DPAD_CENTER; sleep 6
   for i in 1 2 3 4 5; do [ "$(visible settingsScrim)" = no ] && break; adb shell input keyevent KEYCODE_BACK; sleep 1.5; done
   [ "$(visible settingsScrim)" = no ] || fail "the settings panel did not close"
