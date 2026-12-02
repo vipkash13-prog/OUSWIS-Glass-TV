@@ -93,11 +93,14 @@ internal fun prefersDark(prefs: SharedPreferences) = when (prefs.getString("them
 }
 
 /**
- * [base] in the language picked in settings ("lang": "en", "fr", "fa", or "" to follow the TV); shared with the
- * Gallery screensaver. The default locale follows too: dates (TextClock, the screensaver's) and %d use it.
+ * [base] in the language picked in settings ("lang": "ar", "en", "fr", "fa", or "" to follow the TV); Arabic until
+ * one is picked, whatever the TV's language. Shared with the Gallery screensaver and the player. The default
+ * locale follows too: dates (TextClock, the screensaver's) and %d use it.
  */
+internal fun appLanguage(base: Context) = base.getSharedPreferences("home", Context.MODE_PRIVATE).getString("lang", "ar").orEmpty()
+
 internal fun localized(base: Context): Context {
-    val lang = base.getSharedPreferences("home", Context.MODE_PRIVATE).getString("lang", "").orEmpty()
+    val lang = appLanguage(base)
     // Following the TV: the app's own configuration, which is the TV's language, or the one Android 13+ sets for
     // this app alone (Settings > Apps > Language); Resources.getSystem() ignored the latter.
     val locale = if (lang.isEmpty()) base.resources.configuration.locales[0] else Locale.forLanguageTag(lang)
@@ -1392,7 +1395,7 @@ class MainActivity : Activity() {
                 showDates()
                 renderSettings(BAR_DATES_ROW)
             },
-            Triple(s(R.string.language), LANGUAGES[prefs.getString("lang", "")] ?: s(R.string.tv_language)) { pickLanguage() },
+            Triple(s(R.string.language), LANGUAGES[appLanguage(this)] ?: s(R.string.tv_language)) { pickLanguage() },
             Triple(s(R.string.remote_buttons), "") { remoteButtons() },
             Triple(s(R.string.shows_per_app), getString(R.string.n_plain, perApp())) {
                 prefs.edit().putInt("cw_per_app", PER_APP_CHOICES.let { it[(it.indexOf(perApp()) + 1) % it.size] }).apply()
@@ -1440,8 +1443,9 @@ class MainActivity : Activity() {
 
     /** "" follows the TV's language. Any change rebuilds the screen in the new one, like the theme. */
     private fun pickLanguage() {
-        val now = prefs.getString("lang", "")!!
-        val choices = listOf("" to getString(R.string.tv_language)) + LANGUAGES.toList()
+        val now = appLanguage(this)
+        // Arabic first, then the TV's language and the others
+        val choices = listOf("ar" to LANGUAGES.getValue("ar"), "" to getString(R.string.tv_language)) + LANGUAGES.toList().filter { it.first != "ar" }
         showPage(getString(R.string.language), choices.map { (tag, name) ->
             page(name, if (tag == now) CHOSEN else "") {
                 if (tag == now) return@page renderSettings(LANG_ROW)
@@ -1821,7 +1825,7 @@ class MainActivity : Activity() {
      */
     private fun loadApps(): List<App> {
         val pm = packageManager
-        val ownLanguage = prefs.getString("lang", "").isNullOrEmpty()
+        val ownLanguage = appLanguage(this).isEmpty()
         return listOf(Intent.CATEGORY_LEANBACK_LAUNCHER, Intent.CATEGORY_LAUNCHER)
             .flatMap { cat -> pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(cat), 0).map { cat to it.activityInfo } }
             .filter { (_, a) -> a.packageName != packageName && a.packageName !in SETTINGS_APPS }

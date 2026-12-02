@@ -71,6 +71,9 @@ class PlayerActivity : Activity() {
     private val bold: Typeface by lazy { try { resources.getFont(R.font.vazirmatn_bold) } catch (e: Exception) { Typeface.DEFAULT_BOLD } }
     private val regular: Typeface by lazy { try { resources.getFont(R.font.vazirmatn_medium) } catch (e: Exception) { Typeface.DEFAULT } }
 
+    // The app's language (Arabic unless another is picked), as the home screen.
+    override fun attachBaseContext(base: Context) = super.attachBaseContext(localized(base))
+
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
         overridePendingTransition(0, 0)

@@ -161,6 +161,23 @@ case "$(focus)" in dashNavSettings*) ;; *) fail "RIGHT never reached Settings ($
 key KEYCODE_DPAD_CENTER; alive OK
 [ "$(visible settingsScrim)" = yes ] || fail "OK on Settings did not open the settings panel"
 pass "OK opens Settings"
+# The app is in Arabic on any TV until another language is picked (this emulator's own language is English), and
+# Arabic is the language list's first choice: Settings → المظهر → اللغة.
+if [ -z "$LOCALE" ]; then
+  adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
+  adb shell cat /sdcard/ui.xml | grep -q 'text="الرئيسية"' || fail "the home is not in Arabic on an English TV"
+  adb shell cat /sdcard/ui.xml | grep -q 'text="المظهر"' || fail "the settings are not in Arabic on an English TV"
+  pass "on an English TV the app shows in Arabic (home and settings)"
+  key KEYCODE_DPAD_DOWN; key KEYCODE_DPAD_CENTER; sleep 1   # المظهر
+  key KEYCODE_DPAD_CENTER; sleep 1                          # اللغة
+  adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
+  langs=$(adb shell cat /sdcard/ui.xml | grep -o 'text="[^"]*"' | grep -e 'العربية' -e 'مثل لغة التلفاز' -e 'English' -e 'Français' -e 'فارسی' | sed 's/text="//; s/"$//' | tr '\n' '|')
+  echo "language list: $langs"
+  case "$langs" in "العربية|مثل لغة التلفاز|English|Français|فارسی|"*) pass "«العربية» is the language list's first choice" ;;
+    *) fail "the language list should start with «العربية»: $langs" ;; esac
+  key KEYCODE_BACK; sleep 1; key KEYCODE_BACK; sleep 1
+  [ "$(visible settingsScrim)" = yes ] || fail "BACK from the language list closed the settings panel"
+fi
 key KEYCODE_BACK; alive BACK
 [ "$(visible settingsScrim)" = no ] || fail "BACK did not close the settings panel"
 f=$(focus); [ "$f" != NONE ] || fail "focus was lost after closing the settings"
@@ -356,8 +373,8 @@ if [ -f test-media.mp4 ]; then
   pass "a match on the card has the focus ($(focus))"
   playmatch
   played=$ev; played_names=$got
-  # Arabic screen: the teams as the site writes them
-  if [ -n "$LOCALE" ]; then
+  # Arabic screen (every run now: the app is Arabic by default): the teams as the site writes them
+  if true; then
     adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
     adb shell cat /sdcard/ui.xml | grep -q 'content-desc="نادي ' && pass "the teams are shown as the Arabic site writes them" || fail "the card does not show the site's Arabic team names"
   fi

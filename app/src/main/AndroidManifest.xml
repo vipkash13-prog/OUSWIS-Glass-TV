@@ -63,6 +63,7 @@
 
     <application
         android:label="OUSWIS Glass TV"
+        android:localeConfig="@xml/locales_config"
         android:banner="@drawable/banner"
         android:icon="@drawable/banner"
         android:supportsRtl="true"
