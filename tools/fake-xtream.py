@@ -5,8 +5,8 @@ matches of the coming days (read from the same public feed the app uses): every 
 the adult and the general channel; matches with an even event id on beIN SPORTS 2 as well. One video file, served
 with byte ranges, for films and channels.
 It also stands in for the Arabic match site (Yallakora's match-center page, same markup) that names each match's
-channel: by kickoff order, the first match on "beIN SPORTS 1" (four copies in the panel: HD, FHD, SD, 4K), the second
-with no channel, then beIN SPORTS 1 and 2 by turns; the teams written "نادي <name>". Filgoal answers an empty page.
+channel: on <port>, every match on "beIN SPORTS 1" (four copies in the panel: HD, FHD, SD, 4K); on <port>+1, no match
+has a channel. The teams are written "نادي <name>". Filgoal answers an empty page.
 Usage: fake-xtream.py <port> <video.mp4>"""
 import http.server
 import base64
@@ -47,9 +47,6 @@ LEAGUES = ["ksa.1", "ksa.kings.cup", "afc.champions", "afc.cup", "fifa.world", "
            "uefa.champions", "uefa.europa", "eng.1", "esp.1", "ita.1", "ger.1", "fra.1"]
 
 
-STATES = {}
-
-
 def real_matches():
     """(event id, kickoff seconds, home, away) for the coming week, from the public feed the app reads."""
     today = datetime.date.today()
@@ -69,7 +66,6 @@ def real_matches():
                     teams = {c["homeAway"]: c["team"]["displayName"] for c in comp["competitors"]}
                     k = int(datetime.datetime.strptime(e["date"].replace("Z", "+0000"), "%Y-%m-%dT%H:%M%z").timestamp())
                     out.append((int(e["id"]), k, teams["home"], teams["away"]))
-                    STATES[int(e["id"])] = e.get("status", {}).get("type", {}).get("state", "")
                 except Exception:
                     pass
     now = time.time()
@@ -104,27 +100,16 @@ def guide(stream_id):
     return {"epg_listings": items}
 
 
-def card_matches():
-    """The matches as the app lists them (live, or starting from 15 minutes ago to a week ahead), by kickoff."""
-    now = time.time()
-    ms = [x for x in matches() if STATES.get(x[0]) == "in" or (STATES.get(x[0]) == "pre" and now - 900 <= x[1] < now + 7 * 86400)]
-    return sorted(ms, key=lambda x: (x[1], x[0]))
-
-
-def channel_for(i):
-    return "beIN SPORTS 1" if i == 0 else "" if i == 1 else ("beIN SPORTS 2" if i % 2 else "beIN SPORTS 1")
-
-
-def yalla_page(date):
+def yalla_page(date, channel):
     """Yallakora's markup for one day (date MM/DD/YYYY, Riyadh time): team names in <p>, the channel in div.channel."""
     riyadh = datetime.timezone(datetime.timedelta(hours=3))
     out = ['<html><body><div class="matchesList">']
-    for i, (eid, k, home, away) in enumerate(card_matches()):
+    for eid, k, home, away in matches():
         if datetime.datetime.fromtimestamp(k, riyadh).strftime("%m/%d/%Y") != date:
             continue
         out.append('<div class="liItem"><a href="/match/%d/?liveScoreMatchId=%d"><div class="teamA"><p>نادي %s</p></div>'
                    '<div class="MResult"><span class="time">00:00</span></div><div class="teamB"><p>نادي %s</p></div>'
-                   '<div class="channel icon-channel">%s</div></a></div>' % (eid, eid, home, away, channel_for(i)))
+                   '<div class="channel icon-channel">%s</div></a></div>' % (eid, eid, home, away, channel))
     out.append("</div></body></html>")
     return "".join(out)
 
@@ -152,7 +137,8 @@ class H(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
         u = urlparse(self.path)
         if u.path.startswith("/yallakora/"):
-            return self.send_html(yalla_page(parse_qs(u.query).get("date", [""])[0]))
+            channel = "" if self.server.server_port == PORT + 1 else "beIN SPORTS 1"
+            return self.send_html(yalla_page(parse_qs(u.query).get("date", [""])[0], channel))
         if u.path.startswith("/filgoal/"):
             return self.send_html("<html><body></body></html>")
         if u.path.endswith("player_api.php"):
@@ -200,4 +186,6 @@ class H(http.server.BaseHTTPRequestHandler):
         self.end_headers()
 
 
+import threading
+threading.Thread(target=http.server.ThreadingHTTPServer(("0.0.0.0", PORT + 1), H).serve_forever, daemon=True).start()
 http.server.ThreadingHTTPServer(("0.0.0.0", PORT), H).serve_forever()
