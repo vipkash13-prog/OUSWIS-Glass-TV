@@ -151,7 +151,8 @@ for i in 1 2 3 4 5 6; do case "$(focus)" in dashNav*) break ;; esac; key KEYCODE
 # The bottom bar: every tile (apps included) the same size as Films and Series.
 sizes=$(adb shell dumpsys activity top | python3 "$HERE/focus.py" kids dashDock)
 echo "bottom bar tiles:"; echo "$sizes"
-[ "$(echo "$sizes" | awk '{print $2}' | sort -u | wc -l)" = 1 ] || fail "the bottom bar's tiles are not all the same size"
+# (one pixel apart at most: the bar's width shared out in whole pixels)
+echo "$sizes" | awk '{split($2,d,"x"); if(NR==1){a=d[1];b=d[1];h=d[2]} if(d[1]<a)a=d[1]; if(d[1]>b)b=d[1]; if(d[2]!=h)bad=1} END{exit (bad||b-a>1)}' || fail "the bottom bar's tiles are not all the same size"
 pass "the bottom bar's $(echo "$sizes" | wc -l) tiles are all the same size"
 
 # OK on Settings opens the settings panel; Back closes it and focus comes back to the home.
