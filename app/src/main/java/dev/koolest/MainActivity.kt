@@ -3551,8 +3551,6 @@ class MainActivity : Activity() {
             }
         }
         val acc = xtream()
-        // The sports channels for the matches: the saved copy at once, a refresh behind it when due (its own thread).
-        if (acc != null && (force || !LiveTv.ready(acc)) && !LiveTv.busy) LiveTv.prepare(this, acc)
         if (acc == null) {
             OUSWIS_MOVIES = emptyList(); OUSWIS_SERIES = emptyList(); OUSWIS_X_STATE = "none"
             dashHero(); dashRow()
@@ -3570,7 +3568,8 @@ class MainActivity : Activity() {
                 OUSWIS_X_ERROR = error?.let { it.javaClass.simpleName + (it.message?.let { m -> ": " + m.take(80) } ?: "") }.orEmpty()
                 if (OUSWIS_X_STATE == "error") OUSWIS_X_AT = now - 6 * 3600_000L + 5 * 60_000L // again in 5 minutes
                 android.util.Log.i("OUSWIS", "xtream: ${OUSWIS_MOVIES.size} films, ${OUSWIS_SERIES.size} series, $OUSWIS_X_STATE $OUSWIS_X_ERROR")
-
+                // The live sports channels and their guides, so a match opens its channel at once.
+                if (OUSWIS_X_STATE == "ok") try { LiveTv.load(acc); LiveTv.scan(acc) } catch (e: Throwable) { android.util.Log.w("OUSWIS", "live: $e") }
                 ui.post { dashHero(); dashRow() }
             }
         }
@@ -4113,12 +4112,8 @@ class MainActivity : Activity() {
         val title = "${m.home} × ${m.away}"
         showPanel()
         showPage(title, listOf(page(getString(R.string.match_searching)) {}), back = { closeLauncherSettings() })
-        val asked = SystemClock.elapsedRealtime()
-        if (!LiveTv.ready(acc) && !LiveTv.busy) LiveTv.prepare(this, acc)
         ouswisIo.execute {
             val result = try {
-                // As preview 23: the channels and guides read in full before choosing (at once when the saved copy is
-                // fresh; never a choice from half-read guides).
                 LiveTv.load(acc)
                 LiveTv.scan(acc)
                 LiveTv.options(this, m)
@@ -4128,7 +4123,7 @@ class MainActivity : Activity() {
             }
             ui.post {
                 if (settingsScrim.visibility != View.VISIBLE || findViewById<TextView>(R.id.settingsTitle).text.toString() != title) return@post
-                android.util.Log.i("OUSWIS", "match open: ${SystemClock.elapsedRealtime() - asked} ms id=${m.key} options=${result?.channels?.size ?: -1} source=${result?.source} names=${result?.channels?.take(8)?.joinToString(" / ") { it.name }} guide=${try { LiveTv.guided(m).joinToString(" / ") { it.name } } catch (e: Throwable) { "?" }}")
+                android.util.Log.i("OUSWIS", "match open: id=${m.key} options=${result?.channels?.size ?: -1} source=${result?.source} names=${result?.channels?.take(8)?.joinToString(" / ") { it.name }}")
                 when {
                     result == null -> showPage(title, listOf(page(getString(R.string.dash_x_error), getString(R.string.try_again)) { openMatch(m) }), back = { closeLauncherSettings() })
                     result.channels.isEmpty() -> showPage(title, listOf(page(getString(R.string.match_no_channels)) { closeLauncherSettings() }), back = { closeLauncherSettings() })

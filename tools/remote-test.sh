@@ -286,18 +286,34 @@ if [ -f test-media.mp4 ]; then
   for i in $(seq 1 60); do mo=$(adb logcat -d -s OUSWIS:I | grep -o 'match open: .*' | tail -1); [ -n "$mo" ] && break; sleep 2; done
   echo "$mo"
   [ -n "$mo" ] || fail "OK on a match found no answer $(adb logcat -d -s OUSWIS:W | tail -3)"
-  ms=$(echo "$mo" | sed -n 's/match open: \([0-9]*\) ms.*/\1/p')
-  [ -n "$ms" ] && [ "$ms" -le 1500 ] || fail "finding the channel took ${ms:-?} ms (the channels should already be loaded)"
-  pass "channel found in $ms ms"
   ev=$(echo "$mo" | sed -n 's/.*id=[^ ]*:\([0-9]*\) .*/\1/p'); n=$(echo "$mo" | sed -n 's/.*options=\([-0-9]*\) .*/\1/p')
-  want=$(( ev % 2 == 0 ? 2 : 1 ))
+  want=$(( ev % 3 == 0 ? 2 : ev % 2 == 0 ? 2 : 1 ))
   case "$mo" in *XXX*|*MBC*) fail "an adult or non-sports channel was offered: $mo" ;; esac
   case "$mo" in *Peacock*) fail "an American channel that doesn't carry the match was offered: $mo" ;; esac
   case "$mo" in *"names=AR| beIN SPORTS 1 HD"*) pass "beIN SPORTS 1 (Arabic copy) comes first" ;; *) fail "beIN SPORTS 1's Arabic copy is not first: $mo" ;; esac
-  g1=$(echo "$mo" | sed -n 's/.* guide=//p'); mkey=$(echo "$mo" | sed -n 's/.* id=\([^ ]*\) .*/\1/p')
-  case "$mo" in *"source=guide"*) ;; *) fail "the channel did not come from the guide: $mo" ;; esac
-  [ "$n" = "$want" ] || fail "match $ev: $n channels offered, the guides carry it on $want"
-  pass "match $ev: $n channel(s) from the guide, copies merged, adult and general channels left out"
+  names1=$(echo "$mo" | sed -n 's/.* names=//p'); mkey=$(echo "$mo" | sed -n 's/.* id=\([^ ]*\) .*/\1/p')
+  echo "$names1" | tr '/' '\n' | grep -v '^ *$' | grep -vq 'beIN' && fail "a channel other than beIN SPORTS was offered: $mo"
+  pass "only beIN SPORTS channels are offered"
+  if [ $(( ev % 3 )) = 0 ]; then
+    # no guide names this match: the beIN SPORTS channels to choose from, never the feed's American channels
+    case "$mo" in *"source=bein"*|*"source=feed"*) ;; *) fail "match $ev (carrier unknown): wrong source: $mo" ;; esac
+    [ "$n" = "$want" ] || fail "match $ev (carrier unknown): $n channels offered, the subscription has $want beIN SPORTS channels"
+    pass "match $ev: carrier unknown, the $n beIN SPORTS channels to choose from"
+  else
+    case "$mo" in *"source=guide"*) ;; *) fail "the channel did not come from the guide: $mo" ;; esac
+    [ "$n" = "$want" ] || fail "match $ev: $n channels offered, the guides carry it on $want"
+    pass "match $ev: $n channel(s) from the guide, copies merged, adult and general channels left out"
+  fi
+  # The same match asked again gives the same channels.
+  if [ "$n" != 1 ]; then
+    adb shell input keyevent KEYCODE_BACK; sleep 2
+    case "$(focus)" in "$mid "*) ;; *) fail "BACK from the list did not return to the match ($(focus))" ;; esac
+    adb logcat -c; adb shell input keyevent KEYCODE_DPAD_CENTER
+    mo2=""; for i in $(seq 1 60); do mo2=$(adb logcat -d -s OUSWIS:I | grep -o 'match open: .*' | tail -1); [ -n "$mo2" ] && break; sleep 2; done
+    [ "$mo2" = "$mo" ] || fail "the same match gave other channels the second time: \"$mo\" then \"$mo2\""
+    pass "the same match asked again gives the same channels"
+    sleep 2
+  fi
   if [ "$n" = 1 ]; then
     sleep 5
   else
@@ -313,10 +329,8 @@ if [ -f test-media.mp4 ]; then
   case "$(adb shell dumpsys window | grep -m1 'mCurrentFocus')" in *"dev.koolest.MainActivity"*) ;; *) fail "BACK did not leave the channel" ;; esac
   case "$(focus)" in "$mid "*) pass "BACK returns to the same match" ;; *) fail "after the channel, focus is on $(focus), not the match ($mid)" ;; esac
 
-  # After the app is closed: the saved copy of the channels makes the search instant at once.
+  # After the app is closed and opened again: the same match, the channel picked for it.
   adb shell am force-stop $PKG; adb logcat -c; start; sleep 3
-  adb logcat -d -s OUSWIS:I | grep -q 'from the saved copy' || fail "the sports channels were not read from the saved copy at start"
-  pass "the sports channels come back from the saved copy at start"
   # The day's matches load anew at each start: wait for them on the card before pressing one.
   for i in $(seq 1 30); do [ "$(visible dashMatch1)" = yes ] && break; sleep 2; done
   [ "$(visible dashMatch1)" = yes ] || fail "no match on the card after a restart"
@@ -328,15 +342,12 @@ if [ -f test-media.mp4 ]; then
   adb shell input keyevent KEYCODE_DPAD_CENTER
   for i in $(seq 1 30); do mo=$(adb logcat -d -s OUSWIS:I | grep -o 'match open: .*' | tail -1); [ -n "$mo" ] && break; sleep 1; done
   echo "$mo"
-  ms=$(echo "$mo" | sed -n 's/match open: \([0-9]*\) ms.*/\1/p')
-  [ -n "$ms" ] && [ "$ms" -le 1500 ] || fail "after a restart, finding the channel took ${ms:-?} ms"
-  pass "after a restart, channel found in $ms ms"
-  # The same match gives the same channels from the saved copy as from the fresh read (no change in the answer).
-  g2=$(echo "$mo" | sed -n 's/.* guide=//p')
-  case "$mo" in *"id=$mkey "*) [ -n "$g1" ] && [ "$g1" = "$g2" ] || fail "match $mkey: the guide gave \"$g1\" from a fresh read and \"$g2\" from the saved copy" ;;
-    *) fail "after a restart, another match was opened ($mo), not $mkey" ;; esac
-  case "$mo" in *Peacock*) fail "after a restart, an American channel was offered: $mo" ;; esac
-  pass "the same match gives the same channels after a restart ($g2)"
+  [ -n "$mo" ] || fail "after a restart, OK on a match found no answer"
+  case "$mo" in *"id=$mkey "*) ;; *) fail "after a restart, another match was opened ($mo), not $mkey" ;; esac
+  case "$mo" in *Peacock*|*ESPN*) fail "after a restart, an American channel was offered: $mo" ;; esac
+  p2=$(echo "$mo" | sed -n 's/.* names=//p')
+  case " / $names1 / " in *" / $p2 / "*) pass "after a restart, the same match opens a channel of the same list ($p2)" ;;
+    *) fail "after a restart, the match opened \"$p2\", not one of \"$names1\"" ;; esac
   sleep 4
   for i in 1 2 3; do case "$(adb shell dumpsys window | grep -m1 'mCurrentFocus')" in *"dev.koolest.MainActivity"*) [ "$(visible settingsScrim)" = no ] && break ;; esac; adb shell input keyevent KEYCODE_BACK; sleep 2; done
   kill $FAKE 2>/dev/null

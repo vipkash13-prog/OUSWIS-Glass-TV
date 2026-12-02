@@ -108,6 +108,19 @@ internal object LiveMatch {
         return all.filter { ch -> key(ch.name).replace(" ", "").let { k -> wanted.any { k.contains(it) } } }
     }
 
+    private val COUNTRY = Regex("^\\s*(?!(?:AR|ARB|ARABIC)\\b)[A-Za-z]{2,3}\\s*[|:(\\-]")
+    private val ARABIC_LETTERS = Regex("[\\u0600-\\u06FF]")
+    fun bein(name: String) = name.lowercase(Locale.ROOT).let { "bein" in it || "be in" in it || "بي ان" in it || "بي إن" in it }
+
+    /** An Arabic channel: no foreign country prefix ("US (", "FR|", "UK:"), and an Arab network (beIN, SSC, Alkass, Thmanyah) or Arabic letters in its name. */
+    fun arabic(name: String) = !COUNTRY.containsMatchIn(name) && (sportRank(name) == 0 || ARABIC_LETTERS.containsMatchIn(name))
+
+    /** The beIN SPORTS channels (one entry per channel, Arabic copies first) for the viewer to choose from. */
+    fun beinChoice(all: List<LiveChannel>): List<LiveChannel> {
+        val ar = all.filter { bein(it.name) && arabic(it.name) }
+        return dedupe(ar.ifEmpty { all.filter { bein(it.name) } }, all.filter { bein(it.name) })
+    }
+
     /** Guide titles are Base64 on most panels; plain text on others. */
     fun decode(s: String): String = try {
         val b = java.util.Base64.getDecoder().decode(s.trim())
@@ -120,9 +133,7 @@ internal object LiveMatch {
 
 /**
  * The sports channels of the viewer's Xtream subscription and their guides, read in the background (never on the
- * screen's thread), kept in memory and in a file on the TV (live-<account>.json): at the app's start the file is read
- * at once and refreshed behind it (channels after 6 hours, guides after 3), so a match finds its channel instantly.
- * Adult categories and names are never read.
+ * screen's thread) and kept in memory: channels for 6 hours, guides for 3. Adult categories and names are never read.
  */
 internal object LiveTv {
     @Volatile var channels: List<LiveChannel> = emptyList()
@@ -132,80 +143,6 @@ internal object LiveTv {
     @Volatile private var guidesFor = ""
     @Volatile private var guidesAt = 0L
     private val lock = Any()
-    @Volatile var busy = false // a refresh is under way
-    private val worker = Executors.newSingleThreadExecutor()
-
-    private fun who(a: XtreamAccount) = a.server + "|" + a.user
-    // "live2-": copies written by preview 27 (its guides could be incomplete) are never read.
-    private fun file(c: Context, a: XtreamAccount) = java.io.File(c.filesDir, "live2-" + Integer.toHexString(who(a).hashCode()) + ".json")
-
-    /** True once the channels and their guides are there for this account (from the file or a fresh read). */
-    fun ready(a: XtreamAccount) = channelsFor == who(a) && guidesFor == who(a) && channels.isNotEmpty() &&
-        System.currentTimeMillis() - channelsAt < 6 * 3600_000L && System.currentTimeMillis() - guidesAt < 3 * 3600_000L
-
-    /**
-     * The saved copy, only if it belongs to this account and is as fresh as a copy in memory would be (channels under
-     * 6 hours, guides under 3): then the answer is the one a fresh read would give, only sooner.
-     */
-    private fun restore(c: Context, a: XtreamAccount) {
-        if (channelsFor == who(a)) return
-        try {
-            val f = file(c, a)
-            if (!f.exists()) return
-            val root = JSONObject(f.readText())
-            if (root.optString("who") != who(a)) return
-            val now = System.currentTimeMillis()
-            if (now - root.optLong("chAt") >= 6 * 3600_000L || now - root.optLong("gAt") >= 3 * 3600_000L) return
-            val chs = root.getJSONArray("channels")
-            channels = (0 until chs.length()).map { chs.getJSONArray(it).let { r -> LiveChannel(r.getString(0), r.getString(1), r.optString(2)) } }
-            val gs = root.getJSONObject("guides")
-            guides.clear()
-            for (id in gs.keys()) {
-                val arr = gs.getJSONArray(id)
-                guides[id] = (0 until arr.length()).map { arr.getJSONArray(it).let { r -> Programme(r.getString(0), r.getLong(1), r.getLong(2)) } }
-            }
-            channelsFor = who(a); channelsAt = root.optLong("chAt")
-            guidesFor = who(a); guidesAt = root.optLong("gAt")
-            android.util.Log.i("OUSWIS", "live: ${channels.size} sports channels and ${guides.size} guides from the saved copy")
-        } catch (e: Exception) {
-            android.util.Log.w("OUSWIS", "live: saved copy unreadable: $e")
-        }
-    }
-
-    private fun save(c: Context, a: XtreamAccount) {
-        try {
-            val chs = org.json.JSONArray()
-            channels.forEach { chs.put(org.json.JSONArray().put(it.id).put(it.name).put(it.category)) }
-            val gs = JSONObject()
-            guides.forEach { (id, ps) -> gs.put(id, org.json.JSONArray().apply { ps.forEach { p -> put(org.json.JSONArray().put(p.title).put(p.start).put(p.end)) } }) }
-            val tmp = java.io.File(c.filesDir, file(c, a).name + ".tmp")
-            tmp.writeText(JSONObject().put("who", who(a)).put("chAt", channelsAt).put("gAt", guidesAt).put("channels", chs).put("guides", gs).toString())
-            tmp.renameTo(file(c, a))
-        } catch (e: Exception) { }
-    }
-
-    /** At the app's start (and on every return to it): the saved copy now, then a refresh in the background when due. */
-    fun prepare(c: Context, a: XtreamAccount) {
-        val app = c.applicationContext
-        forgetBrokenPicks(app)
-        worker.execute {
-            busy = true
-            try {
-                restore(app, a)
-                val stale = channelsFor != who(a) || System.currentTimeMillis() - channelsAt > 6 * 3600_000L ||
-                    guidesFor != who(a) || System.currentTimeMillis() - guidesAt > 3 * 3600_000L
-                if (stale) {
-                    load(a)
-                    scan(a)
-                    save(app, a)
-                }
-            } catch (e: Throwable) {
-                android.util.Log.w("OUSWIS", "live: $e")
-            } finally {
-                busy = false
-            }
-        }
-    }
     private const val GUIDE_CAP = 200
 
     private fun open(url: String) = (URL(url).openConnection() as HttpURLConnection).apply {
@@ -226,7 +163,6 @@ internal object LiveTv {
         synchronized(lock) {
             val who = a.server + "|" + a.user
             if (who == channelsFor && System.currentTimeMillis() - channelsAt < 6 * 3600_000L && channels.isNotEmpty()) return
-            if (who != channelsFor) { guides.clear(); guidesFor = "" } // another account: nothing of the old one
             val sports = HashSet<String>()
             val adult = HashSet<String>()
             JsonReader(InputStreamReader(open(a.api("get_live_categories")), Charsets.UTF_8)).use { r ->
@@ -261,9 +197,7 @@ internal object LiveTv {
     }
 
     /** The next programmes of the sports channels (four requests at a time, at most [GUIDE_CAP] channels). */
-    fun scan(a: XtreamAccount) = synchronized(lock) { scanLocked(a) }
-
-    private fun scanLocked(a: XtreamAccount) {
+    fun scan(a: XtreamAccount) {
         val who = a.server + "|" + a.user
         if (who == guidesFor && System.currentTimeMillis() - guidesAt < 3 * 3600_000L) return
         val list = channels.filter { LiveMatch.sportRank(it.name) < 2 }.take(GUIDE_CAP)
@@ -309,27 +243,18 @@ internal object LiveTv {
      * kickoff); else what the feed says carries it; else the pick for its competition. [sure] only for those. With
      * none, every sports channel, for the viewer to choose.
      */
-    fun options(c: Context, m: Match): Options = choose(channels, guides, m, System.currentTimeMillis(),
-        LiveChannel.from(prefs(c).getString("m:" + m.key, null)), LiveChannel.from(prefs(c).getString("l:" + m.competition, null)))
-
-    /** What the guides alone give for [m] (no picks): logged, so a test can see the same answer from a fresh read and from the saved copy. */
-    fun guided(m: Match): List<LiveChannel> = choose(channels, guides, m, System.currentTimeMillis(), null, null).let { if (it.source == "guide") it.channels else emptyList() }
-
-    /** The rules of [options] on their own (the same as preview 23's), so a test can hold them fixed. */
-    fun choose(all: List<LiveChannel>, guides: Map<String, List<Programme>>, m: Match, now: Long, matchPick: LiveChannel?, leaguePick: LiveChannel?): Options {
-        matchPick?.let { p -> all.firstOrNull { it.id == p.id }?.let { return Options(listOf(it), "pick", true) } }
-        val guided = all.filter { ch -> guides[ch.id]?.any { LiveMatch.carries(it, m.kickoff, now, m.homeEn, m.home, m.awayEn, m.away) } == true }
+    fun options(c: Context, m: Match): Options {
+        val all = channels
+        LiveChannel.from(prefs(c).getString("m:" + m.key, null))?.let { p -> all.firstOrNull { it.id == p.id }?.let { return Options(listOf(it), "pick", true) } }
+        val now = System.currentTimeMillis()
+        // Only the beIN SPORTS channels that carry the match are offered.
+        val guided = all.filter { ch -> LiveMatch.bein(ch.name) && guides[ch.id]?.any { LiveMatch.carries(it, m.kickoff, now, m.homeEn, m.home, m.awayEn, m.away) } == true }
         if (guided.isNotEmpty()) return Options(LiveMatch.dedupe(guided, all), "guide", true)
-        val cast = LiveMatch.byBroadcast(m.broadcasts, all)
+        // Fixed rule: the feed's (American) broadcaster names never offer a channel that isn't Arabic; and only beIN SPORTS.
+        val cast = LiveMatch.byBroadcast(m.broadcasts, all).filter { LiveMatch.bein(it.name) && LiveMatch.arabic(it.name) }
         if (cast.isNotEmpty()) return Options(LiveMatch.dedupe(cast, all), "feed", true)
-        leaguePick?.let { p -> all.firstOrNull { it.id == p.id }?.let { return Options(listOf(it), "league", true) } }
-        return Options(LiveMatch.dedupe(all, all), "all", false)
-    }
-
-    /** Once: the channels picked while preview 27 offered wrong ones are forgotten, so they don't come back as picks. */
-    private fun forgetBrokenPicks(c: Context) {
-        val p = prefs(c)
-        if (p.getBoolean("picksReset27", false)) return
-        p.edit().apply { p.all.keys.filter { it.startsWith("m:") || it.startsWith("l:") }.forEach { remove(it) } }.putBoolean("picksReset27", true).commit()
+        LiveChannel.from(prefs(c).getString("l:" + m.competition, null))?.let { p -> all.firstOrNull { it.id == p.id }?.let { return Options(listOf(it), "league", true) } }
+        // Fixed rule: the carrying channel unknown, the beIN SPORTS channels to choose from.
+        return Options(LiveMatch.beinChoice(all), "bein", false)
     }
 }
