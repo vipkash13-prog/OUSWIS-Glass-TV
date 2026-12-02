@@ -404,9 +404,9 @@ class MainActivity : Activity() {
         applicationContext.getSystemService(ConnectivityManager::class.java).registerDefaultNetworkCallback(net)
         getSystemService(TvInputManager::class.java)?.registerCallback(inputCallback, ui)
 
-        if (checkSelfPermission(TV_LISTINGS) != PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(arrayOf(TV_LISTINGS), 1)
-        }
+        // OUSWIS: no permission request at start. Koolest asked for READ_TV_LISTINGS (its Continue watching row) on
+        // every start; on the MECOOL the system's permission window opened unseen over the home and took the remote's
+        // keys until Back closed it. The OUSWIS home has no Continue watching row, so nothing asks for it here.
     }
 
     override fun onResume() {

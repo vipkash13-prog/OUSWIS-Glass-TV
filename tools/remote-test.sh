@@ -1,11 +1,14 @@
 #!/usr/bin/env bash
 # Remote test on an Android TV emulator: the OUSWIS home must take focus by itself, the arrows must move it, and
 # OK must act. Keys go in with `adb shell input keyevent`, the same path a remote's keys take into the app.
-# Usage: tools/remote-test.sh <apk> [out-dir]. Exits non-zero on the first failure, leaving the screen, the view
-# tree and the log in out-dir.
+# Like the MECOOL: a fresh install without granted permissions, an update over the previous build, and a restart; in
+# each, the first arrow press must move the focus with no Back first.
+# Usage: tools/remote-test.sh <apk> [out-dir] [previous-apk]. Exits non-zero on the first failure, printing the
+# focused view, the panels and the log.
 set -u
 APK=$1
 OUT=${2:-remote-test-out}
+PREV=${3:-}
 PKG=io.ouswis.glasstv
 HERE=$(cd "$(dirname "$0")" && pwd)
 mkdir -p "$OUT"
@@ -47,19 +50,65 @@ key() {
 }
 alive() { adb shell pidof $PKG > /dev/null || fail "the app is no longer running after $1 (crash?)"; }
 
-adb install -r -g "$APK" || fail "install"
-adb logcat -c
-adb shell am start -W -n $PKG/dev.koolest.MainActivity || fail "start"
-sleep 15
-alive "start"
+start() { adb shell am start -W -n $PKG/dev.koolest.MainActivity > /dev/null || fail "start"; }
 
-[ "$(visible settingsScrim)" = no ] || fail "the settings panel is open by itself at start (it takes the remote's focus)"
-pass "no panel over the home at start"
+# The home as it opens: our window has the keys (no permission window or dialog over it), no panel is open, and the
+# very first arrow press moves the focus, with its frame on screen.
+opening() {
+  local what=$1 win a b
+  sleep 15; alive "$what"
+  win=$(adb shell dumpsys window | grep -m1 'mCurrentFocus')
+  echo "$what: window with the keys: $win"
+  case "$win" in *"$PKG/dev.koolest.MainActivity"*) ;; *) fail "$what: another window has the remote's keys ($win)" ;; esac
+  [ "$(visible settingsScrim)" = no ] || fail "$what: the settings panel opened by itself"
+  [ "$(visible allApps)" = no ] || fail "$what: All apps opened by itself"
+  a=$(focus); [ "$a" != NONE ] || fail "$what: nothing has focus"
+  adb shell input keyevent KEYCODE_DPAD_DOWN; sleep 1.5; alive "$what: first press"
+  b=$(focus)
+  [ "$b" != NONE ] && [ "$b" != "$a" ] || fail "$what: the first arrow press did not move the focus ($a -> $b)"
+  frame "$what: after the first press ($b)"
+  pass "$what: the first arrow press moves the focus ($a -> $b), no Back needed"
+}
+
+waitboot() {
+  adb wait-for-device
+  for i in $(seq 1 120); do [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ] && break; sleep 3; done
+  sleep 20
+}
+
+# 1. Fresh install, permissions not granted (as installed on the TV).
+adb uninstall $PKG > /dev/null 2>&1
+adb install "$APK" || fail "install"
+adb logcat -c
+start
+opening "fresh install"
+
+# 2. Update over the previous published build.
+if [ -n "$PREV" ] && [ -f "$PREV" ]; then
+  adb uninstall $PKG > /dev/null 2>&1
+  adb install "$PREV" || fail "install of the previous build"
+  start; sleep 12
+  echo "previous build at start, window with the keys: $(adb shell dumpsys window | grep -m1 'mCurrentFocus')"
+  adb shell input keyevent KEYCODE_HOME; sleep 3
+  adb install -r "$APK" || fail "update over the previous build"
+  start
+  opening "update over the previous build"
+else
+  echo "no previous build given: update check skipped"
+fi
+
+# 3. After a restart of the TV.
+adb reboot; waitboot
+start
+opening "after a restart"
+
+# The rest from the featured spot, where reopening puts the focus.
+adb logcat -c
+start; sleep 4
 f0=$(focus)
 echo "start focus: $f0"
-[ "$f0" != NONE ] || fail "nothing has focus when the home opens"
 case "$f0" in dashPlay*|dashNavHome*) pass "focus starts on the featured spot or Home" ;; *) fail "focus starts on $f0, not on the home's first item" ;; esac
-sleep 1; frame "the featured spot's button"
+frame "the featured spot's button"
 r0=$(rect)
 
 # Down, then Up: each must move the focus.
