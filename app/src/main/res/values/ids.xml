@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Rows and menu items are built in code; these ids name them (and tag cards). -->
+    <item name="appRow" type="id" />
+    <item name="watchRow" type="id" />
+    <item name="railSearch" type="id" />
+    <item name="railHome" type="id" />
+    <item name="allAppsButton" type="id" />
+</resources>
