@@ -161,15 +161,17 @@ internal object Matches {
     /** Why the last load found nothing, as "league: error" (shown on the card when every competition failed). */
     @Volatile var lastError = ""
 
-    /** One competition's scoreboard for today and the next 7 days, in one request (a whole month timed out). */
-    private fun scoreboard(league: String, from: LocalDate): JSONObject {
-        fun day(d: LocalDate) = "%04d%02d%02d".format(d.year, d.monthValue, d.dayOfMonth)
-        val url = "https://site.api.espn.com/apis/site/v2/sports/soccer/$league/scoreboard?dates=${day(from.minusDays(1))}-${day(from.plusDays(7))}&limit=200"
+    /**
+     * One competition's scoreboard for a month ("YYYYMM"), as OUSWIS TV asks for it on the same TV (a day range
+     * answered HTTP 400; Koolest's 5-second read timed out on the month).
+     */
+    private fun scoreboard(league: String, month: String): JSONObject {
+        val url = "https://site.api.espn.com/apis/site/v2/sports/soccer/$league/scoreboard?dates=$month&limit=1000"
         val c = (URL(url).openConnection() as HttpURLConnection).apply {
-            connectTimeout = 10000
-            readTimeout = 20000
-            setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android TV) OUSWIS-Glass-TV")
+            connectTimeout = 8000
+            readTimeout = 15000
             setRequestProperty("Accept", "application/json")
+            setRequestProperty("User-Agent", "OUSWIS-Glass-TV/1.0 (Android)")
         }
         try {
             val code = c.responseCode
@@ -189,7 +191,8 @@ internal object Matches {
             val jobs = LEAGUES.map { league ->
                 pool.submit(Callable<List<Match>?> {
                     try {
-                        parse(scoreboard(league, today), league, arabic, now)
+                        listOf(today, today.plusDays(7)).map { "%04d%02d".format(it.year, it.monthValue) }.distinct()
+                            .flatMap { month -> parse(scoreboard(league, month), league, arabic, now) }
                     } catch (e: Exception) {
                         android.util.Log.w("OUSWIS", "matches $league: $e")
                         errors += "$league: ${e.javaClass.simpleName}${e.message?.let { ": " + it.take(60) }.orEmpty()}"

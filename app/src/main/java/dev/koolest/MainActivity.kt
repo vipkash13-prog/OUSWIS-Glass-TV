@@ -1502,8 +1502,10 @@ class MainActivity : Activity() {
         val seen = prefs.getString("seen_version", null)
         if (seen == ver) return
         val updated = seen != null || prefs.getBoolean("setup_shown", false) || homeServiceOn() // users from before this key
-        if (updated && getString(R.string.whats_new_notes).isNotBlank()) ui.post { showPanel(); whatsNew(back = null) }
-        else prefs.edit().putString("seen_version", ver).apply()
+        // OUSWIS: never opened by itself. On the OUSWIS home it took the focus into the settings panel at start, so
+        // the remote seemed dead; the notes stay under Settings → About → What's new.
+        if (updated) android.util.Log.i("OUSWIS", "updated to $ver")
+        prefs.edit().putString("seen_version", ver).apply()
     }
 
     // Pages inside the settings panel (wallpaper list, app toggles…) instead of system dialogs, so they

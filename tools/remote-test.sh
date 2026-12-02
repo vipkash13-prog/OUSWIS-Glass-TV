@@ -35,6 +35,8 @@ adb shell am start -W -n $PKG/dev.koolest.MainActivity || fail "start"
 sleep 15
 alive "start"
 
+[ "$(visible settingsScrim)" = no ] || fail "the settings panel is open by itself at start (it takes the remote's focus)"
+pass "no panel over the home at start"
 f0=$(focus)
 echo "start focus: $f0"
 [ "$f0" != NONE ] || fail "nothing has focus when the home opens"
@@ -79,6 +81,7 @@ pass "OK on the featured spot's button acts"
 key KEYCODE_BACK
 
 echo "ALL REMOTE CHECKS PASSED"
+sleep 20 # let the matches and weather answer, for the log below
 adb logcat -d > "$OUT/logcat.txt" 2>&1
 echo "--- OUSWIS log lines (matches, Xtream, weather) ---"
 grep -E 'OUSWIS|Koolest' "$OUT/logcat.txt" | head -60
