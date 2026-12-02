@@ -381,4 +381,24 @@
     <string name="hijri">هجري</string>
     <string name="gregorian_hijri">ميلادي وهجري</string>
     <string name="wp_ouswis_night">ليل OUSWIS</string>
+    <string name="dash_home">الرئيسية</string>
+    <string name="dash_movies">الأفلام</string>
+    <string name="dash_series">المسلسلات</string>
+    <string name="dash_sport">الرياضة</string>
+    <string name="dash_more">المزيد من المحتوى</string>
+    <string name="dash_weather_empty">لم تصل بيانات الطقس بعد (Open-Meteo). تأكد من الاتصال، أو اختر مدينتك بالضغط هنا.</string>
+    <string name="dash_prayer_empty">حدّد موقعك ليُحسب وقت الصلاة: اضغط على بطاقة الطقس واختر مدينتك.</string>
+    <string name="dash_loading">جارٍ التحميل…</string>
+    <string name="dash_x_error">تعذّر الاتصال بخادم Xtream.</string>
+    <string name="dash_x_empty">لا توجد أفلام أو مسلسلات في حسابك بعد.</string>
+    <string name="dash_x_none">أضف حساب Xtream لعرض أفلامك ومسلسلاتك هنا.</string>
+    <string name="dash_series_one">مسلسل</string>
+    <string name="dash_movie_one">فيلم</string>
+    <string name="dash_watch">مشاهدة الآن</string>
+    <string name="dash_matches_today">مباريات اليوم</string>
+    <string name="dash_matches_error">تعذّر جلب المباريات. تحقق من الاتصال.</string>
+    <string name="dash_matches_none">لا توجد مباريات في البطولات المتابعة خلال الأيام السبعة القادمة.</string>
+    <string name="dash_all_matches">جميع المباريات</string>
+    <string name="dash_row">أفلام ومسلسلات</string>
+    <string name="dash_add">إضافة</string>
 </resources>

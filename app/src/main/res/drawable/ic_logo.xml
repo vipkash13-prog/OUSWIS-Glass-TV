@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- OUSWIS mark: a rounded play shape in violet-to-blue light. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="32dp" android:height="32dp" android:viewportWidth="32" android:viewportHeight="32">
+    <path android:pathData="M7,4.5C7,2.6 9.1,1.4 10.7,2.4L27.4,13.9C28.9,14.9 28.9,17.1 27.4,18.1L10.7,29.6C9.1,30.6 7,29.4 7,27.5Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="linear" android:startX="7" android:startY="2" android:endX="28" android:endY="30"
+                android:startColor="#FFA78BFA" android:endColor="#FF3B82F6" />
+        </aapt:attr>
+    </path>
+    <path android:fillColor="#FF0B0F2A" android:pathData="M12.5,11.2L19.5,16L12.5,20.8Z" />
+</vector>

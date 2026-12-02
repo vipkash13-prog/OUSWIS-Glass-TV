@@ -370,4 +370,24 @@
     <string name="hijri">Hijri</string>
     <string name="gregorian_hijri">Gregorian and Hijri</string>
     <string name="wp_ouswis_night">OUSWIS night</string>
+    <string name="dash_home">Home</string>
+    <string name="dash_movies">Films</string>
+    <string name="dash_series">Series</string>
+    <string name="dash_sport">Sport</string>
+    <string name="dash_more">More content</string>
+    <string name="dash_weather_empty">No weather yet (Open-Meteo). Check the connection, or press here to pick your city.</string>
+    <string name="dash_prayer_empty">Set your location to work out the prayer times: press the weather card and pick your city.</string>
+    <string name="dash_loading">Loading…</string>
+    <string name="dash_x_error">Couldn\'t reach the Xtream server.</string>
+    <string name="dash_x_empty">No films or series in your account yet.</string>
+    <string name="dash_x_none">Add your Xtream account to show your films and series here.</string>
+    <string name="dash_series_one">Series</string>
+    <string name="dash_movie_one">Film</string>
+    <string name="dash_watch">Watch now</string>
+    <string name="dash_matches_today">Today\'s matches</string>
+    <string name="dash_matches_error">Couldn\'t load the matches. Check the connection.</string>
+    <string name="dash_matches_none">No matches in the followed competitions in the next seven days.</string>
+    <string name="dash_all_matches">All matches</string>
+    <string name="dash_row">Films and series</string>
+    <string name="dash_add">Add</string>
 </resources>

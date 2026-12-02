@@ -371,4 +371,24 @@
     <string name="hijri">قمری</string>
     <string name="gregorian_hijri">میلادی و قمری</string>
     <string name="wp_ouswis_night">شب OUSWIS</string>
+    <string name="dash_home">خانه</string>
+    <string name="dash_movies">فیلم‌ها</string>
+    <string name="dash_series">سریال‌ها</string>
+    <string name="dash_sport">ورزش</string>
+    <string name="dash_more">محتوای بیشتر</string>
+    <string name="dash_weather_empty">هنوز آب و هوا نرسیده (Open-Meteo). اتصال را بررسی کنید، یا برای انتخاب شهر اینجا را بزنید.</string>
+    <string name="dash_prayer_empty">برای محاسبه اوقات شرعی مکان را تعیین کنید: روی کارت آب و هوا بزنید و شهر را انتخاب کنید.</string>
+    <string name="dash_loading">در حال بارگیری…</string>
+    <string name="dash_x_error">اتصال به سرور Xtream ممکن نشد.</string>
+    <string name="dash_x_empty">هنوز فیلم یا سریالی در حساب شما نیست.</string>
+    <string name="dash_x_none">حساب Xtream را اضافه کنید تا فیلم‌ها و سریال‌ها اینجا دیده شوند.</string>
+    <string name="dash_series_one">سریال</string>
+    <string name="dash_movie_one">فیلم</string>
+    <string name="dash_watch">تماشا</string>
+    <string name="dash_matches_today">مسابقه‌های امروز</string>
+    <string name="dash_matches_error">دریافت مسابقه‌ها ممکن نشد. اتصال را بررسی کنید.</string>
+    <string name="dash_matches_none">در هفت روز آینده مسابقه‌ای در رقابت‌های دنبال‌شده نیست.</string>
+    <string name="dash_all_matches">همه مسابقه‌ها</string>
+    <string name="dash_row">فیلم و سریال</string>
+    <string name="dash_add">افزودن</string>
 </resources>

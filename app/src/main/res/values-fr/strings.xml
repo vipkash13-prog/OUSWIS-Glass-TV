@@ -370,4 +370,24 @@
     <string name="hijri">Hégirien</string>
     <string name="gregorian_hijri">Grégorien et hégirien</string>
     <string name="wp_ouswis_night">Nuit OUSWIS</string>
+    <string name="dash_home">Accueil</string>
+    <string name="dash_movies">Films</string>
+    <string name="dash_series">Séries</string>
+    <string name="dash_sport">Sport</string>
+    <string name="dash_more">Plus de contenu</string>
+    <string name="dash_weather_empty">Pas encore de météo (Open-Meteo). Vérifiez la connexion, ou appuyez ici pour choisir votre ville.</string>
+    <string name="dash_prayer_empty">Indiquez votre position pour calculer les horaires de prière : appuyez sur la carte météo et choisissez votre ville.</string>
+    <string name="dash_loading">Chargement…</string>
+    <string name="dash_x_error">Impossible de joindre le serveur Xtream.</string>
+    <string name="dash_x_empty">Aucun film ni série dans votre compte pour l\'instant.</string>
+    <string name="dash_x_none">Ajoutez votre compte Xtream pour afficher vos films et séries ici.</string>
+    <string name="dash_series_one">Série</string>
+    <string name="dash_movie_one">Film</string>
+    <string name="dash_watch">Regarder</string>
+    <string name="dash_matches_today">Matchs du jour</string>
+    <string name="dash_matches_error">Impossible de charger les matchs. Vérifiez la connexion.</string>
+    <string name="dash_matches_none">Aucun match des compétitions suivies dans les sept prochains jours.</string>
+    <string name="dash_all_matches">Tous les matchs</string>
+    <string name="dash_row">Films et séries</string>
+    <string name="dash_add">Ajouter</string>
 </resources>

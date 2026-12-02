@@ -158,27 +158,31 @@ internal object Matches {
         return name
     }
 
-    /** Live matches and the next 7 days', soonest first, at most [limit]. Empty if every competition failed. */
-    fun load(arabic: Boolean, limit: Int = 20, now: Long = System.currentTimeMillis()): List<Match> {
+    /** Live matches and the next 7 days', soonest first, at most [limit]; null if no competition answered. */
+    fun load(arabic: Boolean, limit: Int = 30, now: Long = System.currentTimeMillis()): List<Match>? {
         val zone = ZoneId.systemDefault()
         val today = LocalDate.now(zone)
         val months = listOf(today, today.plusDays(7)).map { "%04d%02d".format(it.year, it.monthValue) }.distinct()
         val pool = Executors.newFixedThreadPool(4)
         try {
             val jobs = LEAGUES.map { league ->
-                pool.submit(Callable {
-                    months.flatMap { month ->
+                pool.submit(Callable<List<Match>?> {
+                    var answered = false
+                    val found = months.flatMap { month ->
                         try {
                             parse(fetchJson("https://site.api.espn.com/apis/site/v2/sports/soccer/$league/scoreboard?dates=$month&limit=1000"), league, arabic, now)
+                                .also { answered = true }
                         } catch (e: Exception) {
                             android.util.Log.w("OUSWIS", "matches $league: $e")
                             emptyList()
                         }
                     }
+                    if (answered) found else null
                 })
             }
-            return jobs.flatMap { try { it.get(25, TimeUnit.SECONDS) } catch (e: Exception) { emptyList() } }
-                .distinctBy { it.key }.sortedBy { it.kickoff }.take(limit)
+            val results = jobs.map { try { it.get(25, TimeUnit.SECONDS) } catch (e: Exception) { null } }
+            if (results.all { it == null }) return null // no competition answered: a failure, not an empty schedule
+            return results.filterNotNull().flatten().distinctBy { it.key }.sortedBy { it.kickoff }.take(limit)
         } finally {
             pool.shutdownNow()
         }
@@ -231,7 +235,8 @@ internal class XtreamAccount(server: String, val user: String, val pass: String)
 }
 
 /** A film or series in the catalogue: [id] is the stream or series id, [ext] the film's container. */
-internal class XItem(val id: String, val name: String, val image: String, val rating: String, val year: String, val ext: String, val plot: String, val time: Long)
+internal class XItem(val id: String, val name: String, val image: String, val rating: String, val year: String, val ext: String, val plot: String, val time: Long,
+                     val backdrop: String = "", val series: Boolean = false)
 
 internal class XEpisode(val id: String, val season: Int, val number: Int, val title: String, val ext: String)
 
@@ -293,6 +298,7 @@ internal object Xtream {
                 r.beginObject()
                 while (r.hasNext()) {
                     val k = r.nextName()
+                    if (k == "backdrop_path") { f[k] = r.firstText(); continue }
                     when (k) {
                         "stream_id", "series_id", "name", "stream_icon", "cover", "rating", "added", "last_modified",
                         "container_extension", "category_id", "plot", "releaseDate", "release_date", "year" -> f[k] = r.text()
@@ -311,6 +317,8 @@ internal object Xtream {
                     ext = f["container_extension"].orEmpty(),
                     plot = f["plot"].orEmpty(),
                     time = (if (series) f["last_modified"] else f["added"])?.toLongOrNull() ?: 0L,
+                    backdrop = f["backdrop_path"].orEmpty(),
+                    series = series,
                 )
                 if (item.id.isEmpty()) continue
                 best += item
@@ -335,6 +343,16 @@ internal object Xtream {
             }
         }
         return out.filter { it.id.isNotEmpty() }.sortedWith(compareBy({ it.season }, { it.number }))
+    }
+
+    /** A string, or the first string of an array (Xtream lists backdrops as an array of addresses). */
+    private fun JsonReader.firstText(): String {
+        if (peek() != JsonToken.BEGIN_ARRAY) return text()
+        var first = ""
+        beginArray()
+        while (hasNext()) { val t = text(); if (first.isEmpty()) first = t }
+        endArray()
+        return first
     }
 
     /** Any JSON value as text: Xtream panels send the same field as a number on one server and a string on another. */

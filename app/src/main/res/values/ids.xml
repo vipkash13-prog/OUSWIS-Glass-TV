@@ -6,4 +6,20 @@
     <item name="railSearch" type="id" />
     <item name="railHome" type="id" />
     <item name="allAppsButton" type="id" />
+    <item name="dashHero" type="id" />
+    <item name="dashPlay" type="id" />
+    <item name="dashNext" type="id" />
+    <item name="dashWeather" type="id" />
+    <item name="dashPrayer" type="id" />
+    <item name="dashMatches" type="id" />
+    <item name="dashAllMatches" type="id" />
+    <item name="dashRow" type="id" />
+    <item name="dashRowScroll" type="id" />
+    <item name="dashRowTitle" type="id" />
+    <item name="dashRowEmpty" type="id" />
+    <item name="dashMore" type="id" />
+    <item name="dashDock" type="id" />
+    <item name="dashClock" type="id" />
+    <item name="dashDate" type="id" />
+    <item name="dashWifi" type="id" />
 </resources>

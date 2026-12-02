@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A mosque: dome with crescent, two minarets, arched door. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp" android:height="48dp" android:viewportWidth="48" android:viewportHeight="48">
+    <path android:fillColor="#FFE9E4FF" android:pathData="M24,7.5l0.9,1.6 -0.9,0.6 -0.9,-0.6z" />
+    <path android:fillColor="#FFE9E4FF" android:pathData="M24,10C17,13 13.5,18 13.5,24H34.5C34.5,18 31,13 24,10Z" />
+    <path android:fillColor="#FFC4B5FD" android:pathData="M11,24H37V42H11Z" />
+    <path android:fillColor="#FF3B2A7A" android:pathData="M20.5,42V35A3.5,3.5 0,0 1,27.5 35V42Z" />
+    <path android:fillColor="#FFE9E4FF" android:pathData="M4,18L5.5,14 7,18V42H4Z" />
+    <path android:fillColor="#FFE9E4FF" android:pathData="M41,18L42.5,14 44,18V42H41Z" />
+    <path android:fillColor="#FF8B5CF6" android:pathData="M2,42H46V45H2Z" />
+</vector>
