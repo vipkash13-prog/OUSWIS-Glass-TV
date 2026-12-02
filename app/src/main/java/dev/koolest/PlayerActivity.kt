@@ -43,8 +43,11 @@ import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
  */
 class PlayerActivity : Activity() {
     companion object {
-        fun intent(c: Context, url: String, title: String, live: Boolean = false): Intent =
+        /** [qualities]: a channel's copies (label to address), offered in the ▼ menu when there are several. */
+        fun intent(c: Context, url: String, title: String, live: Boolean = false, qualities: List<Pair<String, String>> = emptyList()): Intent =
             Intent(c, PlayerActivity::class.java).putExtra("url", url).putExtra("title", title).putExtra("live", live)
+                .putStringArrayListExtra("qualityLabels", ArrayList(qualities.map { it.first }))
+                .putStringArrayListExtra("qualityUrls", ArrayList(qualities.map { it.second }))
     }
 
     private val main = Handler(Looper.getMainLooper())
@@ -61,6 +64,8 @@ class PlayerActivity : Activity() {
     private var tracksApplied = false
     private var cues: List<Cue> = emptyList()
     private var seekTarget = -1L
+    private var qualityLabels: List<String> = emptyList()
+    private var qualityUrls: List<String> = emptyList()
 
     private val bold: Typeface by lazy { try { resources.getFont(R.font.vazirmatn_bold) } catch (e: Exception) { Typeface.DEFAULT_BOLD } }
     private val regular: Typeface by lazy { try { resources.getFont(R.font.vazirmatn_medium) } catch (e: Exception) { Typeface.DEFAULT } }
@@ -74,6 +79,9 @@ class PlayerActivity : Activity() {
         url = intent.getStringExtra("url").orEmpty()
         title = intent.getStringExtra("title").orEmpty()
         live = intent.getBooleanExtra("live", false)
+        qualityLabels = intent.getStringArrayListExtra("qualityLabels").orEmpty()
+        qualityUrls = intent.getStringArrayListExtra("qualityUrls").orEmpty()
+        if (qualityLabels.size != qualityUrls.size || qualityUrls.size < 2) { qualityLabels = emptyList(); qualityUrls = emptyList() }
         root = FrameLayout(this).apply { setBackgroundColor(0xFF000000.toInt()); layoutDirection = View.LAYOUT_DIRECTION_LTR }
         surface = SurfaceView(this)
         root.addView(surface, FrameLayout.LayoutParams(-1, -1, Gravity.CENTER))
@@ -342,10 +350,10 @@ class PlayerActivity : Activity() {
 
         fun open() {
             refresh()
-            sel = audio.indexOfFirst { it.selected }.coerceAtLeast(0)
+            sel = qn() + audio.indexOfFirst { it.selected }.coerceAtLeast(0)
             scroll = 0f
             visibility = View.VISIBLE
-            log("menu: ${audio.size} sound, ${subs.size} subtitles")
+            log("menu: ${qn()} qualities, ${audio.size} sound, ${subs.size} subtitles")
             invalidate()
         }
 
@@ -358,7 +366,8 @@ class PlayerActivity : Activity() {
             invalidate()
         }
 
-        private fun count() = audio.size + 1 + subs.size
+        private fun qn() = qualityUrls.size // the quality lines come first (a channel with several copies)
+        private fun count() = qn() + audio.size + 1 + subs.size
         private fun textOff() = subs.none { it.selected }
 
         fun key(keyCode: Int, e: KeyEvent): Boolean {
@@ -369,15 +378,26 @@ class PlayerActivity : Activity() {
                 KeyEvent.KEYCODE_DPAD_DOWN -> { if (sel < count() - 1) sel++; invalidate() }
                 KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> {
                     if (e.repeatCount > 0 || pl == null) return true
+                    if (sel < qn()) {
+                        if (qualityUrls[sel] != url) {
+                            url = qualityUrls[sel]
+                            tracksApplied = false; failedOnce = false; error = ""
+                            log("picked quality ${qualityLabels[sel]}")
+                            open(0)
+                        }
+                        invalidate()
+                        return true
+                    }
+                    val t = sel - qn()
                     when {
-                        sel < audio.size -> TrackChoice.pick(context, pl, C.TRACK_TYPE_AUDIO, audio[sel])
-                        sel == audio.size -> TrackChoice.pick(context, pl, C.TRACK_TYPE_TEXT, null)
-                        else -> TrackChoice.pick(context, pl, C.TRACK_TYPE_TEXT, subs[sel - audio.size - 1])
+                        t < audio.size -> TrackChoice.pick(context, pl, C.TRACK_TYPE_AUDIO, audio[t])
+                        t == audio.size -> TrackChoice.pick(context, pl, C.TRACK_TYPE_TEXT, null)
+                        else -> TrackChoice.pick(context, pl, C.TRACK_TYPE_TEXT, subs[t - audio.size - 1])
                     }
                     log("picked " + when {
-                        sel < audio.size -> "sound ${audio[sel].lang}"
-                        sel == audio.size -> "no subtitles"
-                        else -> "subtitles ${subs[sel - audio.size - 1].lang}"
+                        t < audio.size -> "sound ${audio[t].lang}"
+                        t == audio.size -> "no subtitles"
+                        else -> "subtitles ${subs[t - audio.size - 1].lang}"
                     })
                     main.postDelayed({ refresh() }, 400)
                 }
@@ -394,6 +414,11 @@ class PlayerActivity : Activity() {
             var y = 0f
             var n = 0
             fun add(kind: Int, h: Float, index: Int, t: String, on: Boolean = false) { rows += Row(kind, y, h, index, t, on); y += h }
+            if (qn() > 0) {
+                add(0, HEAD, -1, getString(R.string.player_quality))
+                qualityLabels.forEachIndexed { i, l -> add(1, ROW, n++, l, qualityUrls[i] == url) }
+                y += GAP
+            }
             add(0, HEAD, -1, getString(R.string.player_sound))
             audio.forEach { add(1, ROW, n++, it.label, it.selected) }
             if (audio.size <= 1) add(2, NOTE, -1, getString(if (audio.isEmpty()) R.string.player_no_sound else R.string.player_one_sound))

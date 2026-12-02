@@ -3,7 +3,11 @@
 matches of the coming days (read from the same public feed the app uses): every match on beIN SPORTS 1 (both copies)
 (except event ids divisible by 3, which no guide names),
 the adult and the general channel; matches with an even event id on beIN SPORTS 2 as well. One video file, served
-with byte ranges, for films and channels. Usage: fake-xtream.py <port> <video.mp4>"""
+with byte ranges, for films and channels.
+It also stands in for the Arabic match site (Yallakora's match-center page, same markup) that names each match's
+channel: by kickoff order, the first match on "beIN SPORTS 1" (four copies in the panel: HD, FHD, SD, 4K), the second
+with no channel, then beIN SPORTS 1 and 2 by turns; the teams written "نادي <name>". Filgoal answers an empty page.
+Usage: fake-xtream.py <port> <video.mp4>"""
 import http.server
 import base64
 import datetime
@@ -35,9 +39,15 @@ LIVE = [
     {"stream_id": 107, "name": "US (Peacock 027) | Goal Rush: Matchweek 14 (2026)", "category_id": "10"},
     # an American channel whose guide does name every match: still never offered (only beIN SPORTS is)
     {"stream_id": 108, "name": "US| ESPN 2 HD", "category_id": "10"},
+    # two more copies of beIN SPORTS 1 (the player offers the four as qualities)
+    {"stream_id": 109, "name": "beIN SPORTS 1 FHD", "category_id": "10"},
+    {"stream_id": 110, "name": "AR| beIN SPORTS 1 SD", "category_id": "10"},
 ]
 LEAGUES = ["ksa.1", "ksa.kings.cup", "afc.champions", "afc.cup", "fifa.world", "fifa.worldq.afc", "fifa.friendly",
            "uefa.champions", "uefa.europa", "eng.1", "esp.1", "ita.1", "ger.1", "fra.1"]
+
+
+STATES = {}
 
 
 def real_matches():
@@ -59,6 +69,7 @@ def real_matches():
                     teams = {c["homeAway"]: c["team"]["displayName"] for c in comp["competitors"]}
                     k = int(datetime.datetime.strptime(e["date"].replace("Z", "+0000"), "%Y-%m-%dT%H:%M%z").timestamp())
                     out.append((int(e["id"]), k, teams["home"], teams["away"]))
+                    STATES[int(e["id"])] = e.get("status", {}).get("type", {}).get("state", "")
                 except Exception:
                     pass
     now = time.time()
@@ -93,6 +104,31 @@ def guide(stream_id):
     return {"epg_listings": items}
 
 
+def card_matches():
+    """The matches as the app lists them (live, or starting from 15 minutes ago to a week ahead), by kickoff."""
+    now = time.time()
+    ms = [x for x in matches() if STATES.get(x[0]) == "in" or (STATES.get(x[0]) == "pre" and now - 900 <= x[1] < now + 7 * 86400)]
+    return sorted(ms, key=lambda x: (x[1], x[0]))
+
+
+def channel_for(i):
+    return "beIN SPORTS 1" if i == 0 else "" if i == 1 else ("beIN SPORTS 2" if i % 2 else "beIN SPORTS 1")
+
+
+def yalla_page(date):
+    """Yallakora's markup for one day (date MM/DD/YYYY, Riyadh time): team names in <p>, the channel in div.channel."""
+    riyadh = datetime.timezone(datetime.timedelta(hours=3))
+    out = ['<html><body><div class="matchesList">']
+    for i, (eid, k, home, away) in enumerate(card_matches()):
+        if datetime.datetime.fromtimestamp(k, riyadh).strftime("%m/%d/%Y") != date:
+            continue
+        out.append('<div class="liItem"><a href="/match/%d/?liveScoreMatchId=%d"><div class="teamA"><p>نادي %s</p></div>'
+                   '<div class="MResult"><span class="time">00:00</span></div><div class="teamB"><p>نادي %s</p></div>'
+                   '<div class="channel icon-channel">%s</div></a></div>' % (eid, eid, home, away, channel_for(i)))
+    out.append("</div></body></html>")
+    return "".join(out)
+
+
 class H(http.server.BaseHTTPRequestHandler):
     def log_message(self, *a):
         sys.stderr.write("fake-xtream: " + (a[0] % a[1:]) + "\n")
@@ -105,8 +141,20 @@ class H(http.server.BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(b)
 
+    def send_html(self, text):
+        b = text.encode()
+        self.send_response(200)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Content-Length", str(len(b)))
+        self.end_headers()
+        self.wfile.write(b)
+
     def do_GET(self):
         u = urlparse(self.path)
+        if u.path.startswith("/yallakora/"):
+            return self.send_html(yalla_page(parse_qs(u.query).get("date", [""])[0]))
+        if u.path.startswith("/filgoal/"):
+            return self.send_html("<html><body></body></html>")
         if u.path.endswith("player_api.php"):
             q = parse_qs(u.query)
             action = q.get("action", [""])[0]

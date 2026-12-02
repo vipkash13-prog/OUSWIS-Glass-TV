@@ -273,83 +273,101 @@ if [ -f test-media.mp4 ]; then
   [ "$(focus)" = "$f2" ] && [ "$(rect)" = "$r2" ] || fail "after the player, focus is on $(focus), not back on the poster ($f2)"
   pass "BACK returns to the same poster"
 
-  # A match opens its channel from the subscription, as OUSWIS TV: by the guide; one channel plays at once, several
-  # are listed. The fake guides: every match on beIN SPORTS 1 (two copies: one entry), even event ids on beIN SPORTS 2
-  # too; the adult and the general channels must never be offered.
+  # A match plays the channel the Arabic match site names for it (the fake panel stands in for Yallakora: by kickoff,
+  # the first match on beIN SPORTS 1, whose four copies become the player's qualities; the second with no channel;
+  # then beIN SPORTS 1 and 2), found in the subscription and played at once; no channel named: a line says so, never
+  # a list. American, adult and general channels are never offered.
+  adb shell am start -W -n $PKG/dev.koolest.MainActivity --es ouswis_sites http://10.0.2.2:8000 > /dev/null
+  sleep 2
+  adb logcat -d -s OUSWIS:I | grep -q 'channel hints: test pages' || fail "the app did not take the test's stand-in for the match site"
   start; sleep 3
   for i in 1 2 3 4 5; do case "$(focus)" in dashMatch*) break ;; esac; adb shell input keyevent KEYCODE_DPAD_RIGHT; sleep 1; done
   case "$(focus)" in dashMatch*) pass "a match on the card has the focus ($(focus))" ;; *) fail "RIGHT never reached a match on the card ($(focus))" ;; esac
-  mid=$(focus | cut -d' ' -f1)
-  adb logcat -c
-  adb shell input keyevent KEYCODE_DPAD_CENTER
-  mo=""
-  for i in $(seq 1 60); do mo=$(adb logcat -d -s OUSWIS:I | grep -o 'match open: .*' | tail -1); [ -n "$mo" ] && break; sleep 2; done
-  echo "$mo"
-  [ -n "$mo" ] || fail "OK on a match found no answer $(adb logcat -d -s OUSWIS:W | tail -3)"
-  ev=$(echo "$mo" | sed -n 's/.*id=[^ ]*:\([0-9]*\) .*/\1/p'); n=$(echo "$mo" | sed -n 's/.*options=\([-0-9]*\) .*/\1/p')
-  want=$(( ev % 3 == 0 ? 2 : ev % 2 == 0 ? 2 : 1 ))
-  case "$mo" in *XXX*|*MBC*) fail "an adult or non-sports channel was offered: $mo" ;; esac
-  case "$mo" in *Peacock*) fail "an American channel that doesn't carry the match was offered: $mo" ;; esac
-  case "$mo" in *"names=AR| beIN SPORTS 1 HD"*) pass "beIN SPORTS 1 (Arabic copy) comes first" ;; *) fail "beIN SPORTS 1's Arabic copy is not first: $mo" ;; esac
-  names1=$(echo "$mo" | sed -n 's/.* names=//p'); mkey=$(echo "$mo" | sed -n 's/.* id=\([^ ]*\) .*/\1/p')
-  echo "$names1" | tr '/' '\n' | grep -v '^ *$' | grep -vq 'beIN' && fail "a channel other than beIN SPORTS was offered: $mo"
-  pass "only beIN SPORTS channels are offered"
-  if [ $(( ev % 3 )) = 0 ]; then
-    # no guide names this match: the beIN SPORTS channels to choose from, never the feed's American channels
-    case "$mo" in *"source=bein"*|*"source=feed"*) ;; *) fail "match $ev (carrier unknown): wrong source: $mo" ;; esac
-    [ "$n" = "$want" ] || fail "match $ev (carrier unknown): $n channels offered, the subscription has $want beIN SPORTS channels"
-    pass "match $ev: carrier unknown, the $n beIN SPORTS channels to choose from"
-  else
-    case "$mo" in *"source=guide"*) ;; *) fail "the channel did not come from the guide: $mo" ;; esac
-    [ "$n" = "$want" ] || fail "match $ev: $n channels offered, the guides carry it on $want"
-    pass "match $ev: $n channel(s) from the guide, copies merged, adult and general channels left out"
+  played=""; played_names=""; unknown=""
+  # one match, then the other one on the card (if there are two)
+  openone() {
+    mid=$(focus | cut -d' ' -f1)
+    adb logcat -c
+    adb shell input keyevent KEYCODE_DPAD_CENTER
+    mo=""
+    for i in $(seq 1 40); do mo=$(adb logcat -d -s OUSWIS:I | grep -o 'match open: .*' | tail -1); [ -n "$mo" ] && break; sleep 1; done
+    echo "$mo"
+    [ -n "$mo" ] || fail "OK on a match found no answer $(adb logcat -d -s OUSWIS:W | tail -3)"
+    case "$mo" in *Peacock*|*ESPN*|*XXX*|*MBC*) fail "a channel the site did not name was offered: $mo" ;; esac
+    case "$mo" in
+      *"source=site site=beIN SPORTS 1 names=AR| beIN SPORTS 1 HD / beIN SPORTS 1 FHD / AR| beIN SPORTS 1 SD / FR| beIN SPORTS 1 4K") pass "the site's beIN SPORTS 1: its four copies, HD first" ;;
+      *"source=site site=beIN SPORTS 2 names=beIN SPORTS 2") pass "the site's beIN SPORTS 2" ;;
+      *"source=none site= names=") ;;
+      *) fail "unexpected answer: $mo" ;;
+    esac
+    case "$mo" in
+      *"source=none"*)
+        sleep 2
+        [ "$(visible settingsScrim)" = yes ] || fail "no channel named, but no line saying so"
+        case "$(adb shell dumpsys window | grep -m1 'mCurrentFocus')" in *PlayerActivity*) fail "no channel named, yet something plays" ;; esac
+        adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
+        adb shell cat /sdcard/ui.xml | grep -q -e 'لم تُحدَّد القناة الناقلة لهذه المباراة' -e 'has not been determined' || fail "the line 'channel not determined' is not on screen"
+        pass "no channel named: «لم تُحدَّد القناة الناقلة لهذه المباراة», no list"
+        unknown=1
+        adb shell input keyevent KEYCODE_BACK; sleep 2 ;;
+      *)
+        sleep 5
+        case "$(adb shell dumpsys window | grep -m1 'mCurrentFocus')" in *PlayerActivity*) pass "the channel plays at once in the built-in player" ;; *) fail "the channel did not open in the built-in player" ;; esac
+        for i in $(seq 1 20); do adb logcat -d -s OUSWIS-PLAYER:I | grep -q ' ready' && break; sleep 2; done
+        adb logcat -d -s OUSWIS-PLAYER:I | grep -q 'live' || fail "the player did not open it as a live channel"
+        adb logcat -d -s OUSWIS-PLAYER:I | grep -q ' ready' || fail "the channel never got ready: $(adb logcat -d -s OUSWIS-PLAYER:I | tail -3)"
+        case "$mo" in *"4K") # the quality list: four lines, HD playing; pick FHD
+          adb shell input keyevent KEYCODE_DPAD_DOWN; sleep 2
+          adb logcat -d -s OUSWIS-PLAYER:I | grep -q 'menu: 4 qualities' || fail "the menu does not offer the four copies: $(adb logcat -d -s OUSWIS-PLAYER:I | grep menu | tail -1)"
+          for i in 1 2 3 4 5 6 7 8; do adb shell input keyevent KEYCODE_DPAD_UP; done
+          adb shell input keyevent KEYCODE_DPAD_DOWN; sleep 1; adb shell input keyevent KEYCODE_DPAD_CENTER; sleep 6
+          adb logcat -d -s OUSWIS-PLAYER:I | grep -q 'picked quality FHD' || fail "picking FHD did not switch: $(adb logcat -d -s OUSWIS-PLAYER:I | tail -3)"
+          [ "$(adb logcat -d -s OUSWIS-PLAYER:I | grep -c ' ready')" -ge 2 ] || fail "after switching to FHD the channel did not get ready again"
+          pass "one channel, its copies in the quality list; FHD picked and playing"
+          adb shell input keyevent KEYCODE_BACK; sleep 1 ;;
+        esac
+        played=$(echo "$mo" | sed -n 's/.* id=\([^ ]*\) .*/\1/p'); played_names=$(echo "$mo" | sed -n 's/.* source=//p')
+        adb shell input keyevent KEYCODE_BACK; sleep 3
+        case "$(adb shell dumpsys window | grep -m1 'mCurrentFocus')" in *"dev.koolest.MainActivity"*) ;; *) fail "BACK did not leave the channel" ;; esac ;;
+    esac
+    case "$(focus)" in "$mid "*) pass "BACK returns to the same match" ;; *) fail "after the match, focus is on $(focus), not the match ($mid)" ;; esac
+  }
+  openone
+  first=$(focus | cut -d' ' -f1)
+  if [ "$(visible dashMatch2)" = yes ]; then
+    [ "$first" = dashMatch1 ] && adb shell input keyevent KEYCODE_DPAD_DOWN || adb shell input keyevent KEYCODE_DPAD_UP
+    sleep 1
+    case "$(focus)" in dashMatch*) [ "$(focus | cut -d' ' -f1)" != "$first" ] && openone ;; esac
   fi
-  # The same match asked again gives the same channels.
-  if [ "$n" != 1 ]; then
-    adb shell input keyevent KEYCODE_BACK; sleep 2
-    case "$(focus)" in "$mid "*) ;; *) fail "BACK from the list did not return to the match ($(focus))" ;; esac
-    adb logcat -c; adb shell input keyevent KEYCODE_DPAD_CENTER
-    mo2=""; for i in $(seq 1 60); do mo2=$(adb logcat -d -s OUSWIS:I | grep -o 'match open: .*' | tail -1); [ -n "$mo2" ] && break; sleep 2; done
-    [ "$mo2" = "$mo" ] || fail "the same match gave other channels the second time: \"$mo\" then \"$mo2\""
-    pass "the same match asked again gives the same channels"
-    sleep 2
+  [ -n "$played" ] || fail "no match on the card played a channel"
+  [ -n "$unknown" ] || echo "note: the card held no match without a channel (the unit tests cover that case)"
+  # Arabic screen: the teams as the site writes them
+  if [ -n "$LOCALE" ]; then
+    adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
+    adb shell cat /sdcard/ui.xml | grep -q 'content-desc="نادي ' && pass "the teams are shown as the Arabic site writes them" || fail "the card does not show the site's Arabic team names"
   fi
-  if [ "$n" = 1 ]; then
-    sleep 5
-  else
-    [ "$(visible settingsScrim)" = yes ] || fail "several channels but no list to choose from"
-    pass "several channels: a list to choose from"
-    adb shell input keyevent KEYCODE_DPAD_CENTER; sleep 5
-  fi
-  case "$(adb shell dumpsys window | grep -m1 'mCurrentFocus')" in *PlayerActivity*) pass "the channel plays in the built-in player" ;; *) fail "the channel did not open in the built-in player" ;; esac
-  for i in $(seq 1 20); do adb logcat -d -s OUSWIS-PLAYER:I | grep -q ' ready' && break; sleep 2; done
-  adb logcat -d -s OUSWIS-PLAYER:I | grep -q 'live' || fail "the player did not open it as a live channel"
-  adb logcat -d -s OUSWIS-PLAYER:I | grep -q ' ready' || fail "the channel never got ready: $(adb logcat -d -s OUSWIS-PLAYER:I | tail -3)"
-  adb shell input keyevent KEYCODE_BACK; sleep 3
-  case "$(adb shell dumpsys window | grep -m1 'mCurrentFocus')" in *"dev.koolest.MainActivity"*) ;; *) fail "BACK did not leave the channel" ;; esac
-  case "$(focus)" in "$mid "*) pass "BACK returns to the same match" ;; *) fail "after the channel, focus is on $(focus), not the match ($mid)" ;; esac
 
-  # After the app is closed and opened again: the same match, the channel picked for it.
+  # After the app is closed and opened again: the same match gives the same channel (the site's answer is kept).
   adb shell am force-stop $PKG; adb logcat -c; start; sleep 3
-  # The day's matches load anew at each start: wait for them on the card before pressing one.
   for i in $(seq 1 30); do [ "$(visible dashMatch1)" = yes ] && break; sleep 2; done
   [ "$(visible dashMatch1)" = yes ] || fail "no match on the card after a restart"
-  # and for the featured spot (its films load anew too), then start from it, as the Home button does
   for i in $(seq 1 30); do [ "$(visible dashPlay)" = yes ] && break; sleep 2; done
   start; sleep 2
-  for i in 1 2 3 4 5; do case "$(focus)" in dashMatch*) break ;; esac; adb shell input keyevent KEYCODE_DPAD_RIGHT; sleep 1; done
-  case "$(focus)" in dashMatch*) ;; *) fail "after a restart, RIGHT never reached a match ($(focus))" ;; esac
-  adb shell input keyevent KEYCODE_DPAD_CENTER
-  for i in $(seq 1 30); do mo=$(adb logcat -d -s OUSWIS:I | grep -o 'match open: .*' | tail -1); [ -n "$mo" ] && break; sleep 1; done
-  echo "$mo"
-  [ -n "$mo" ] || fail "after a restart, OK on a match found no answer"
-  case "$mo" in *"id=$mkey "*) ;; *) fail "after a restart, another match was opened ($mo), not $mkey" ;; esac
-  case "$mo" in *Peacock*|*ESPN*) fail "after a restart, an American channel was offered: $mo" ;; esac
-  p2=$(echo "$mo" | sed -n 's/.* names=//p')
-  case " / $names1 / " in *" / $p2 / "*) pass "after a restart, the same match opens a channel of the same list ($p2)" ;;
-    *) fail "after a restart, the match opened \"$p2\", not one of \"$names1\"" ;; esac
-  sleep 4
-  for i in 1 2 3; do case "$(adb shell dumpsys window | grep -m1 'mCurrentFocus')" in *"dev.koolest.MainActivity"*) [ "$(visible settingsScrim)" = no ] && break ;; esac; adb shell input keyevent KEYCODE_BACK; sleep 2; done
+  again=""
+  for target in dashMatch1 dashMatch2; do
+    [ "$(visible $target)" = yes ] || continue
+    for i in 1 2 3 4 5; do case "$(focus)" in dashMatch*) break ;; esac; adb shell input keyevent KEYCODE_DPAD_RIGHT; sleep 1; done
+    case "$(focus)" in "$target "*) ;; dashMatch1*) adb shell input keyevent KEYCODE_DPAD_DOWN; sleep 1 ;; dashMatch2*) adb shell input keyevent KEYCODE_DPAD_UP; sleep 1 ;; esac
+    adb logcat -c; adb shell input keyevent KEYCODE_DPAD_CENTER
+    mo=""; for i in $(seq 1 40); do mo=$(adb logcat -d -s OUSWIS:I | grep -o 'match open: .*' | tail -1); [ -n "$mo" ] && break; sleep 1; done
+    echo "$mo"
+    sleep 4
+    for i in 1 2 3; do case "$(adb shell dumpsys window | grep -m1 'mCurrentFocus')" in *"dev.koolest.MainActivity"*) [ "$(visible settingsScrim)" = no ] && break ;; esac; adb shell input keyevent KEYCODE_BACK; sleep 2; done
+    case "$mo" in *"id=$played "*) again=$(echo "$mo" | sed -n 's/.* source=//p'); break ;; esac
+  done
+  [ -n "$again" ] || fail "after a restart, match $played was not found on the card"
+  [ "$again" = "$played_names" ] || fail "match $played gave \"$played_names\", and after a restart \"$again\""
+  pass "after a restart, the same match gives the same channel ($again)"
   kill $FAKE 2>/dev/null
 else
   echo "no test-media.mp4: player test skipped"

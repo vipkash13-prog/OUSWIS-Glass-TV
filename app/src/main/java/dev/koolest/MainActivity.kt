@@ -324,6 +324,8 @@ class MainActivity : Activity() {
         // Some TVs (the TCL) don't take the direction from a language set in-app: give it to the window outright.
         window.decorView.layoutDirection = resources.configuration.layoutDirection
         setContentView(R.layout.activity_main)
+        takeTestSites(intent)
+        ChannelHints.onChange = Runnable { ui.post { OUSWIS_MATCHES = withSiteNames(OUSWIS_MATCHES); dashMatches(); if (dashTab == "sport") dashRow() } }
         if (Build.VERSION.SDK_INT >= 29) {
             // Drawn into its own quarter-size layer, scaled back up smoothly by the glass: the softening. One GPU pass;
             // a blur effect took four or five on the TCL, each a render-target switch its tiled GPU pays dearly for.
@@ -698,6 +700,7 @@ class MainActivity : Activity() {
     /** Home pressed while already home: close whatever is open and go back to the start of the apps row. */
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        takeTestSites(intent)
         if (intent.action == UPDATE_STATUS) return installStatus(intent)
         if (intent.getBooleanExtra(RemoteKeys.EXTRA, false)) return RemoteKeys.takePending()?.let { runKeyAction(it) } ?: Unit
         backToRows()
@@ -3543,11 +3546,12 @@ class MainActivity : Activity() {
             OUSWIS_MATCHES_AT = now
             if (OUSWIS_MATCH_STATE != "ok") OUSWIS_MATCH_STATE = "loading"
             dashMatches()
+            ChannelHints.refreshIfStale(this) // the Arabic sites: each match's channel, and the teams' Arabic names
             val arabic = Locale.getDefault().language == "ar"
             ouswisIo.execute {
                 val list = try { Matches.load(arabic) } catch (e: Throwable) { Matches.lastError = e.toString().take(80); null }
                 android.util.Log.i("OUSWIS", "matches: ${list?.size ?: "failed"} ${Matches.lastError}")
-                if (list != null) { OUSWIS_MATCHES = list; OUSWIS_MATCH_STATE = "ok" }
+                if (list != null) { OUSWIS_MATCHES = withSiteNames(list); OUSWIS_MATCH_STATE = "ok" }
                 else if (OUSWIS_MATCH_STATE != "ok") { OUSWIS_MATCH_STATE = "error"; OUSWIS_MATCHES_AT = now - 8 * 60_000L } // again in 2 minutes
                 ui.post { dashMatches(); if (dashTab == "sport") dashRow() }
             }
@@ -3571,7 +3575,7 @@ class MainActivity : Activity() {
                 if (OUSWIS_X_STATE == "error") OUSWIS_X_AT = now - 6 * 3600_000L + 5 * 60_000L // again in 5 minutes
                 android.util.Log.i("OUSWIS", "xtream: ${OUSWIS_MOVIES.size} films, ${OUSWIS_SERIES.size} series, $OUSWIS_X_STATE $OUSWIS_X_ERROR")
                 // The live sports channels and their guides, so a match opens its channel at once.
-                if (OUSWIS_X_STATE == "ok") try { LiveTv.load(acc); LiveTv.scan(acc) } catch (e: Throwable) { android.util.Log.w("OUSWIS", "live: $e") }
+                if (OUSWIS_X_STATE == "ok") try { LiveTv.load(acc) } catch (e: Throwable) { android.util.Log.w("OUSWIS", "live: $e") }
                 ui.post { dashHero(); dashRow() }
             }
         }
@@ -4106,18 +4110,26 @@ class MainActivity : Activity() {
     }
 
     /**
-     * A match: its channel in the viewer's Xtream subscription, as OUSWIS TV finds it (LiveTv.options); one sure
-     * channel plays at once in the built-in player, several (or none sure) are listed to choose from.
+     * A match: the channel the Arabic sites (Yallakora, then Filgoal) say carries it, found in the viewer's Xtream
+     * subscription, plays at once in the built-in player, its best copy first and the others in the player's quality
+     * list. Unknown (or not in the subscription): a line says so; never a list of channels.
      */
     private fun openMatch(m: Match) {
         val acc = xtream() ?: return unlock { showPanel(); xtreamPage() }
         val title = "${m.home} × ${m.away}"
         showPanel()
         showPage(title, listOf(page(getString(R.string.match_searching)) {}), back = { closeLauncherSettings() })
+        val asked = SystemClock.elapsedRealtime()
+        ChannelHints.refreshIfStale(this)
         ouswisIo.execute {
             val result = try {
                 LiveTv.load(acc)
-                LiveTv.scan(acc)
+                // the sites' answer, when they are being read now (at most 20 seconds)
+                while (SystemClock.elapsedRealtime() - asked < 20_000) {
+                    ChannelHints.refreshIfStale(this)
+                    if (!ChannelHints.busy()) break
+                    Thread.sleep(150)
+                }
                 LiveTv.options(this, m)
             } catch (e: Throwable) {
                 android.util.Log.w("OUSWIS", "match channels: $e")
@@ -4125,28 +4137,44 @@ class MainActivity : Activity() {
             }
             ui.post {
                 if (settingsScrim.visibility != View.VISIBLE || findViewById<TextView>(R.id.settingsTitle).text.toString() != title) return@post
-                android.util.Log.i("OUSWIS", "match open: id=${m.key} options=${result?.channels?.size ?: -1} source=${result?.source} names=${result?.channels?.take(8)?.joinToString(" / ") { it.name }}")
+                android.util.Log.i("OUSWIS", "match open: id=${m.key} source=${result?.source} site=${result?.names?.joinToString(" / ")} names=${result?.channels?.joinToString(" / ") { it.name }}")
                 when {
                     result == null -> showPage(title, listOf(page(getString(R.string.dash_x_error), getString(R.string.try_again)) { openMatch(m) }), back = { closeLauncherSettings() })
-                    result.channels.isEmpty() -> showPage(title, listOf(page(getString(R.string.match_no_channels)) { closeLauncherSettings() }), back = { closeLauncherSettings() })
-                    result.sure && result.channels.size == 1 -> { closeLauncherSettings(); playChannel(m, result.channels[0], remember = false) }
-                    else -> showPage(getString(if (result.sure) R.string.match_pick_channel else R.string.match_choose_channel),
-                        result.channels.take(60).map { ch ->
-                            page(LiveMatch.shown(ch.name), ch.name.takeIf { it != LiveMatch.shown(ch.name) }.orEmpty()) {
-                                closeLauncherSettings()
-                                playChannel(m, ch, remember = true)
-                            }
-                        }, back = { closeLauncherSettings() })
+                    result.channels.isEmpty() -> showPage(title, listOf(page(getString(R.string.match_unknown_channel)) { closeLauncherSettings() }), back = { closeLauncherSettings() })
+                    else -> { closeLauncherSettings(); playChannel(m, result.channels) }
                 }
             }
         }
     }
 
-    private fun playChannel(m: Match, ch: LiveChannel, remember: Boolean) {
+    /** The carrying channel's best copy plays; its other copies are the player's quality choices. */
+    private fun playChannel(m: Match, copies: List<LiveChannel>) {
         val acc = xtream() ?: return
-        if (remember) LiveTv.remember(this, m, ch)
+        val ch = copies[0]
         android.util.Log.i("OUSWIS", "match play: ${ch.name}")
-        startActivity(PlayerActivity.intent(this, acc.liveUrl(ch.id), "${m.home} × ${m.away} · ${LiveMatch.shown(ch.name)}", live = true))
+        startActivity(PlayerActivity.intent(this, acc.liveUrl(ch.id), "${m.home} × ${m.away} · ${LiveMatch.shown(ch.name)}", live = true,
+            qualities = if (copies.size > 1) copies.map { LiveTv.qualityLabel(it.name).ifEmpty { getString(R.string.player_quality_plain) } to acc.liveUrl(it.id) } else emptyList()))
+    }
+
+    /** The teams as Yallakora writes them, on an Arabic screen (ESPN's English names otherwise stay). */
+    private fun withSiteNames(list: List<Match>): List<Match> {
+        if (Locale.getDefault().language != "ar") return list
+        return list.map { m ->
+            val n = ChannelHints.arabicNames(m) ?: return@map m
+            if (n[0] == m.home && n[1] == m.away) m
+            else Match(m.key, m.competition, n[0], n[1], m.homeLogo, m.awayLogo, m.kickoff, m.state, m.homeScore, m.awayScore, m.homeEn, m.awayEn, m.broadcasts)
+        }
+    }
+
+    /** Only the emulator test: its stand-in for the two sites (http://10.0.2.2:port), kept across restarts. */
+    private fun takeTestSites(i: Intent?) {
+        val base = i?.getStringExtra("ouswis_sites")
+        if (base != null && base.matches(Regex("http://10\\.0\\.2\\.2:\\d{2,5}"))) {
+            prefs.edit().putString("test_sites", base).apply()
+            ChannelHints.useTestBase(this, base)
+        } else if (ChannelHints.testBase == null) {
+            prefs.getString("test_sites", null)?.let { ChannelHints.testBase = it }
+        }
     }
 
     private fun openItem(x: XItem) {

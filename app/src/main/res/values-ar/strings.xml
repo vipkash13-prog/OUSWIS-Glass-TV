@@ -425,4 +425,7 @@
     <string name="match_choose_channel">اختر القناة</string>
     <string name="player_hint_live">موافق إيقاف/تشغيل · ▼ الصوت والترجمة · رجوع للخروج</string>
     <string name="installed_build">رقم النسخة المثبّتة</string>
+    <string name="player_quality">الجودة</string>
+    <string name="player_quality_plain">عادية</string>
+    <string name="match_unknown_channel">لم تُحدَّد القناة الناقلة لهذه المباراة</string>
 </resources>

@@ -121,6 +121,11 @@ internal object LiveMatch {
         return dedupe(ar.ifEmpty { all.filter { bein(it.name) } }, all.filter { bein(it.name) })
     }
 
+    private val BROADCASTERS = Regex("(?i)shahid|شاهد|mbc ?action|on ?sport|on ?time|ontime|al ?kass|الكاس|الكأس|abu ?dhabi|ad ?sport|أبوظبي|dubai ?sport|ksa ?sport|sharjah|oman ?sport|thmanyah|ثمانية|ssc|alkass|kuwait ?sport|bahrain ?sport|jordan ?sport")
+
+    /** Arab channels that carry matches outside the sports sections too (Shahid, MBC Action, ON Sport...). */
+    fun broadcaster(name: String) = BROADCASTERS.containsMatchIn(name)
+
     /** Guide titles are Base64 on most panels; plain text on others. */
     fun decode(s: String): String = try {
         val b = java.util.Base64.getDecoder().decode(s.trim())
@@ -185,7 +190,7 @@ internal object LiveTv {
                     while (r.hasNext()) when (r.nextName()) { "stream_id" -> id = r.text(); "name" -> name = r.text(); "category_id" -> cat = r.text(); else -> r.skipValue() }
                     r.endObject()
                     if (id.isEmpty() || name.isBlank() || cat in adult || LiveMatch.ADULT.containsMatchIn(name)) continue // adult: never
-                    if (cat in sports || LiveMatch.sportRank(name) < 2) out += LiveChannel(id, name.trim(), cat)
+                    if (cat in sports || LiveMatch.sportRank(name) < 2 || LiveMatch.broadcaster(name)) out += LiveChannel(id, name.trim(), cat)
                 }
                 r.endArray()
             }
@@ -236,25 +241,58 @@ internal object LiveTv {
         prefs(c).edit().putString("m:" + m.key, ch.save()).putString("l:" + m.competition, ch.save()).apply()
     }
 
-    class Options(val channels: List<LiveChannel>, val source: String, val sure: Boolean)
+    /** [channels]: the carrying channel's copies in the subscription, best first (the first one plays); [names]: what the sites call it. */
+    class Options(val channels: List<LiveChannel>, val source: String, val sure: Boolean, val names: List<String> = emptyList())
 
     /**
-     * The channels for [m], best first: the viewer's pick for this match; else the guide (both teams named at the
-     * kickoff); else what the feed says carries it; else the pick for its competition. [sure] only for those. With
-     * none, every sports channel, for the viewer to choose.
+     * The channel for [m]: the one the Arabic sites (Yallakora, then Filgoal) say carries it, found in the
+     * subscription under any prefix and quality ("beIN SPORTS 1" is "AR| beIN SPORTS 1 HD"). Its copies come best
+     * first. Nothing else is ever offered: unknown, or not in the subscription, gives no channel.
      */
     fun options(c: Context, m: Match): Options {
-        val all = channels
-        LiveChannel.from(prefs(c).getString("m:" + m.key, null))?.let { p -> all.firstOrNull { it.id == p.id }?.let { return Options(listOf(it), "pick", true) } }
-        val now = System.currentTimeMillis()
-        // Only the beIN SPORTS channels that carry the match are offered.
-        val guided = all.filter { ch -> LiveMatch.bein(ch.name) && guides[ch.id]?.any { LiveMatch.carries(it, m.kickoff, now, m.homeEn, m.home, m.awayEn, m.away) } == true }
-        if (guided.isNotEmpty()) return Options(LiveMatch.dedupe(guided, all), "guide", true)
-        // Fixed rule: the feed's (American) broadcaster names never offer a channel that isn't Arabic; and only beIN SPORTS.
-        val cast = LiveMatch.byBroadcast(m.broadcasts, all).filter { LiveMatch.bein(it.name) && LiveMatch.arabic(it.name) }
-        if (cast.isNotEmpty()) return Options(LiveMatch.dedupe(cast, all), "feed", true)
-        LiveChannel.from(prefs(c).getString("l:" + m.competition, null))?.let { p -> all.firstOrNull { it.id == p.id }?.let { return Options(listOf(it), "league", true) } }
-        // Fixed rule: the carrying channel unknown, the beIN SPORTS channels to choose from.
-        return Options(LiveMatch.beinChoice(all), "bein", false)
+        val names = ChannelHints.channelsFor(m)
+        val copies = carrier(names, channels)
+        return Options(copies, if (copies.isEmpty()) "none" else "site", copies.isNotEmpty(), names)
+    }
+
+    private val PROVIDER_PREFIX = Regex("^\\s*(?:[A-Za-z]{2,3}|\\d{1,2}[Kk])\\s*[|:]\\s*")
+    private val FOREIGN = Regex("^\\s*(?!AR\\b)[A-Za-z]{2,3}\\s*[|:]")
+    private val FHD = Regex("(?i)\\b(fhd|1080p?)\\b")
+    private val HD_ONLY = Regex("(?i)\\bhd\\b")
+
+    /** Which copy first (as OUSWIS TV): quality (HD, then FHD, unmarked, SD; RAW, LQ, 4K and H.265 last), then an Arabic or unprefixed name before a foreign one. */
+    fun copyRank(name: String): Long {
+        val body = PROVIDER_PREFIX.replaceFirst(name, "")
+        val foreign = FOREIGN.containsMatchIn(name) && !name.trim().uppercase(Locale.ROOT).startsWith("UHD")
+        return LiveMatch.quality(body) * 100_000_000L + (if (foreign) 10_000_000L else 0L) +
+            (if (FHD.containsMatchIn(name) && !HD_ONLY.containsMatchIn(name)) 500_000L else 0L) + (name.hashCode() and 511)
+    }
+
+    /** The subscription's copies of the first channel the sites name that it has: the exact name first, then the loose one. */
+    fun carrier(names: List<String>, all: List<LiveChannel>): List<LiveChannel> {
+        for (pass in 0..1) {
+            for (raw in names) {
+                val key = if (pass == 0) ChannelHints.hintKey(raw) else ChannelHints.looseKey(raw)
+                if (key.length < 4) continue
+                val pool = all.filter { (if (pass == 0) ChannelHints.hintKey(it.name) else ChannelHints.looseKey(it.name)) == key }
+                if (pool.isNotEmpty()) return pool.distinctBy { it.id }.sortedBy { copyRank(it.name) }
+            }
+        }
+        return emptyList()
+    }
+
+    /** A copy's label in the player's quality list: "HD", "FHD", "4K", "SD" (or "" when unmarked), with its provider prefix when it has one. */
+    fun qualityLabel(name: String): String {
+        val n = name.uppercase(Locale.ROOT)
+        val q = when {
+            Regex("\\b(4K|UHD|2160P?)\\b").containsMatchIn(n) -> "4K"
+            Regex("\\b(FHD|1080P?)\\b").containsMatchIn(n) -> "FHD"
+            Regex("\\b(HD|720P?)\\b").containsMatchIn(n) -> "HD"
+            Regex("\\bSD\\b").containsMatchIn(n) -> "SD"
+            else -> ""
+        }
+        val codec = if (Regex("\\b(H\\.?265|HEVC|X265)\\b").containsMatchIn(n)) " H.265" else if (Regex("\\b(RAW|LQ)\\b").containsMatchIn(n)) " " + Regex("\\b(RAW|LQ)\\b").find(n)!!.value else ""
+        val prefix = Regex("^\\s*([A-Za-z]{2,3})\\s*[|:]").find(name)?.groupValues?.get(1)?.uppercase(Locale.ROOT)
+        return (q + codec).trim() + if (prefix != null) " ($prefix)" else ""
     }
 }
