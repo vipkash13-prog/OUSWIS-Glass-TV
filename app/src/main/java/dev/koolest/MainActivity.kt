@@ -1402,6 +1402,8 @@ class MainActivity : Activity() {
             },
             // 38
             Triple(s(R.string.keys_received), lastKey) { keysPage() },
+            // 39: the installed build, as the download links name it (preview-N)
+            Triple(s(R.string.installed_build), packageManager.getPackageInfo(packageName, 0).let { "preview-" + it.longVersionCode + " · " + getString(R.string.dash_build, it.versionName, it.longVersionCode.toString()) }) {},
         )
         val (name, _, picks) = SETTINGS_GROUPS.first { focus in it.third }
         showPage(s(name), picks.map { rows[it] }, picks.indexOf(focus), back = { settingsHome(SETTINGS_GROUPS.indexOfFirst { it.first == name }) })
@@ -5347,7 +5349,7 @@ class MainActivity : Activity() {
         const val CITY_ROW = 14 // positions in the settings list (see renderSettings), not where they show
         /** Settings groups: name, a hint of what's in it, and its settings (positions in renderSettings' list) in show order. */
         val SETTINGS_GROUPS = listOf(
-            Triple(R.string.ouswis_group, R.string.ouswis_hint, listOf(XTREAM_ROW, OUSWIS_REFRESH_ROW, KEYS_ROW)),
+            Triple(R.string.ouswis_group, R.string.ouswis_hint, listOf(VERSION_ROW, XTREAM_ROW, OUSWIS_REFRESH_ROW, KEYS_ROW)),
             Triple(R.string.look, R.string.look_hint, listOf(LANG_ROW, 1, 2, 3, 4, 5)),
             Triple(R.string.home_screen, R.string.home_screen_hint, listOf(ROWS_ROW, 0, 22, HOME_MUSIC_ROW, BAR_DATES_ROW, 6, 7, 8, 9)),
             Triple(R.string.row_continue, R.string.continue_hint, listOf(PER_APP_ROW, 11, 10)),
@@ -5362,6 +5364,7 @@ class MainActivity : Activity() {
         const val XTREAM_ROW = 36
         const val OUSWIS_REFRESH_ROW = 37
         const val KEYS_ROW = 38
+        const val VERSION_ROW = 39
         /** The "package" of OUSWIS's own cards (films, series, matches, prayer times). */
         const val OUSWIS_PKG = "io.ouswis.glasstv.rows"
         const val SERIES_SCHEME = "ouswis-series:"

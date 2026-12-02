@@ -413,4 +413,5 @@
     <string name="match_pick_channel">Chaînes qui le diffusent</string>
     <string name="match_choose_channel">Choisissez la chaîne</string>
     <string name="player_hint_live">OK pause/lecture · ▼ son et sous-titres · Retour pour quitter</string>
+    <string name="installed_build">Version installée</string>
 </resources>

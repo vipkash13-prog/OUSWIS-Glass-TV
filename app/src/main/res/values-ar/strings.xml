@@ -424,4 +424,5 @@
     <string name="match_pick_channel">القنوات الناقلة</string>
     <string name="match_choose_channel">اختر القناة</string>
     <string name="player_hint_live">موافق إيقاف/تشغيل · ▼ الصوت والترجمة · رجوع للخروج</string>
+    <string name="installed_build">رقم النسخة المثبّتة</string>
 </resources>

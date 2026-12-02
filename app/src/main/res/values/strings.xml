@@ -413,4 +413,5 @@
     <string name="match_pick_channel">Channels showing it</string>
     <string name="match_choose_channel">Choose the channel</string>
     <string name="player_hint_live">OK pause/play · ▼ sound and subtitles · Back to leave</string>
+    <string name="installed_build">Installed build</string>
 </resources>
