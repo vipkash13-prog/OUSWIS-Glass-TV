@@ -181,7 +181,9 @@ pass "every key reaching the app is logged"
 
 echo "language: $(adb shell cmd locale get-app-locales $PKG 2>/dev/null | tr -d '\r')"
 # The matches must load in this language too (an Arabic TV once sent Arabic digits in the request: HTTP 400).
-for i in $(seq 1 12); do m=$(adb logcat -d -s OUSWIS:I | grep -o 'matches: [^ ]*' | tail -1); [ -n "$m" ] && break; sleep 5; done
+# A fresh start of the app, so its first load of the matches is in this log.
+adb shell am force-stop $PKG; adb logcat -c; start
+for i in $(seq 1 18); do m=$(adb logcat -d -s OUSWIS:I | grep -o 'matches: [^ ]*' | tail -1); [ -n "$m" ] && break; sleep 5; done
 echo "$m"
 case "$m" in "matches: "[0-9]*) pass "matches loaded ($m)" ;; *) fail "matches did not load: ${m:-no answer}" ;; esac
 
