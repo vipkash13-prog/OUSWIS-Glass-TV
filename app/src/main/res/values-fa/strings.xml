@@ -396,4 +396,5 @@
     <string name="keys_received">آخرین دکمه‌های دریافتی</string>
     <string name="keys_clear">پاک کردن فهرست</string>
     <string name="keys_none">هنوز دکمه‌ای نرسیده</string>
+    <string name="dash_focus">فوکوس: %s</string>
 </resources>

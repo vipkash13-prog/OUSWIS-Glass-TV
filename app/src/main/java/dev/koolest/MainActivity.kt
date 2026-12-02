@@ -2194,6 +2194,12 @@ class MainActivity : Activity() {
             (e.keyCode == KeyEvent.KEYCODE_DPAD_LEFT || e.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT)
         ) return true
         if (editing && editKey(e, confirm)) return true
+        if (::dash.isInitialized && e.action == KeyEvent.ACTION_DOWN && (confirm || e.keyCode in 19..22) &&
+            settingsScrim.visibility != View.VISIBLE && allApps.visibility != View.VISIBLE &&
+            currentFocus?.let { inDash(it) && it.isShown } != true) {
+            claimFocus(force = true)
+            if (currentFocus?.let(::inDash) == true) return true // this press only shows where focus is
+        }
         if (e.action == KeyEvent.ACTION_DOWN && settingsScrim.visibility != View.VISIBLE && allApps.visibility != View.VISIBLE) {
             if (e.keyCode in EDIT_KEYS) navigated = true
             currentFocus?.let { homeNav(it, e.keyCode) }?.let { it.requestFocus(); return true }
@@ -3532,7 +3538,7 @@ class MainActivity : Activity() {
             dashMatches()
             val arabic = Locale.getDefault().language == "ar"
             ouswisIo.execute {
-                val list = try { Matches.load(arabic) } catch (e: Exception) { null }
+                val list = try { Matches.load(arabic) } catch (e: Throwable) { Matches.lastError = e.toString().take(80); null }
                 android.util.Log.i("OUSWIS", "matches: ${list?.size ?: "failed"} ${Matches.lastError}")
                 if (list != null) { OUSWIS_MATCHES = list; OUSWIS_MATCH_STATE = "ok" }
                 else if (OUSWIS_MATCH_STATE != "ok") { OUSWIS_MATCH_STATE = "error"; OUSWIS_MATCHES_AT = now - 8 * 60_000L } // again in 2 minutes
@@ -3548,9 +3554,9 @@ class MainActivity : Activity() {
             OUSWIS_X_STATE = "loading"
             dashHero(); dashRow()
             ouswisIo.execute {
-                var error: Exception? = null
-                val movies = try { Xtream.newest(acc, series = false, limit = 30) } catch (e: Exception) { error = e; null }
-                val series = try { Xtream.newest(acc, series = true, limit = 30) } catch (e: Exception) { error = error ?: e; null }
+                var error: Throwable? = null
+                val movies = try { Xtream.newest(acc, series = false, limit = 30) } catch (e: Throwable) { error = e; null }
+                val series = try { Xtream.newest(acc, series = true, limit = 30) } catch (e: Throwable) { error = error ?: e; null }
                 movies?.let { OUSWIS_MOVIES = it }
                 series?.let { OUSWIS_SERIES = it }
                 OUSWIS_X_STATE = if (movies == null && series == null) "error" else "ok"
@@ -3835,7 +3841,8 @@ class MainActivity : Activity() {
     private fun showBuild() {
         val info = packageManager.getPackageInfo(packageName, 0)
         findViewById<TextView>(R.id.dashBuild)?.text = getString(R.string.dash_build, info.versionName, info.longVersionCode.toString()) +
-            if (lastKey.isEmpty()) "" else "   ·   " + getString(R.string.dash_last_key, lastKey)
+            if (lastKey.isEmpty()) "" else "   ·   " + getString(R.string.dash_last_key, lastKey) + "   ·   " +
+                getString(R.string.dash_focus, viewName(currentFocus)) + if (window.decorView.isInTouchMode) "  (touch)" else ""
     }
 
     /** Settings → OUSWIS → Last buttons received: the newest 60 lines of the key log. */
@@ -3857,11 +3864,12 @@ class MainActivity : Activity() {
     private fun inDash(v: View): Boolean = ::dash.isInitialized && generateSequence(v) { it.parent as? View }.any { it === dash }
 
     /** Gives the home's first item focus unless an overlay is open or focus is already somewhere on the home. */
-    private fun claimFocus() {
+    private fun claimFocus(force: Boolean = false) {
         if (!::dash.isInitialized || settingsScrim.visibility == View.VISIBLE || allApps.visibility == View.VISIBLE) return
-        if (currentFocus?.let(::inDash) == true) return
+        if (!force && currentFocus?.let(::inDash) == true) return
         val target = dashHome()
-        val took = target?.requestFocus() == true
+        // In touch mode (some boxes start in it) a plain requestFocus is refused: ask for it as a key press would.
+        val took = target != null && (target.requestFocus() || run { target.isFocusableInTouchMode = true; target.requestFocus() })
         android.util.Log.i("OUSWIS", "focus: ${if (took) resources.getResourceEntryName(target!!.id) else "refused"} (was $currentFocus)")
     }
 
@@ -4709,7 +4717,7 @@ class MainActivity : Activity() {
 
     /** Focus moved: open or close the menu, glide its row and track into place, rewind the row left, update the billboard. */
     private fun onHomeFocus(@Suppress("UNUSED_PARAMETER") old: View?, v: View?) {
-        if (::dash.isInitialized) keyLogLine("focus -> ${viewName(v)}")
+        if (::dash.isInitialized) { keyLogLine("focus -> ${viewName(v)}"); showBuild() }
         if (v != null && inDash(v)) { if (railOpen) setRail(false); return } // OUSWIS home: none of Koolest's rail, rows or billboard
         val inRail = (v?.parent as? View)?.parent === railItems
         if (inRail != railOpen) setRail(inRail)

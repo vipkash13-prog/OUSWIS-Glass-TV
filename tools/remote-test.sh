@@ -117,8 +117,12 @@ n=$(adb logcat -d -s OUSWIS-KEY:I | grep -c ' down ')
 echo "keys logged by the app: $n"
 [ "$n" -ge 10 ] || fail "the app logged only $n key presses"
 pass "every key reaching the app is logged"
+echo "system language: $(adb shell getprop persist.sys.locale)"
+# The matches must load in this language too (an Arabic TV once sent Arabic digits in the request: HTTP 400).
+for i in $(seq 1 12); do m=$(adb logcat -d -s OUSWIS:I | grep -o 'matches: [^ ]*' | tail -1); [ -n "$m" ] && break; sleep 5; done
+echo "$m"
+case "$m" in "matches: "[0-9]*) pass "matches loaded ($m)" ;; *) fail "matches did not load: ${m:-no answer}" ;; esac
 echo "ALL REMOTE CHECKS PASSED"
-sleep 20 # let the matches and weather answer, for the log below
 adb logcat -d > "$OUT/logcat.txt" 2>&1
 echo "--- OUSWIS log lines (matches, Xtream, weather) ---"
 grep -E 'OUSWIS|Koolest' "$OUT/logcat.txt" | head -60

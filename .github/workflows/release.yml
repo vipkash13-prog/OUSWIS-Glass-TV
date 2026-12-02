@@ -104,11 +104,23 @@ jobs:
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           script: bash tools/remote-test.sh OUSWIS-Glass-TV.apk remote-test-out
+      - name: Remote test in Arabic, the TV's language
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 30
+          target: android-tv
+          arch: x86
+          profile: tv_1080p
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -change-locale ar-SA
+          script: bash tools/remote-test.sh OUSWIS-Glass-TV.apk remote-test-ar
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: remote-test-${{ github.run_number }}
-          path: remote-test-out
+          path: |
+            remote-test-out
+            remote-test-ar
           retention-days: 1
 
   publish:

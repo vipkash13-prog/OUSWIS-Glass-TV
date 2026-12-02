@@ -395,4 +395,5 @@
     <string name="keys_received">Derniers boutons reçus</string>
     <string name="keys_clear">Effacer le journal</string>
     <string name="keys_none">Aucun bouton reçu</string>
+    <string name="dash_focus">Focus : %s</string>
 </resources>

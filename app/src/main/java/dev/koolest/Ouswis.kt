@@ -13,6 +13,7 @@ import java.time.OffsetDateTime
 import java.time.ZoneId
 import java.time.chrono.HijrahDate
 import java.time.temporal.ChronoField
+import java.util.Locale
 import java.util.concurrent.Callable
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -191,9 +192,9 @@ internal object Matches {
             val jobs = LEAGUES.map { league ->
                 pool.submit(Callable<List<Match>?> {
                     try {
-                        listOf(today, today.plusDays(7)).map { "%04d%02d".format(it.year, it.monthValue) }.distinct()
+                        listOf(today, today.plusDays(7)).map { String.format(Locale.US, "%04d%02d", it.year, it.monthValue) } // Latin digits: an Arabic TV wrote ٢٠٢٦١٢ (HTTP 400).distinct()
                             .flatMap { month -> parse(scoreboard(league, month), league, arabic, now) }
-                    } catch (e: Exception) {
+                    } catch (e: Throwable) {
                         android.util.Log.w("OUSWIS", "matches $league: $e")
                         errors += "$league: ${e.javaClass.simpleName}${e.message?.let { ": " + it.take(60) }.orEmpty()}"
                         null

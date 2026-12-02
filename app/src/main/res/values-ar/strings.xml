@@ -406,4 +406,5 @@
     <string name="keys_received">آخر الأزرار المستلمة</string>
     <string name="keys_clear">مسح السجل</string>
     <string name="keys_none">لم يصل أي زر بعد</string>
+    <string name="dash_focus">التركيز: %s</string>
 </resources>

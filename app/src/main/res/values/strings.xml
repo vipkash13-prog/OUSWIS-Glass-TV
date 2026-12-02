@@ -395,4 +395,5 @@
     <string name="keys_received">Last buttons received</string>
     <string name="keys_clear">Clear the log</string>
     <string name="keys_none">No button received yet</string>
+    <string name="dash_focus">Focus: %s</string>
 </resources>
