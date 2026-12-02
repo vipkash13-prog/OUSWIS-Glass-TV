@@ -77,19 +77,18 @@ opening() {
   pass "$what: the first arrow press moves the focus ($a -> $b), no Back needed"
 }
 
-# The TV's language: the system set to it (root on the emulator), and checked.
-if [ -n "$LOCALE" ]; then
-  adb root > /dev/null; sleep 3; adb wait-for-device
-  adb shell setprop persist.sys.locale "$LOCALE"
-  adb shell setprop ctl.restart zygote; sleep 5; waitboot
-  got=$(adb shell getprop persist.sys.locale | tr -d '\r')
-  [ "$got" = "$LOCALE" ] || fail "could not set the system language to $LOCALE (got '$got')"
-  pass "system language $got"
-fi
+# The TV's language, for this app (Android 13+ per-app language), set again after every install, and checked.
+applylocale() {
+  [ -n "$LOCALE" ] || return 0
+  adb shell cmd locale set-app-locales $PKG --locales "$LOCALE"
+  local got; got=$(adb shell cmd locale get-app-locales $PKG | tr -d '\r')
+  case "$got" in *"$LOCALE"*) pass "app language: $got" ;; *) fail "could not set the app's language to $LOCALE ($got)" ;; esac
+}
 
 # 1. Fresh install, permissions not granted (as installed on the TV).
 adb uninstall $PKG > /dev/null 2>&1
 adb install "$APK" || fail "install"
+applylocale
 adb logcat -c
 start
 opening "fresh install"
@@ -98,6 +97,7 @@ opening "fresh install"
 if [ -n "$PREV" ] && [ -f "$PREV" ]; then
   adb uninstall $PKG > /dev/null 2>&1
   adb install "$PREV" || fail "install of the previous build"
+  applylocale
   start; sleep 12
   echo "previous build at start, window with the keys: $(adb shell dumpsys window | grep -m1 'mCurrentFocus')"
   adb shell input keyevent KEYCODE_HOME; sleep 3
@@ -179,7 +179,7 @@ echo "keys logged by the app: $n"
 [ "$n" -ge 10 ] || fail "the app logged only $n key presses"
 pass "every key reaching the app is logged"
 
-echo "system language: $(adb shell getprop persist.sys.locale)"
+echo "language: $(adb shell cmd locale get-app-locales $PKG 2>/dev/null | tr -d '\r')"
 # The matches must load in this language too (an Arabic TV once sent Arabic digits in the request: HTTP 400).
 for i in $(seq 1 12); do m=$(adb logcat -d -s OUSWIS:I | grep -o 'matches: [^ ]*' | tail -1); [ -n "$m" ] && break; sleep 5; done
 echo "$m"

@@ -121,7 +121,7 @@ jobs:
       - name: Remote test in Arabic, the TV's language
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 30
+          api-level: 33
           target: android-tv
           arch: x86
           profile: tv_1080p

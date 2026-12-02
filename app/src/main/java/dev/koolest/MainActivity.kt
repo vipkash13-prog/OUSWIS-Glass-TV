@@ -98,7 +98,9 @@ internal fun prefersDark(prefs: SharedPreferences) = when (prefs.getString("them
  */
 internal fun localized(base: Context): Context {
     val lang = base.getSharedPreferences("home", Context.MODE_PRIVATE).getString("lang", "").orEmpty()
-    val locale = if (lang.isEmpty()) Resources.getSystem().configuration.locales[0] else Locale.forLanguageTag(lang)
+    // Following the TV: the app's own configuration, which is the TV's language, or the one Android 13+ sets for
+    // this app alone (Settings > Apps > Language); Resources.getSystem() ignored the latter.
+    val locale = if (lang.isEmpty()) base.resources.configuration.locales[0] else Locale.forLanguageTag(lang)
     Locale.setDefault(locale)
     if (lang.isEmpty()) return base
     return base.createConfigurationContext(Configuration(base.resources.configuration).apply { setLocale(locale) })
