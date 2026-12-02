@@ -346,4 +346,39 @@
     <string name="smooth_volume_warning">سيتغير الصوت بتدرج عند الضغط المطول على أزرار الصوت. في المقابل:\n\n• يستغرق زر الرئيسية نحو ثانية: تظهر شاشة التلفاز الأصلية أولاً، ثم OUSWIS Glass TV.\n• الأزرار المضبوطة لتعمل في كل مكان لن تعمل إلا داخل OUSWIS Glass TV.\n\nأوقفه لتستعيد زر الرئيسية الفوري.</string>
     <string name="smooth_volume_turn_on">تشغيل</string>
     <string name="smooth_volume_keep_off">إبقاؤه متوقفاً</string>
+
+    <!-- OUSWIS Glass TV -->
+    <string name="row_movies">أحدث الأفلام</string>
+    <string name="row_series">أحدث المسلسلات</string>
+    <string name="row_matches">المباريات القادمة</string>
+    <string name="row_prayer">مواقيت الصلاة</string>
+    <string name="prayer_fajr">الفجر</string>
+    <string name="prayer_sunrise">الشروق</string>
+    <string name="prayer_dhuhr">الظهر</string>
+    <string name="prayer_asr">العصر</string>
+    <string name="prayer_maghrib">المغرب</string>
+    <string name="prayer_isha">العشاء</string>
+    <string name="prayer_next">القادمة</string>
+    <string name="prayer_method">بطريقة أم القرى، محسوبة على هذا التلفاز لموقعه (موقع الطقس نفسه).</string>
+    <string name="tomorrow">غداً</string>
+    <string name="match_live">مباشر</string>
+    <string name="xtream_account">حساب Xtream</string>
+    <string name="xtream_not_set">غير مضبوط</string>
+    <string name="xtream_server">عنوان الخادم (http://host:port)</string>
+    <string name="xtream_user">اسم المستخدم</string>
+    <string name="xtream_pass">كلمة المرور</string>
+    <string name="xtream_save">حفظ واختبار</string>
+    <string name="xtream_remove">إزالة الحساب</string>
+    <string name="xtream_checking">جارٍ التحقق…</string>
+    <string name="xtream_failed">تعذّر الدخول. تحقق من البيانات والاتصال.</string>
+    <string name="refresh_content">تحديث المحتوى الآن</string>
+    <string name="refreshing">جارٍ التحديث…</string>
+    <string name="season_n">الموسم %d</string>
+    <string name="episode_n">الحلقة %d</string>
+    <string name="no_episodes">لا توجد حلقات</string>
+    <string name="ouswis_group">OUSWIS</string>
+    <string name="ouswis_hint">الأفلام، المسلسلات، المباريات، الصلاة</string>
+    <string name="hijri">هجري</string>
+    <string name="gregorian_hijri">ميلادي وهجري</string>
+    <string name="wp_ouswis_night">ليل OUSWIS</string>
 </resources>

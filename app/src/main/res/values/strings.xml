@@ -335,4 +335,39 @@
     <string name="smooth_volume_warning">Holding Volume will change it smoothly. In return:\n\n• Home takes about a second: the TV\'s own home screen shows first, then OUSWIS Glass TV.\n• Remote buttons set to work everywhere only work inside OUSWIS Glass TV.\n\nTurn it off again to get instant Home back.</string>
     <string name="smooth_volume_turn_on">Turn on</string>
     <string name="smooth_volume_keep_off">Keep it off</string>
+
+    <!-- OUSWIS Glass TV -->
+    <string name="row_movies">Newest films</string>
+    <string name="row_series">Newest series</string>
+    <string name="row_matches">Upcoming matches</string>
+    <string name="row_prayer">Prayer times</string>
+    <string name="prayer_fajr">Fajr</string>
+    <string name="prayer_sunrise">Sunrise</string>
+    <string name="prayer_dhuhr">Dhuhr</string>
+    <string name="prayer_asr">Asr</string>
+    <string name="prayer_maghrib">Maghrib</string>
+    <string name="prayer_isha">Isha</string>
+    <string name="prayer_next">Next</string>
+    <string name="prayer_method">Umm al-Qura method, calculated on this TV for its location (the weather location).</string>
+    <string name="tomorrow">Tomorrow</string>
+    <string name="match_live">Live</string>
+    <string name="xtream_account">Xtream account</string>
+    <string name="xtream_not_set">Not set</string>
+    <string name="xtream_server">Server address (http://host:port)</string>
+    <string name="xtream_user">User name</string>
+    <string name="xtream_pass">Password</string>
+    <string name="xtream_save">Save and check</string>
+    <string name="xtream_remove">Remove the account</string>
+    <string name="xtream_checking">Checking…</string>
+    <string name="xtream_failed">Couldn\'t sign in. Check the details and the connection.</string>
+    <string name="refresh_content">Refresh content now</string>
+    <string name="refreshing">Refreshing…</string>
+    <string name="season_n">Season %d</string>
+    <string name="episode_n">Episode %d</string>
+    <string name="no_episodes">No episodes</string>
+    <string name="ouswis_group">OUSWIS</string>
+    <string name="ouswis_hint">Films, series, matches, prayer</string>
+    <string name="hijri">Hijri</string>
+    <string name="gregorian_hijri">Gregorian and Hijri</string>
+    <string name="wp_ouswis_night">OUSWIS night</string>
 </resources>

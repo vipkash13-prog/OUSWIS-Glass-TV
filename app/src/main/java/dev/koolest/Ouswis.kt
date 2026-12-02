@@ -1,0 +1,347 @@
+package dev.koolest
+
+import android.util.JsonReader
+import android.util.JsonToken
+import org.json.JSONObject
+import java.io.InputStream
+import java.io.InputStreamReader
+import java.net.HttpURLConnection
+import java.net.URL
+import java.net.URLEncoder
+import java.time.LocalDate
+import java.time.OffsetDateTime
+import java.time.ZoneId
+import java.time.chrono.HijrahDate
+import java.time.temporal.ChronoField
+import java.util.concurrent.Callable
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import kotlin.math.abs
+import kotlin.math.acos
+import kotlin.math.asin
+import kotlin.math.atan
+import kotlin.math.atan2
+import kotlin.math.cos
+import kotlin.math.floor
+import kotlin.math.roundToInt
+import kotlin.math.sin
+import kotlin.math.tan
+
+/*
+ * OUSWIS Glass TV additions: prayer times, the Hijri date, upcoming football matches and the Xtream catalogue.
+ * Everything here is real data or computed on the TV; nothing is made up. A source that can't be reached
+ * leaves its row empty (hidden) rather than showing placeholders.
+ */
+
+// ---------------------------------------------------------------- prayer times
+
+/**
+ * Umm al-Qura prayer times, computed on the TV from the date and place (the standard astronomical method used by
+ * PrayTimes): Fajr at 18.5° below the horizon, Dhuhr at solar noon, Asr when a shadow is its length plus the noon
+ * shadow (Shafi'i), Maghrib at sunset, Isha 90 minutes after Maghrib (120 in Ramadan).
+ */
+internal object PrayerTimes {
+    /** The six times in order: Fajr, sunrise, Dhuhr, Asr, Maghrib, Isha. */
+    const val COUNT = 6
+
+    private fun rad(d: Double) = d * Math.PI / 180
+    private fun deg(r: Double) = r * 180 / Math.PI
+    private fun fix(a: Double, b: Double) = ((a % b) + b) % b
+
+    private fun julian(y0: Int, m0: Int, d: Int): Double {
+        var y = y0
+        var m = m0
+        if (m <= 2) { y -= 1; m += 12 }
+        val a = floor(y / 100.0)
+        val b = 2 - a + floor(a / 4)
+        return floor(365.25 * (y + 4716)) + floor(30.6001 * (m + 1)) + d + b - 1524.5
+    }
+
+    /** The sun's declination and the equation of time (hours) at Julian day [jd]. */
+    private fun sun(jd: Double): Pair<Double, Double> {
+        val d = jd - 2451545.0
+        val g = fix(357.529 + 0.98560028 * d, 360.0)
+        val q = fix(280.459 + 0.98564736 * d, 360.0)
+        val l = fix(q + 1.915 * sin(rad(g)) + 0.020 * sin(rad(2 * g)), 360.0)
+        val e = 23.439 - 0.00000036 * d
+        val ra = fix(deg(atan2(cos(rad(e)) * sin(rad(l)), cos(rad(l)))) / 15, 24.0)
+        val decl = deg(asin(sin(rad(e)) * sin(rad(l))))
+        val eqt = fix(q / 15 - ra + 12, 24.0) - 12
+        return decl to eqt
+    }
+
+    /**
+     * Minutes after local midnight for each of the six times on [date] at [lat], [lon], in a zone [tzHours] ahead of
+     * UTC. [ramadan] gives Isha its Ramadan interval.
+     */
+    fun compute(date: LocalDate, lat: Double, lon: Double, tzHours: Double, ramadan: Boolean): IntArray {
+        val jd = julian(date.year, date.monthValue, date.dayOfMonth) - lon / (15 * 24)
+        fun noon(t: Double) = fix(12 - sun(jd + t).second, 24.0)
+        fun angle(a: Double, t: Double, before: Boolean): Double {
+            val decl = sun(jd + t).first
+            val c = (-sin(rad(a)) - sin(rad(decl)) * sin(rad(lat))) / (cos(rad(decl)) * cos(rad(lat)))
+            val h = deg(acos(c.coerceIn(-1.0, 1.0))) / 15
+            return noon(t) + if (before) -h else h
+        }
+        fun asr(t: Double): Double {
+            val decl = sun(jd + t).first
+            return angle(-deg(atan(1 / (1 + tan(abs(rad(lat - decl)))))), t, before = false)
+        }
+        // Two passes: each time is worked out again at its own first estimate, as PrayTimes does.
+        var f = 5 / 24.0; var s = 6 / 24.0; var dh = 12 / 24.0; var ar = 13 / 24.0; var mg = 18 / 24.0
+        var times = DoubleArray(5)
+        repeat(2) {
+            times = doubleArrayOf(angle(18.5, f, true), angle(0.833, s, true), noon(dh), asr(ar), angle(0.833, mg, false))
+            f = times[0] / 24; s = times[1] / 24; dh = times[2] / 24; ar = times[3] / 24; mg = times[4] / 24
+        }
+        val shift = tzHours - lon / 15
+        val out = IntArray(COUNT)
+        for (i in 0 until 5) out[i] = fix(((times[i] + shift) * 60).roundToInt().toDouble(), 1440.0).toInt()
+        out[5] = (out[4] + if (ramadan) 120 else 90) % 1440
+        return out
+    }
+
+    /** Index of the next time after [nowMin] minutes past midnight (sunrise skipped), or -1 when Isha has passed. */
+    fun next(times: IntArray, nowMin: Int): Int = (0 until COUNT).firstOrNull { it != 1 && times[it] > nowMin } ?: -1
+}
+
+/** Today in the Umm al-Qura calendar (java.time's Hijrah chronology is Umm al-Qura). */
+internal fun hijri(date: LocalDate): HijrahDate = HijrahDate.from(date)
+
+internal fun isRamadan(date: LocalDate) = hijri(date).get(ChronoField.MONTH_OF_YEAR) == 9
+
+// ---------------------------------------------------------------- football matches
+
+/** One match from the public scoreboard feed. Names are in Arabic where known, else as the feed gives them. */
+internal class Match(
+    val key: String, val competition: String, val home: String, val away: String,
+    val homeLogo: String, val awayLogo: String, val kickoff: Long, val state: String,
+    val homeScore: String, val awayScore: String,
+)
+
+/**
+ * Upcoming and live football from ESPN's public scoreboard feed (keyless; the same source as OUSWIS TV's matches).
+ * Competitions load in parallel, and one that fails never blocks the others.
+ */
+internal object Matches {
+    val LEAGUES = listOf(
+        "ksa.1", "ksa.kings.cup", "afc.champions", "afc.cup", "fifa.world", "fifa.worldq.afc", "fifa.friendly",
+        "uefa.champions", "uefa.europa", "eng.1", "esp.1", "ita.1", "ger.1", "fra.1",
+    )
+    private val COMPETITIONS = mapOf(
+        "Saudi Pro League" to "دوري روشن السعودي", "Saudi Kings Cup" to "كأس الملك", "King's Cup" to "كأس الملك",
+        "AFC Champions League Elite" to "دوري أبطال آسيا للنخبة", "AFC Champions League" to "دوري أبطال آسيا",
+        "AFC Champions League Two" to "دوري أبطال آسيا 2", "FIFA World Cup" to "كأس العالم",
+        "UEFA Champions League" to "دوري أبطال أوروبا", "UEFA Europa League" to "الدوري الأوروبي",
+        "English Premier League" to "الدوري الإنجليزي الممتاز", "Spanish LALIGA" to "الدوري الإسباني",
+        "Italian Serie A" to "الدوري الإيطالي", "German Bundesliga" to "الدوري الألماني", "French Ligue 1" to "الدوري الفرنسي",
+        "International Friendly" to "مباراة ودية دولية",
+    )
+    private val TEAMS = mapOf(
+        "Al Hilal" to "الهلال", "Al Nassr" to "النصر", "Al Ittihad" to "الاتحاد", "Al Ahli" to "الأهلي", "Al-Ahli" to "الأهلي",
+        "Al Shabab" to "الشباب", "Al Ettifaq" to "الاتفاق", "Al Fateh" to "الفتح", "Al Taawoun" to "التعاون", "Al Raed" to "الرائد",
+        "Al Fayha" to "الفيحاء", "Al Khaleej" to "الخليج", "Damac" to "ضمك", "Al Riyadh" to "الرياض", "Al Qadsiah" to "القادسية",
+        "Al Okhdood" to "الأخدود", "Al Kholood" to "الخلود", "Al Orobah" to "العروبة", "Al Wehda" to "الوحدة", "Neom" to "نيوم",
+        "Al Hazem" to "الحزم", "Al Najma" to "النجمة",
+        "Real Madrid" to "ريال مدريد", "Barcelona" to "برشلونة", "Atletico Madrid" to "أتلتيكو مدريد", "Sevilla" to "إشبيلية",
+        "Manchester City" to "مانشستر سيتي", "Manchester United" to "مانشستر يونايتد", "Liverpool" to "ليفربول", "Arsenal" to "آرسنال",
+        "Chelsea" to "تشيلسي", "Tottenham Hotspur" to "توتنهام", "Newcastle United" to "نيوكاسل", "Bayern Munich" to "بايرن ميونخ",
+        "Borussia Dortmund" to "دورتموند", "Paris Saint-Germain" to "باريس سان جيرمان", "Juventus" to "يوفنتوس", "Internazionale" to "إنتر ميلان",
+        "Inter Milan" to "إنتر ميلان", "AC Milan" to "ميلان", "Napoli" to "نابولي", "Roma" to "روما", "Benfica" to "بنفيكا", "Porto" to "بورتو",
+        "Al Sadd" to "السد", "Al Ain" to "العين", "Saudi Arabia" to "السعودية",
+    )
+
+    private fun arabicCompetition(raw: String): String {
+        val name = raw.replace(Regex("^\\d{4}(-\\d{2,4})?\\s+"), "").trim()
+        COMPETITIONS.entries.firstOrNull { it.key.equals(name, ignoreCase = true) }?.let { return it.value }
+        if (name.startsWith("FIFA World Cup")) return "تصفيات كأس العالم"
+        return name
+    }
+
+    /** Live matches and the next 7 days', soonest first, at most [limit]. Empty if every competition failed. */
+    fun load(arabic: Boolean, limit: Int = 20, now: Long = System.currentTimeMillis()): List<Match> {
+        val zone = ZoneId.systemDefault()
+        val today = LocalDate.now(zone)
+        val months = listOf(today, today.plusDays(7)).map { "%04d%02d".format(it.year, it.monthValue) }.distinct()
+        val pool = Executors.newFixedThreadPool(4)
+        try {
+            val jobs = LEAGUES.map { league ->
+                pool.submit(Callable {
+                    months.flatMap { month ->
+                        try {
+                            parse(fetchJson("https://site.api.espn.com/apis/site/v2/sports/soccer/$league/scoreboard?dates=$month&limit=1000"), league, arabic, now)
+                        } catch (e: Exception) {
+                            android.util.Log.w("OUSWIS", "matches $league: $e")
+                            emptyList()
+                        }
+                    }
+                })
+            }
+            return jobs.flatMap { try { it.get(25, TimeUnit.SECONDS) } catch (e: Exception) { emptyList() } }
+                .distinctBy { it.key }.sortedBy { it.kickoff }.take(limit)
+        } finally {
+            pool.shutdownNow()
+        }
+    }
+
+    private fun parse(root: JSONObject, league: String, arabic: Boolean, now: Long): List<Match> {
+        val out = ArrayList<Match>()
+        val first = root.optJSONArray("leagues")?.optJSONObject(0)
+        val compRaw = first?.optString("name", league) ?: league
+        val competition = if (arabic) arabicCompetition(compRaw) else compRaw
+        val events = root.optJSONArray("events") ?: return out
+        for (i in 0 until events.length()) {
+            val e = events.optJSONObject(i) ?: continue
+            val comp = e.optJSONArray("competitions")?.optJSONObject(0) ?: continue
+            val state = e.optJSONObject("status")?.optJSONObject("type")?.optString("state") ?: continue
+            val kickoff = try { OffsetDateTime.parse(e.optString("date")).toInstant().toEpochMilli() } catch (x: Exception) { continue }
+            // Live now, or starting within the next week.
+            val wanted = state == "in" || state == "pre" && kickoff >= now - 15 * 60_000L && kickoff < now + 7 * 24 * 3600_000L
+            if (!wanted) continue
+            val teams = comp.optJSONArray("competitors") ?: continue
+            var home: JSONObject? = null
+            var away: JSONObject? = null
+            for (k in 0 until teams.length()) teams.optJSONObject(k)?.let { if (it.optString("homeAway") == "home") home = it else away = it }
+            val h = home ?: continue
+            val a = away ?: continue
+            fun name(t: JSONObject) = t.optJSONObject("team")?.optString("displayName").orEmpty().let { if (arabic) TEAMS[it] ?: it else it }
+            fun logo(t: JSONObject) = t.optJSONObject("team")?.let { team ->
+                team.optString("logo").ifEmpty { team.optJSONArray("logos")?.optJSONObject(0)?.optString("href").orEmpty() }
+            }.orEmpty()
+            if (name(h).isEmpty() || name(a).isEmpty()) continue
+            out += Match("$league:${e.optString("id")}", competition, name(h), name(a), logo(h), logo(a), kickoff, state,
+                if (state == "pre") "" else h.optString("score"), if (state == "pre") "" else a.optString("score"))
+        }
+        return out
+    }
+}
+
+// ---------------------------------------------------------------- Xtream catalogue
+
+/** The person's own Xtream Codes account, entered in settings. */
+internal class XtreamAccount(server: String, val user: String, val pass: String) {
+    /** "http://host:port", without a trailing slash; http:// is added when no scheme was typed. */
+    val server = server.trim().trimEnd('/').let { if (it.startsWith("http://") || it.startsWith("https://")) it else "http://$it" }
+
+    private fun enc(s: String) = URLEncoder.encode(s, "UTF-8")
+    fun api(action: String = "", extra: String = "") =
+        "$server/player_api.php?username=${enc(user)}&password=${enc(pass)}" + (if (action.isEmpty()) "" else "&action=$action") + extra
+    fun movieUrl(id: String, ext: String) = "$server/movie/$user/$pass/$id.${ext.ifEmpty { "mp4" }}"
+    fun episodeUrl(id: String, ext: String) = "$server/series/$user/$pass/$id.${ext.ifEmpty { "mp4" }}"
+}
+
+/** A film or series in the catalogue: [id] is the stream or series id, [ext] the film's container. */
+internal class XItem(val id: String, val name: String, val image: String, val rating: String, val year: String, val ext: String, val plot: String, val time: Long)
+
+internal class XEpisode(val id: String, val season: Int, val number: Int, val title: String, val ext: String)
+
+internal object Xtream {
+    /** Category names that are never shown (adult content stays hidden for good). */
+    private val ADULT = Regex("(?i)adult|xxx|\\+ ?18|18 ?\\+|porn|للكبار|إباحي")
+
+    private fun open(url: String): InputStream = (URL(url).openConnection() as HttpURLConnection).apply {
+        connectTimeout = 8000
+        readTimeout = 30000
+        setRequestProperty("User-Agent", "OUSWIS-Glass-TV")
+    }.inputStream
+
+    private fun json(url: String) = JSONObject(open(url).use { it.readBytes().decodeToString() })
+
+    /** Whether the account signs in (the panel answers user_info.auth = 1). */
+    fun check(a: XtreamAccount): Boolean = try {
+        json(a.api()).optJSONObject("user_info")?.optInt("auth", 0) == 1
+    } catch (e: Exception) {
+        false
+    }
+
+    /** Category ids whose names mark them as adult, for [kind] "vod" or "series". */
+    private fun hiddenCategories(a: XtreamAccount, kind: String): Set<String> = try {
+        val out = HashSet<String>()
+        JsonReader(InputStreamReader(open(a.api("get_${kind}_categories")), Charsets.UTF_8)).use { r ->
+            r.beginArray()
+            while (r.hasNext()) {
+                var id = ""
+                var name = ""
+                r.beginObject()
+                while (r.hasNext()) when (r.nextName()) {
+                    "category_id" -> id = r.text()
+                    "category_name" -> name = r.text()
+                    else -> r.skipValue()
+                }
+                r.endObject()
+                if (ADULT.containsMatchIn(name)) out += id
+            }
+            r.endArray()
+        }
+        out
+    } catch (e: Exception) {
+        emptySet()
+    }
+
+    /**
+     * The [limit] newest films ([series] false) or series, read as a stream so a catalogue of tens of thousands
+     * never sits in memory at once. Adult categories and titles are left out.
+     */
+    fun newest(a: XtreamAccount, series: Boolean, limit: Int = 20): List<XItem> {
+        val hidden = hiddenCategories(a, if (series) "series" else "vod")
+        val best = java.util.PriorityQueue<XItem>(limit + 1, compareBy<XItem> { it.time })
+        JsonReader(InputStreamReader(open(a.api(if (series) "get_series" else "get_vod_streams")), Charsets.UTF_8)).use { r ->
+            if (r.peek() != JsonToken.BEGIN_ARRAY) return emptyList()
+            r.beginArray()
+            while (r.hasNext()) {
+                val f = HashMap<String, String>()
+                r.beginObject()
+                while (r.hasNext()) {
+                    val k = r.nextName()
+                    when (k) {
+                        "stream_id", "series_id", "name", "stream_icon", "cover", "rating", "added", "last_modified",
+                        "container_extension", "category_id", "plot", "releaseDate", "release_date", "year" -> f[k] = r.text()
+                        else -> r.skipValue()
+                    }
+                }
+                r.endObject()
+                val name = f["name"].orEmpty().trim()
+                if (name.isEmpty() || f["category_id"] in hidden || ADULT.containsMatchIn(name)) continue
+                val item = XItem(
+                    id = (if (series) f["series_id"] else f["stream_id"]).orEmpty(),
+                    name = name,
+                    image = (if (series) f["cover"] else f["stream_icon"]).orEmpty(),
+                    rating = f["rating"].orEmpty().takeIf { it.toDoubleOrNull()?.let { v -> v > 0 } == true }.orEmpty(),
+                    year = (f["year"] ?: f["releaseDate"] ?: f["release_date"]).orEmpty().take(4).takeIf { it.length == 4 && it.all(Char::isDigit) }.orEmpty(),
+                    ext = f["container_extension"].orEmpty(),
+                    plot = f["plot"].orEmpty(),
+                    time = (if (series) f["last_modified"] else f["added"])?.toLongOrNull() ?: 0L,
+                )
+                if (item.id.isEmpty()) continue
+                best += item
+                if (best.size > limit) best.poll()
+            }
+            r.endArray()
+        }
+        return best.sortedByDescending { it.time }
+    }
+
+    /** A series' episodes, season by season. */
+    fun episodes(a: XtreamAccount, seriesId: String): List<XEpisode> {
+        val root = json(a.api("get_series_info", "&series_id=" + URLEncoder.encode(seriesId, "UTF-8")))
+        val eps = root.optJSONObject("episodes") ?: return emptyList()
+        val out = ArrayList<XEpisode>()
+        for (season in eps.keys()) {
+            val list = eps.optJSONArray(season) ?: continue
+            for (i in 0 until list.length()) {
+                val e = list.optJSONObject(i) ?: continue
+                out += XEpisode(e.optString("id"), e.optString("season", season).toIntOrNull() ?: season.toIntOrNull() ?: 0,
+                    e.optString("episode_num").toIntOrNull() ?: (i + 1), e.optString("title"), e.optString("container_extension"))
+            }
+        }
+        return out.filter { it.id.isNotEmpty() }.sortedWith(compareBy({ it.season }, { it.number }))
+    }
+
+    /** Any JSON value as text: Xtream panels send the same field as a number on one server and a string on another. */
+    private fun JsonReader.text(): String = when (peek()) {
+        JsonToken.NULL -> { nextNull(); "" }
+        JsonToken.STRING, JsonToken.NUMBER -> nextString()
+        JsonToken.BOOLEAN -> nextBoolean().toString()
+        else -> { skipValue(); "" }
+    }
+}

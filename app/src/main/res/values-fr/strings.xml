@@ -335,4 +335,39 @@
     <string name="smooth_volume_warning">Maintenir Volume le changera en continu. En échange :\n\n• Accueil prend environ une seconde : l’écran d’accueil de la télé s’affiche d’abord, puis OUSWIS Glass TV.\n• Les boutons de la télécommande réglés pour fonctionner partout ne marchent que dans OUSWIS Glass TV.\n\nDésactivez-le pour retrouver un Accueil instantané.</string>
     <string name="smooth_volume_turn_on">Activer</string>
     <string name="smooth_volume_keep_off">Laisser désactivé</string>
+
+    <!-- OUSWIS Glass TV -->
+    <string name="row_movies">Films récents</string>
+    <string name="row_series">Séries récentes</string>
+    <string name="row_matches">Matchs à venir</string>
+    <string name="row_prayer">Horaires de prière</string>
+    <string name="prayer_fajr">Fajr</string>
+    <string name="prayer_sunrise">Lever du soleil</string>
+    <string name="prayer_dhuhr">Dhuhr</string>
+    <string name="prayer_asr">Asr</string>
+    <string name="prayer_maghrib">Maghrib</string>
+    <string name="prayer_isha">Isha</string>
+    <string name="prayer_next">Suivante</string>
+    <string name="prayer_method">Méthode Umm al-Qura, calculée sur ce téléviseur pour son emplacement (celui de la météo).</string>
+    <string name="tomorrow">Demain</string>
+    <string name="match_live">En direct</string>
+    <string name="xtream_account">Compte Xtream</string>
+    <string name="xtream_not_set">Non configuré</string>
+    <string name="xtream_server">Adresse du serveur (http://hôte:port)</string>
+    <string name="xtream_user">Nom d\'utilisateur</string>
+    <string name="xtream_pass">Mot de passe</string>
+    <string name="xtream_save">Enregistrer et vérifier</string>
+    <string name="xtream_remove">Supprimer le compte</string>
+    <string name="xtream_checking">Vérification…</string>
+    <string name="xtream_failed">Connexion impossible. Vérifiez les informations et la connexion.</string>
+    <string name="refresh_content">Actualiser le contenu</string>
+    <string name="refreshing">Actualisation…</string>
+    <string name="season_n">Saison %d</string>
+    <string name="episode_n">Épisode %d</string>
+    <string name="no_episodes">Aucun épisode</string>
+    <string name="ouswis_group">OUSWIS</string>
+    <string name="ouswis_hint">Films, séries, matchs, prière</string>
+    <string name="hijri">Hégirien</string>
+    <string name="gregorian_hijri">Grégorien et hégirien</string>
+    <string name="wp_ouswis_night">Nuit OUSWIS</string>
 </resources>

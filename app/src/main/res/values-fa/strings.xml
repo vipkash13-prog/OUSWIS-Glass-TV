@@ -336,4 +336,39 @@
     <string name="smooth_volume_warning">با نگه داشتن دکمه‌ی صدا، صدا پیوسته تغییر می‌کند. در عوض:\n\n• دکمه‌ی Home حدود یک ثانیه طول می‌کشد: اول صفحه‌ی اصلی خود تلویزیون نشان داده می‌شود، بعد OUSWIS Glass TV.\n• دکمه‌های ریموتی که برای کار در همه‌جا تنظیم شده‌اند فقط داخل OUSWIS Glass TV کار می‌کنند.\n\nبرای برگشتن Home فوری، آن را خاموش کنید.</string>
     <string name="smooth_volume_turn_on">روشن کن</string>
     <string name="smooth_volume_keep_off">خاموش بماند</string>
+
+    <!-- OUSWIS Glass TV -->
+    <string name="row_movies">تازه‌ترین فیلم‌ها</string>
+    <string name="row_series">تازه‌ترین سریال‌ها</string>
+    <string name="row_matches">مسابقه‌های پیش رو</string>
+    <string name="row_prayer">اوقات شرعی</string>
+    <string name="prayer_fajr">صبح</string>
+    <string name="prayer_sunrise">طلوع</string>
+    <string name="prayer_dhuhr">ظهر</string>
+    <string name="prayer_asr">عصر</string>
+    <string name="prayer_maghrib">مغرب</string>
+    <string name="prayer_isha">عشا</string>
+    <string name="prayer_next">بعدی</string>
+    <string name="prayer_method">به روش ام القری، محاسبه روی همین تلویزیون برای مکان آن (همان مکان آب و هوا).</string>
+    <string name="tomorrow">فردا</string>
+    <string name="match_live">زنده</string>
+    <string name="xtream_account">حساب Xtream</string>
+    <string name="xtream_not_set">تنظیم نشده</string>
+    <string name="xtream_server">نشانی سرور (http://host:port)</string>
+    <string name="xtream_user">نام کاربری</string>
+    <string name="xtream_pass">رمز</string>
+    <string name="xtream_save">ذخیره و آزمایش</string>
+    <string name="xtream_remove">حذف حساب</string>
+    <string name="xtream_checking">در حال بررسی…</string>
+    <string name="xtream_failed">ورود ممکن نشد. اطلاعات و اتصال را بررسی کنید.</string>
+    <string name="refresh_content">به‌روزرسانی محتوا</string>
+    <string name="refreshing">در حال به‌روزرسانی…</string>
+    <string name="season_n">فصل %d</string>
+    <string name="episode_n">قسمت %d</string>
+    <string name="no_episodes">قسمتی نیست</string>
+    <string name="ouswis_group">OUSWIS</string>
+    <string name="ouswis_hint">فیلم، سریال، مسابقه، نماز</string>
+    <string name="hijri">قمری</string>
+    <string name="gregorian_hijri">میلادی و قمری</string>
+    <string name="wp_ouswis_night">شب OUSWIS</string>
 </resources>

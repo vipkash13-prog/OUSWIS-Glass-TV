@@ -86,7 +86,7 @@ import java.util.concurrent.Executors
 import org.json.JSONObject
 
 /** Light/dark from the launcher's theme setting; shared with the Gallery screensaver. */
-internal fun prefersDark(prefs: SharedPreferences) = when (prefs.getString("theme", "light")) {
+internal fun prefersDark(prefs: SharedPreferences) = when (prefs.getString("theme", "dark")) {
     "dark" -> true
     "auto" -> Calendar.getInstance().get(Calendar.HOUR_OF_DAY) !in 7..18
     else -> false
@@ -339,8 +339,14 @@ class MainActivity : Activity() {
         // Its lines never overlap, so a fade can go straight to each line instead of through an offscreen copy.
         findViewById<View>(R.id.shelf).forceHasOverlappingRendering(false)
         // Top to bottom; rows for other apps that publish to the home screen follow Spotify as they're found.
-        watchRow = makeRow(getString(R.string.row_continue))
+        // OUSWIS: the newest films first (the billboard above them is the featured spot), then prayer times,
+        // matches and the favourite apps; series after Continue watching.
+        cardRows["o_movies"] = makeRow(getString(R.string.row_movies))
+        cardRows["o_prayer"] = makeRow(getString(R.string.row_prayer))
+        cardRows["o_matches"] = makeRow(getString(R.string.row_matches))
         appRow = makeRow(getString(R.string.row_apps)).apply { id = R.id.appRow }
+        watchRow = makeRow(getString(R.string.row_continue))
+        cardRows["o_series"] = makeRow(getString(R.string.row_series))
         consoleRow = makeRow(getString(R.string.row_consoles))
         cardRows["watch"] = watchRow
         cardRows["nama"] = makeRow("30nama")
@@ -433,6 +439,10 @@ class MainActivity : Activity() {
         ui.post(wallpaperTick)
         ui.removeCallbacks(musicTick)
         ui.post(musicTick)
+        ui.removeCallbacks(ouswisTick)
+        showXtream()
+        showMatches()
+        ui.post(ouswisTick)
         if (railOpen) ui.post(snapTick) // the menu's glass, stopped while away
         // Gallery chosen but its paintings missing (updated from a version that bundled them): fetch them.
         if (galleryOn() && photoScreensaver() == null && !paintingsReady(this)) downloadPaintings {}
@@ -467,6 +477,7 @@ class MainActivity : Activity() {
         ui.removeCallbacks(themeTick)
         ui.removeCallbacks(wallpaperTick)
         ui.removeCallbacks(musicTick)
+        ui.removeCallbacks(ouswisTick)
         ui.removeCallbacks(snapTick)
         if (editing) endEdit()
         super.onPause()
@@ -492,6 +503,7 @@ class MainActivity : Activity() {
         ui.removeCallbacksAndMessages(null) // the weather and wallpaper clocks, and anything still queued
         io.shutdownNow()
         posterIo.shutdownNow()
+        ouswisIo.shutdownNow()
         super.onDestroy()
     }
 
@@ -886,7 +898,7 @@ class MainActivity : Activity() {
     // Light gets a soft white (the light ground colour), not #FFFFFF: pure white glares on a TV.
     private fun plainWallpaper(forDark: Boolean) = if (forDark) "plain:Pure black" else "plain:Soft white"
 
-    private fun defaultWallpaper(forDark: Boolean) = if (forDark) "res:Rockies (dusk)" else "res:Rockies (day)"
+    private fun defaultWallpaper(forDark: Boolean) = if (forDark) "res:OUSWIS night" else "res:Rockies (day)"
 
     private fun currentWallpaper(forDark: Boolean = dark) =
         prefs.getString(if (forDark) "wp_dark" else "wp_light", null) ?: defaultWallpaper(forDark)
@@ -1259,7 +1271,7 @@ class MainActivity : Activity() {
     private var panelFrom: View? = null // focus to go back to when the panel closes
 
     private fun renderSettings(focus: Int) {
-        val theme = prefs.getString("theme", "light")!!
+        val theme = prefs.getString("theme", "dark")!!
         val sort = prefs.getString("sort", "manual")!!
         val hidden = prefs.getStringSet("hidden_watch", emptySet())!!.size
         val weather = prefs.getString("weather", "off")!!
@@ -1365,8 +1377,8 @@ class MainActivity : Activity() {
             },
             Triple(s(R.string.starts_after), minutes(Settings.System.getInt(contentResolver, Settings.System.SCREEN_OFF_TIMEOUT, 600_000))) { pickTimeout(false) },
             Triple(s(R.string.tv_sleeps_after), minutes(Settings.Secure.getInt(contentResolver, SLEEP_TIMEOUT, -1))) { pickTimeout(true) },
-            Triple(s(R.string.top_bar_date), s(mapOf("both" to R.string.both, "fa" to R.string.persian)[barDates()] ?: R.string.gregorian)) {
-                prefs.edit().putString("bar_dates", mapOf("g" to "both", "both" to "fa", "fa" to "g")[barDates()] ?: "g").apply()
+            Triple(s(R.string.top_bar_date), s(mapOf("gh" to R.string.gregorian_hijri, "h" to R.string.hijri, "both" to R.string.both, "fa" to R.string.persian)[barDates()] ?: R.string.gregorian)) {
+                prefs.edit().putString("bar_dates", mapOf("gh" to "h", "h" to "g", "g" to "both", "both" to "fa", "fa" to "gh")[barDates()] ?: "gh").apply()
                 showDates()
                 renderSettings(BAR_DATES_ROW)
             },
@@ -1378,6 +1390,13 @@ class MainActivity : Activity() {
                 renderSettings(PER_APP_ROW)
             },
             Triple(s(R.string.smooth_volume), toggle(prefs.getBoolean("smooth_volume", false))) { toggleSmoothVolume() },
+            // 36, 37: OUSWIS
+            Triple(s(R.string.xtream_account), xtream()?.server?.substringAfter("://") ?: s(R.string.xtream_not_set)) { xtreamPage() },
+            Triple(s(R.string.refresh_content), "") {
+                refreshOuswis(force = true)
+                Toast.makeText(this, R.string.refreshing, Toast.LENGTH_SHORT).show()
+                renderSettings(OUSWIS_REFRESH_ROW)
+            },
         )
         val (name, _, picks) = SETTINGS_GROUPS.first { focus in it.third }
         showPage(s(name), picks.map { rows[it] }, picks.indexOf(focus), back = { settingsHome(SETTINGS_GROUPS.indexOfFirst { it.first == name }) })
@@ -2503,6 +2522,7 @@ class MainActivity : Activity() {
         when {
             allApps.visibility == View.VISIBLE && tag != null -> gridMenu(v, tag)
             v.parent === appRow || v.parent === consoleRow -> appMenu(v)
+            (v.getTag(R.id.watchRow) as? Prog)?.pkg == OUSWIS_PKG -> Unit
             v.getTag(R.id.watchRow) is Prog -> watchMenu(v, v.getTag(R.id.watchRow) as Prog)
         }
     }
@@ -2683,7 +2703,9 @@ class MainActivity : Activity() {
     private fun rowLabel(key: String): String? {
         val row = key.substringBefore('/')
         val name = mapOf("watch" to getString(R.string.row_continue), "apps" to getString(R.string.row_apps), "consoles" to getString(R.string.row_consoles),
-            "nama" to "30nama", "youtube" to "YouTube", "spotify" to "Spotify")[row] ?: apps.firstOrNull { it.pkg == row }?.label ?: return null
+            "nama" to "30nama", "youtube" to "YouTube", "spotify" to "Spotify",
+            "o_movies" to getString(R.string.row_movies), "o_series" to getString(R.string.row_series),
+            "o_matches" to getString(R.string.row_matches), "o_prayer" to getString(R.string.row_prayer))[row] ?: apps.firstOrNull { it.pkg == row }?.label ?: return null
         return if (key == row) name else name + getString(R.string.sep) + key.substringAfter('/')
     }
 
@@ -3262,24 +3284,29 @@ class MainActivity : Activity() {
     private var npShown: Track? = null
 
     /** "g" Gregorian, "fa" Persian (Shamsi), or "both" in the top bar. */
-    private fun barDates() = prefs.getString("bar_dates", "g")!!
+    // OUSWIS adds "gh" (Gregorian and Hijri, the default) and "h" (Hijri only), in the Umm al-Qura calendar.
+    private fun barDates() = prefs.getString("bar_dates", "gh")!!
 
     private fun showDates() {
         val mode = barDates()
-        findViewById<View>(R.id.date).visibility = if (mode == "fa") View.GONE else View.VISIBLE
+        val alone = mode == "fa" || mode == "h"
+        val hijri = mode == "gh" || mode == "h"
+        findViewById<View>(R.id.date).visibility = if (alone) View.GONE else View.VISIBLE
         findViewById<TextView>(R.id.faDate).apply {
             visibility = if (mode == "g") View.GONE else View.VISIBLE
             if (mode == "g") return
             // On its own it takes the weekday; beside the other date, the day and month are enough.
-            val fa = android.icu.text.SimpleDateFormat(if (mode == "fa") "EEEE d MMMM" else "d MMMM",
+            val fa = if (hijri) android.icu.text.SimpleDateFormat(if (alone) "EEEE d MMMM y G" else "d MMMM y G",
+                android.icu.util.ULocale("${if (Locale.getDefault().language == "ar") "ar_SA" else "en"}@calendar=islamic-umalqura;numbers=latn")).format(java.util.Date())
+            else android.icu.text.SimpleDateFormat(if (mode == "fa") "EEEE d MMMM" else "d MMMM",
                 android.icu.util.ULocale("fa_IR@calendar=persian")).format(java.util.Date())
             // Beside the other date, the dot leads (on the side facing it: the right, when the screen runs right to
             // left) and the Persian is isolated so its own direction doesn't swap them round. A Persian screen gets the
             // Persian comma instead: beside Persian digits the dot reads as a zero ("۲۴ ·" looks like ۲۴۰).
-            text = if (mode == "both") "${if (rtl) "،" else "·"} \u2068$fa\u2069" else fa
-            textDirection = if (mode != "both") View.TEXT_DIRECTION_FIRST_STRONG else if (rtl) View.TEXT_DIRECTION_RTL else View.TEXT_DIRECTION_LTR
+            text = if (!alone) "${if (rtl) "،" else "·"} \u2068$fa\u2069" else fa
+            textDirection = if (alone) View.TEXT_DIRECTION_FIRST_STRONG else if (rtl) View.TEXT_DIRECTION_RTL else View.TEXT_DIRECTION_LTR
             // The comma hugs the date before it, as Persian punctuation does; the dot keeps its gap.
-            val gap = if (mode == "both" && rtl) 0 else dp(6)
+            val gap = if (!alone && rtl) 0 else dp(6)
             (layoutParams as ViewGroup.MarginLayoutParams).let { if (it.marginStart != gap) layoutParams = it.apply { marginStart = gap } }
         }
     }
@@ -3448,12 +3475,242 @@ class MainActivity : Activity() {
 
     private fun getJson(url: String) = JSONObject(openStream(url).use { it.readBytes().decodeToString() })
 
+    // ---------- OUSWIS rows: films, series, matches, prayer times ----------
+    // Each is an ordinary card row (focus, remote, right to left and the billboard all work as for any app's row),
+    // filled from real sources only: the person's Xtream account, the public football feed, and prayer times
+    // computed on the TV. A row with nothing to show stays hidden.
+
+    private val ouswisIo = Executors.newFixedThreadPool(2)
+
+    private fun xtream(): XtreamAccount? {
+        val server = prefs.getString("x_server", null)?.takeIf { it.isNotBlank() } ?: return null
+        return XtreamAccount(server, prefs.getString("x_user", "")!!, prefs.getString("x_pass", "")!!)
+    }
+
+    private fun isOuswisRow(key: String) = key.startsWith("o_")
+
+    /** Every minute while the home screen shows: prayer row now and then, and the network rows when they're due. */
+    private val ouswisTick = object : Runnable {
+        override fun run() {
+            showPrayer()
+            refreshOuswis(force = false)
+            ui.postDelayed(this, 60_000L)
+        }
+    }
+
+    /** Matches every 10 minutes (5 while one is live), the Xtream rows every 6 hours or when [force]d. */
+    private fun refreshOuswis(force: Boolean) {
+        val now = System.currentTimeMillis()
+        val live = OUSWIS_MATCHES.any { it.state == "in" }
+        if (force || now - OUSWIS_MATCHES_AT > (if (live) 5 else 10) * 60_000L) {
+            OUSWIS_MATCHES_AT = now
+            val arabic = Locale.getDefault().language == "ar"
+            ouswisIo.execute {
+                val list = try { Matches.load(arabic) } catch (e: Exception) { null }
+                if (list != null && (list.isNotEmpty() || OUSWIS_MATCHES.isEmpty())) OUSWIS_MATCHES = list
+                ui.post { showMatches() }
+            }
+        }
+        val acc = xtream()
+        if (acc == null) {
+            OUSWIS_MOVIES = emptyList(); OUSWIS_SERIES = emptyList()
+            showXtream()
+        } else if (force || now - OUSWIS_X_AT > 6 * 3600_000L) {
+            OUSWIS_X_AT = now
+            ouswisIo.execute {
+                val movies = try { Xtream.newest(acc, series = false) } catch (e: Exception) { android.util.Log.w("OUSWIS", "films: $e"); null }
+                val series = try { Xtream.newest(acc, series = true) } catch (e: Exception) { android.util.Log.w("OUSWIS", "series: $e"); null }
+                movies?.let { OUSWIS_MOVIES = it }
+                series?.let { OUSWIS_SERIES = it }
+                if (movies == null && series == null) OUSWIS_X_AT = now - 6 * 3600_000L + 15 * 60_000L // try again in 15 minutes
+                ui.post { showXtream() }
+            }
+        }
+        // Prayer times need a place: the weather's, found the same way even while the weather is off.
+        if (!prefs.contains("geo_lat")) io.execute {
+            try { locate(prefs) } catch (e: Exception) { }
+            if (prefs.contains("geo_lat")) ui.post { showPrayer() }
+        }
+    }
+
+    private fun ouswisRow(key: String, list: List<Prog>) {
+        val row = cardRows[key] ?: return
+        showCards(row, if (rowOff(key)) emptyList() else list)
+    }
+
+    private fun clock(min: Int): String = java.time.LocalTime.of(min / 60 % 24, min % 60).format(
+        java.time.format.DateTimeFormatter.ofPattern(if (android.text.format.DateFormat.is24HourFormat(this)) "HH:mm" else "h:mm a", Locale.getDefault()))
+
+    private fun showPrayer() {
+        if (!prefs.contains("geo_lat")) return ouswisRow("o_prayer", emptyList())
+        val lat = prefs.getFloat("geo_lat", 0f).toDouble()
+        val lon = prefs.getFloat("geo_lon", 0f).toDouble()
+        val now = java.time.ZonedDateTime.now()
+        val tz = now.offset.totalSeconds / 3600.0
+        val nowMin = now.hour * 60 + now.minute
+        var date = now.toLocalDate()
+        var times = PrayerTimes.compute(date, lat, lon, tz, isRamadan(date))
+        var next = PrayerTimes.next(times, nowMin)
+        if (next < 0) { // after Isha: tomorrow's times, Fajr next
+            date = date.plusDays(1)
+            times = PrayerTimes.compute(date, lat, lon, tz, isRamadan(date))
+            next = 0
+        }
+        val names = listOf(R.string.prayer_fajr, R.string.prayer_sunrise, R.string.prayer_dhuhr, R.string.prayer_asr, R.string.prayer_maghrib, R.string.prayer_isha).map(::getString)
+        val place = prefs.getString("geo_city", null).orEmpty()
+        val method = getString(R.string.prayer_method)
+        ouswisRow("o_prayer", (0 until PrayerTimes.COUNT).map { i ->
+            val time = clock(times[i])
+            val note = if (i == next) getString(R.string.prayer_next) else ""
+            val uri = "ouswis:prayer:$date:$i:$time:$note"
+            OUSWIS_ARTS[uri] = ArtSpec.Prayer(names[i], time, i == next, note)
+            Prog(names[i], listOf(time, place).filter { it.isNotEmpty() }.joinToString(getString(R.string.sep)), 0, uri, null, OUSWIS_PKG, method)
+        })
+    }
+
+    private fun showMatches() {
+        val today = java.time.LocalDate.now()
+        val zone = java.time.ZoneId.systemDefault()
+        ouswisRow("o_matches", OUSWIS_MATCHES.map { m ->
+            val at = java.time.Instant.ofEpochMilli(m.kickoff).atZone(zone)
+            val time = clock(at.hour * 60 + at.minute)
+            val day = when (at.toLocalDate()) {
+                today -> getString(R.string.today)
+                today.plusDays(1) -> getString(R.string.tomorrow)
+                else -> at.format(java.time.format.DateTimeFormatter.ofPattern("EEEE", Locale.getDefault()))
+            }
+            val live = m.state == "in"
+            val centre = if (live) "${m.homeScore} - ${m.awayScore}" else time
+            val under = if (live) getString(R.string.match_live) else day
+            val uri = "ouswis:game:${m.key}:$centre:$under"
+            OUSWIS_ARTS[uri] = ArtSpec.Game(m.competition, m.home, m.away, m.homeLogo, m.awayLogo, centre, under, live)
+            Prog("${m.home} × ${m.away}", listOf(m.competition, if (live) under else "$day $time").joinToString(getString(R.string.sep)), 0, uri, null, OUSWIS_PKG)
+        })
+    }
+
+    private fun showXtream() {
+        val acc = xtream()
+        fun meta(x: XItem) = listOfNotNull(x.year.takeIf { it.isNotEmpty() }, x.rating.takeIf { it.isNotEmpty() }?.let { "★ $it" }).joinToString(getString(R.string.sep))
+        ouswisRow("o_movies", if (acc == null) emptyList() else OUSWIS_MOVIES.map { x ->
+            val uri = "ouswis:movie:${x.id}"
+            OUSWIS_ARTS[uri] = ArtSpec.Poster(x.name, meta(x), x.image)
+            val play = Intent(Intent.ACTION_VIEW).setDataAndType(Uri.parse(acc.movieUrl(x.id, x.ext)), "video/*").putExtra("title", x.name)
+            Prog(x.name, meta(x), 0, uri, play.toUri(Intent.URI_INTENT_SCHEME), OUSWIS_PKG, x.plot)
+        })
+        ouswisRow("o_series", if (acc == null) emptyList() else OUSWIS_SERIES.map { x ->
+            val uri = "ouswis:series:${x.id}"
+            OUSWIS_ARTS[uri] = ArtSpec.Poster(x.name, meta(x), x.image)
+            Prog(x.name, meta(x), 0, uri, SERIES_SCHEME + x.id, OUSWIS_PKG, x.plot)
+        })
+    }
+
+    /** Draws an OUSWIS card ("ouswis:…" picture address); null if it isn't one of ours. */
+    private fun ouswisArt(uri: String): Bitmap? {
+        val spec = OUSWIS_ARTS[uri] ?: return null
+        val w = dp(200)
+        val art = GlassArt.render(this, spec, w, w * 9 / 16, rtl) { url -> try { decode(url, dp(120), Bitmap.Config.ARGB_8888) } catch (e: Exception) { null } }
+        return art.copy(Bitmap.Config.RGB_565, false).also { art.recycle() }
+    }
+
+    /** A series' episodes in the settings panel, season by season; OK plays one in the TV's video player. */
+    private fun openSeries(id: String, title: String) {
+        val acc = xtream() ?: return
+        showPanel()
+        showPage(title, listOf(page(getString(R.string.downloading)) {}), back = { closeLauncherSettings() })
+        ouswisIo.execute {
+            val eps = try { Xtream.episodes(acc, id) } catch (e: Exception) { null }
+            ui.post {
+                if (settingsScrim.visibility != View.VISIBLE || findViewById<TextView>(R.id.settingsTitle).text.toString() != title) return@post
+                if (eps.isNullOrEmpty()) return@post showPage(title, listOf(page(getString(if (eps == null) R.string.update_check_failed else R.string.no_episodes)) { closeLauncherSettings() }), back = { closeLauncherSettings() })
+                val seasons = eps.groupBy { it.season }
+                fun episodes(season: Int, focus: Int = 0) {
+                    val list = seasons[season].orEmpty()
+                    showPage("$title · ${getString(R.string.season_n, season)}", list.map { e ->
+                        page(getString(R.string.episode_n, e.number), e.title.takeIf { it.isNotEmpty() && !it.contains(title) }.orEmpty()) {
+                            val play = Intent(Intent.ACTION_VIEW).setDataAndType(Uri.parse(acc.episodeUrl(e.id, e.ext)), "video/*")
+                                .putExtra("title", "$title · ${getString(R.string.episode_n, e.number)}").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            closeLauncherSettings()
+                            tryStart(play)
+                        }
+                    }, focus, back = if (seasons.size > 1) ({ seasonsPage(title, seasons.keys.toList()) { episodes(it) } }) else ({ closeLauncherSettings() }))
+                }
+                if (seasons.size == 1) episodes(seasons.keys.first()) else seasonsPage(title, seasons.keys.toList()) { episodes(it) }
+            }
+        }
+    }
+
+    private fun seasonsPage(title: String, seasons: List<Int>, pick: (Int) -> Unit) =
+        showPage(title, seasons.map { s -> page(getString(R.string.season_n, s)) { pick(s) } }, back = { closeLauncherSettings() })
+
+    /** Settings → OUSWIS → Xtream account: server, user name and password, checked before they're kept. */
+    private fun xtreamPage(status: String = "") {
+        fun field(hint: Int, value: String, password: Boolean) = EditText(this).apply {
+            id = View.generateViewId()
+            setText(value)
+            this.hint = getString(hint)
+            textSize = 14f
+            setTextColor(fg)
+            setHintTextColor(Color.argb(120, Color.red(fg), Color.green(fg), Color.blue(fg)))
+            isSingleLine = true
+            inputType = if (password) InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+                else InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
+            textDirection = View.TEXT_DIRECTION_LTR
+            imeOptions = EditorInfo.IME_ACTION_NEXT
+            setPadding(dp(14), 0, dp(14), 0)
+            background = GradientDrawable().apply {
+                cornerRadius = dp(8).toFloat()
+                setStroke(dp(1), Color.argb(80, Color.red(fg), Color.green(fg), Color.blue(fg)))
+            }
+        }
+        val server = field(R.string.xtream_server, prefs.getString("x_server", "")!!, false)
+        val user = field(R.string.xtream_user, prefs.getString("x_user", "")!!, false)
+        val pass = field(R.string.xtream_pass, prefs.getString("x_pass", "")!!, true)
+        val top = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, dp(4), 0, 0)
+            listOf(server, user, pass).forEach { addView(it, LinearLayout.LayoutParams(MATCH_PARENT, dp(44)).apply { bottomMargin = dp(6) }) }
+            if (status.isNotEmpty()) addView(label(status, 12f).apply { alpha = 0.7f; setPaddingRelative(dp(14), dp(4), 0, 0) })
+        }
+        server.nextFocusDownId = user.id
+        user.nextFocusUpId = server.id
+        user.nextFocusDownId = pass.id
+        pass.nextFocusUpId = user.id
+        val rows = listOfNotNull(
+            page(getString(R.string.xtream_save)) {
+                val acc = XtreamAccount(server.text.toString(), user.text.toString().trim(), pass.text.toString())
+                if (server.text.isBlank() || acc.user.isEmpty()) return@page
+                getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(pass.windowToken, 0)
+                xtreamPage(getString(R.string.xtream_checking))
+                ouswisIo.execute {
+                    val ok = Xtream.check(acc)
+                    ui.post {
+                        if (ok) {
+                            prefs.edit().putString("x_server", acc.server).putString("x_user", acc.user).putString("x_pass", acc.pass).apply()
+                            refreshOuswis(force = true)
+                        }
+                        if (settingsScrim.visibility == View.VISIBLE && findViewById<TextView>(R.id.settingsTitle).text.toString() == getString(R.string.xtream_account))
+                            if (ok) renderSettings(XTREAM_ROW) else xtreamPage(getString(R.string.xtream_failed))
+                    }
+                }
+            },
+            if (xtream() == null) null else page(getString(R.string.xtream_remove)) {
+                prefs.edit().remove("x_server").remove("x_user").remove("x_pass").apply()
+                refreshOuswis(force = true)
+                renderSettings(XTREAM_ROW)
+            },
+        )
+        showPage(getString(R.string.xtream_account), rows, top = top) { renderSettings(XTREAM_ROW) }
+        settingsList.getChildAt(1).nextFocusUpId = pass.id
+        pass.nextFocusDownId = settingsList.getChildAt(1).id
+        if (prefs.getString("x_server", null) == null && status.isEmpty()) server.requestFocus()
+    }
+
     // ---------- continue watching (Android TV Watch Next) ----------
 
     /** Fills every card row (Continue watching, 30nama, YouTube, Spotify, other apps' rows) from the TV's listings. */
     private fun refreshWatchNext() {
         if (checkSelfPermission(TV_LISTINGS) != PackageManager.PERMISSION_GRANTED) {
-            cardRows.values.forEach { showCards(it, emptyList()) }
+            cardRows.filterKeys { !isOuswisRow(it) }.values.forEach { showCards(it, emptyList()) }
             return
         }
         io.execute {
@@ -3468,7 +3725,7 @@ class MainActivity : Activity() {
                     val row = cardRows.getOrPut(key) { makeRow(rowLabel(key) ?: key) }
                     showCards(row, if (rowOff(key)) emptyList() else list)
                 }
-                for ((key, row) in cardRows) if (key !in lists) showCards(row, emptyList()) // stopped publishing
+                for ((key, row) in cardRows) if (key !in lists && !isOuswisRow(key)) showCards(row, emptyList()) // stopped publishing
                 applyRowOrder() // rows for newly found apps were just added at the end
             }
         }
@@ -4091,10 +4348,13 @@ class MainActivity : Activity() {
     }
     private val shelfTick = Runnable {
         val v = shelfFor
-        val uri = (v?.getTag(R.id.watchRow) as? Prog)?.image
+        val card = (v?.getTag(R.id.watchRow) as? Prog)?.image
+        // OUSWIS films and series show their poster full screen; prayer and match cards leave the wallpaper.
+        val ours = card?.startsWith("ouswis:") == true
+        val uri = if (!ours) card else (OUSWIS_ARTS[card] as? ArtSpec.Poster)?.image?.takeIf { it.isNotEmpty() } ?: return@Runnable showArt(null)
         // A screen-size copy of the picture when we have one; else the card's own while that one loads.
         uri?.let { heroArt.get(it) }?.let { return@Runnable showArt(it) }
-        artOf(v)?.let { showArt(it) }
+        if (!ours) artOf(v)?.let { showArt(it) }
         if (uri == null) return@Runnable
         posterIo.execute {
             val big = try {
@@ -4200,6 +4460,10 @@ class MainActivity : Activity() {
     }
 
     private fun open(p: Prog) {
+        if (p.pkg == OUSWIS_PKG) {
+            p.intent?.takeIf { it.startsWith(SERIES_SCHEME) }?.let { return openSeries(it.removePrefix(SERIES_SCHEME), p.title) }
+            if (p.intent == null) return // prayer and match cards: the billboard says it all
+        }
         prefs.edit().putLong("t_${p.pkg}", System.currentTimeMillis()).putInt("n_${p.pkg}", prefs.getInt("n_${p.pkg}", 0) + 1).apply()
         val card = try {
             Intent.parseUri(p.intent, Intent.URI_INTENT_SCHEME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -4262,6 +4526,7 @@ class MainActivity : Activity() {
     }
 
     private fun decodeSampled(uri: String, minWidth: Int, config: Bitmap.Config): Bitmap? {
+        if (uri.startsWith("ouswis:")) return ouswisArt(uri)
         val bytes = openStream(uri).use { it.readBytes() }
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
@@ -4345,6 +4610,7 @@ class MainActivity : Activity() {
         const val CITY_ROW = 14 // positions in the settings list (see renderSettings), not where they show
         /** Settings groups: name, a hint of what's in it, and its settings (positions in renderSettings' list) in show order. */
         val SETTINGS_GROUPS = listOf(
+            Triple(R.string.ouswis_group, R.string.ouswis_hint, listOf(XTREAM_ROW, OUSWIS_REFRESH_ROW)),
             Triple(R.string.look, R.string.look_hint, listOf(LANG_ROW, 1, 2, 3, 4, 5)),
             Triple(R.string.home_screen, R.string.home_screen_hint, listOf(ROWS_ROW, 0, 22, HOME_MUSIC_ROW, BAR_DATES_ROW, 6, 7, 8, 9)),
             Triple(R.string.row_continue, R.string.continue_hint, listOf(PER_APP_ROW, 11, 10)),
@@ -4356,6 +4622,18 @@ class MainActivity : Activity() {
             Triple(R.string.about, R.string.about_hint, listOf(ABOUT_ROW)), // its own page too, not in renderSettings' list
         )
         const val LANG_ROW = 32
+        const val XTREAM_ROW = 36
+        const val OUSWIS_REFRESH_ROW = 37
+        /** The "package" of OUSWIS's own cards (films, series, matches, prayer times). */
+        const val OUSWIS_PKG = "io.ouswis.glasstv.rows"
+        const val SERIES_SCHEME = "ouswis-series:"
+        @Volatile var OUSWIS_MOVIES: List<XItem> = emptyList()
+        @Volatile var OUSWIS_SERIES: List<XItem> = emptyList()
+        @Volatile var OUSWIS_MATCHES: List<Match> = emptyList()
+        @Volatile var OUSWIS_X_AT = 0L
+        @Volatile var OUSWIS_MATCHES_AT = 0L
+        /** What each OUSWIS card picture shows, by its "ouswis:…" address (kept across screen rebuilds). */
+        val OUSWIS_ARTS = java.util.concurrent.ConcurrentHashMap<String, ArtSpec>()
         const val REMOTE_ROW = 33
         const val PER_APP_ROW = 34
         const val SMOOTH_VOLUME_ROW = 35
@@ -4433,7 +4711,7 @@ class MainActivity : Activity() {
         const val SPONSORS_URL = "https://github.com/sponsors/benymaxparsa"
         const val COFFEE_URL = "https://buymeacoffee.com/parsakamalipour"
         const val REPO = "vipkash13-prog/OUSWIS-Glass-TV" // this repo's releases, which the in-app updater installs
-        const val ACCENT = 0xFFF0454A.toInt() // 30nama red: progress, switches on, the current PIN box
+        const val ACCENT = 0xFF8B5CF6.toInt() // OUSWIS violet: progress, switches on, the current PIN box
         const val UNSPLASH = "online:Unsplash photos" // a new photo every "Photo changes", see onlinePhoto
         const val PHOTO_TRIES = 6
         const val RAIL_GAP = 12 // dp between the menu's groups: Search/Home, the apps, All apps
@@ -4445,10 +4723,11 @@ class MainActivity : Activity() {
         val BUNDLED_WALLPAPERS = linkedMapOf(
             "Rockies (day)" to R.drawable.wallpaper,
             "Rockies (dusk)" to R.drawable.wallpaper_dark,
+            "OUSWIS night" to R.drawable.wallpaper_ouswis,
         )
         val WALLPAPER_NAMES = mapOf(
             "plain:Pure black" to R.string.wp_pure_black, "plain:Soft white" to R.string.wp_soft_white,
-            "res:Rockies (day)" to R.string.wp_rockies_day, "res:Rockies (dusk)" to R.string.wp_rockies_dusk, UNSPLASH to R.string.wp_unsplash,
+            "res:Rockies (day)" to R.string.wp_rockies_day, "res:Rockies (dusk)" to R.string.wp_rockies_dusk, "res:OUSWIS night" to R.string.wp_ouswis_night, UNSPLASH to R.string.wp_unsplash,
         )
         val PIN_KEYS = setOf(
             KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT,
