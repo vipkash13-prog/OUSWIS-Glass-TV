@@ -3948,8 +3948,8 @@ class MainActivity : Activity() {
             addView(LinearLayout(context).apply {
                 gravity = Gravity.CENTER // the logo in the middle of the line (the line is the screen's width)
                 layoutDirection = View.LAYOUT_DIRECTION_LTR
-                addView(ImageView(context).apply { setImageResource(R.drawable.ic_logo) }, LinearLayout.LayoutParams(dp(16), dp(16)))
-                addView(txt("", 12.5f, bold = true).apply {
+                addView(ImageView(context).apply { setImageResource(R.drawable.ic_logo) }, LinearLayout.LayoutParams(dp(14), dp(14)))
+                addView(txt("", 11.5f, bold = true).apply {
                     text = android.text.SpannableString("OUSWIS Glass TV").apply {
                         setSpan(android.text.style.ForegroundColorSpan(0xCCFFFFFF.toInt()), 7, 15, 0)
                         setSpan(android.text.style.StyleSpan(android.graphics.Typeface.NORMAL), 7, 15, 0)
@@ -3958,7 +3958,7 @@ class MainActivity : Activity() {
                     textDirection = View.TEXT_DIRECTION_LTR
                 })
             })
-            addView(txt("", 10.5f, alpha = 0.9f).apply { id = R.id.dashDate; gravity = Gravity.CENTER; setPadding(0, dp(2), 0, 0) })
+            addView(txt("", 10f, alpha = 0.9f).apply { id = R.id.dashDate; gravity = Gravity.CENTER; setPadding(0, dp(1), 0, 0) })
             addView(LinearLayout(context).apply {
                 id = R.id.dashClock
                 gravity = Gravity.BOTTOM
@@ -3966,15 +3966,15 @@ class MainActivity : Activity() {
                 // the time as on the design: Latin digits, light and large
                 addView(TextView(context).apply {
                     tag = "clockTime"
-                    textSize = 25f; typeface = dashRegular; setTextColor(0xFFF6E7C1.toInt()); includeFontPadding = false
+                    textSize = 22f; typeface = dashRegular; setTextColor(0xFFF6E7C1.toInt()); includeFontPadding = false
                     setShadowLayer(dp(8).toFloat(), 0f, dp(2).toFloat(), 0x88000000.toInt())
                 })
                 addView(TextView(context).apply {
                     tag = "clockAmPm"
-                    textSize = 13f; typeface = dashRegular; setTextColor(0xFFF6E7C1.toInt()); alpha = 0.9f
-                    setPadding(dp(5), 0, 0, dp(3))
+                    textSize = 11f; typeface = dashRegular; setTextColor(0xFFF6E7C1.toInt()); alpha = 0.9f
+                    setPadding(dp(4), 0, 0, dp(2))
                 })
-            }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { topMargin = dp(1) })
+            }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
         }, FrameLayout.LayoutParams(MATCH_PARENT, px(130)).apply { gravity = Gravity.TOP }) // 0–130, in the middle // the whole width: nothing in it is cut
 
         // The sections, small in the top corner (the design leaves the centre to the clock); the build under them.
@@ -4047,6 +4047,11 @@ class MainActivity : Activity() {
             background = getDrawable(R.drawable.hero_frame) // the viewer's wide glass frame, its gold edge glowing
             foreground = getDrawable(R.drawable.hero_frame_ring) // the same edge over the title's picture
             clipChildren = true
+            // a sliding title never shows outside the card (its own bounds clip it, frame and glow included)
+            outlineProvider = object : android.view.ViewOutlineProvider() {
+                override fun getOutline(v: View, o: android.graphics.Outline) = o.setRect(0, 0, v.width, v.height)
+            }
+            clipToOutline = true
         }, atPx(560, 535, 800, 300))
 
         // The posters: the one in focus grows and shows «مشاهدة الآن».
@@ -4213,8 +4218,8 @@ class MainActivity : Activity() {
         // as on the design, one column: the city, the sky's picture large, the temperature large, the sky in words
         card.addView(txt(cityName(prefs), 12f, alpha = 0.95f).apply { gravity = Gravity.CENTER; setTextColor(0xFFF3D9A4.toInt()) })
         // upright, as the design: the sky's picture on top, the temperature and the sky in words under it
-        card.addView(ImageView(this).apply { setImageResource(weatherPicture(code)); bob(this) }, LinearLayout.LayoutParams(dp(76), dp(70)).apply { topMargin = dp(1) })
-        card.addView(txt(String.format(Locale.US, "%d°C", Math.round(prefs.getFloat("wx_temp", 0f))), 23f).apply {
+        card.addView(ImageView(this).apply { setImageResource(weatherPicture(code)); bob(this) }, LinearLayout.LayoutParams(dp(66), dp(60)))
+        card.addView(txt(String.format(Locale.US, "%d°C", Math.round(prefs.getFloat("wx_temp", 0f))), 21f).apply {
             gravity = Gravity.CENTER; textDirection = View.TEXT_DIRECTION_LTR; setTextColor(0xFFF6E7C1.toInt()); includeFontPadding = false
         })
         card.addView(txt(weatherWord(this, code), 12f, bold = true).apply { gravity = Gravity.CENTER; setPadding(0, dp(2), 0, 0) })
@@ -4727,7 +4732,7 @@ class MainActivity : Activity() {
                     }, LinearLayout.LayoutParams(dp(62), WRAP_CONTENT))
                     addView(side(m.away, m.awayLogo), LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
                 }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(2) })
-            }, LinearLayout.LayoutParams(MATCH_PARENT, dp(56)))
+            }, LinearLayout.LayoutParams(MATCH_PARENT, dp(66)))
         }
         // two matches show whole; the focused one is always scrolled into view
         card.addView(object : android.widget.ScrollView(this) {
