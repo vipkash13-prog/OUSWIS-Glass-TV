@@ -58,6 +58,27 @@ waitboot() {
 }
 
 start() { adb shell am start -W -n $PKG/dev.koolest.MainActivity > /dev/null || fail "start"; }
+# From where the home starts to a match on the card (the matches card sits above the featured spot, on the right).
+gotomatch() {
+  for i in 1 2 3 4 5 6 7 8; do
+    case "$(focus)" in
+      dashMatch*) return 0 ;;
+      dashNav*) adb shell input keyevent KEYCODE_DPAD_DOWN ;;
+      dashPlay*|dashNext*|dashFirst*|FrameLayout*|ImageView*|dashHero*|LinearLayout*) adb shell input keyevent KEYCODE_DPAD_UP ;;
+      *) adb shell input keyevent KEYCODE_DPAD_RIGHT ;;
+    esac
+    sleep 1
+  done
+}
+# Up or down the card's matches to the one in $mid (dashMatch1 to 3).
+tomid() {
+  for i in 1 2 3; do
+    local f; f=$(focus | cut -d' ' -f1)
+    [ "$f" = "$mid" ] && return 0
+    case "$f" in dashMatch*) [ "${f#dashMatch}" -lt "${mid#dashMatch}" ] && adb shell input keyevent KEYCODE_DPAD_DOWN || adb shell input keyevent KEYCODE_DPAD_UP ;; *) return 0 ;; esac
+    sleep 1
+  done
+}
 
 # The home as it opens: our window has the keys (no permission window or dialog over it), no panel is open, and the
 # very first arrow press moves the focus, with its frame on screen.
@@ -299,7 +320,7 @@ if [ -f test-media.mp4 ]; then
     adb logcat -d -s OUSWIS:I | grep -q "channel hints: test pages at http://10.0.2.2:$1" || fail "the app did not take the test's stand-in for the match site ($1)"; }
   tomatch() {
     start; sleep 2
-    for i in 1 2 3 4 5; do case "$(focus)" in dashMatch*) break ;; esac; adb shell input keyevent KEYCODE_DPAD_RIGHT; sleep 1; done
+    gotomatch
     case "$(focus)" in dashMatch*) ;; *) fail "RIGHT never reached a match on the card ($(focus))" ;; esac
   }
   openmatch() {
@@ -390,7 +411,7 @@ if [ -f test-media.mp4 ]; then
   [ "$(visible dashMatch1)" = yes ] || fail "no match on the card after a restart"
   for i in $(seq 1 30); do [ "$(visible dashPlay)" = yes ] && break; sleep 2; done
   tomatch
-  case "$(focus)" in "$mid "*) ;; dashMatch1*) adb shell input keyevent KEYCODE_DPAD_DOWN; sleep 1 ;; dashMatch2*) adb shell input keyevent KEYCODE_DPAD_UP; sleep 1 ;; esac
+  tomid
   openmatch
   sleep 5
   for i in 1 2 3; do case "$(adb shell dumpsys window | grep -m1 'mCurrentFocus')" in *"dev.koolest.MainActivity"*) [ "$(visible settingsScrim)" = no ] && break ;; esac; adb shell input keyevent KEYCODE_BACK; sleep 2; done
@@ -405,7 +426,7 @@ if [ -f test-media.mp4 ]; then
   # The site names no channel: the line says so, nothing plays, no list; Back returns to the match.
   sites 8001
   tomatch
-  case "$(focus)" in "$mid "*) ;; dashMatch1*) adb shell input keyevent KEYCODE_DPAD_DOWN; sleep 1 ;; dashMatch2*) adb shell input keyevent KEYCODE_DPAD_UP; sleep 1 ;; esac
+  tomid
   openmatch
   case "$mo" in *"source=none site= names=") ;; *) fail "no channel named, yet: $mo" ;; esac
   sleep 2
@@ -420,7 +441,7 @@ if [ -f test-media.mp4 ]; then
   # The site names a channel the subscription lacks: the line names it and says it isn't in the subscription.
   sites 8002
   tomatch
-  case "$(focus)" in "$mid "*) ;; dashMatch1*) adb shell input keyevent KEYCODE_DPAD_DOWN; sleep 1 ;; dashMatch2*) adb shell input keyevent KEYCODE_DPAD_UP; sleep 1 ;; esac
+  tomid
   openmatch
   case "$mo" in *"source=none site=AD Sports 7 names=") ;; *) fail "a channel the subscription lacks, yet: $mo" ;; esac
   sleep 2
@@ -437,7 +458,7 @@ if [ -f test-media.mp4 ]; then
   tomatch
   for i in $(seq 1 20); do adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1; adb shell cat /sdcard/ui.xml | grep -q 'ثمانية 1 (متوقعة)\|ثمانية 1 (expected)' && break; sleep 2; done
   adb shell cat /sdcard/ui.xml | grep -q 'ثمانية 1 (متوقعة)\|ثمانية 1 (expected)' && pass "the card names the rights holder, marked as expected: «ثمانية 1 (متوقعة)»" || fail "the card does not name the rights holder as expected"
-  case "$(focus)" in "$mid "*) ;; dashMatch1*) adb shell input keyevent KEYCODE_DPAD_DOWN; sleep 1 ;; dashMatch2*) adb shell input keyevent KEYCODE_DPAD_UP; sleep 1 ;; esac
+  tomid
   openmatch
   case "$mo" in *"source=rights site=ثمانية 1 names=SA| THMANYAH 1 HD") ;; *) fail "the Saudi league's rights holder was not used: $mo" ;; esac
   sleep 5
