@@ -3749,14 +3749,29 @@ class MainActivity : Activity() {
     }
     private var heroGlowAnim: android.animation.ValueAnimator? = null
 
-    /** The weather icon floats up and down a few pixels, slowly (as the design's live icons); stops when it goes away. */
-    private fun bob(v: View) {
+    /**
+     * The weather icon floats up and down a few pixels, slowly (as the design's live icons); stops when it goes away.
+     * Moved inside its view (its image matrix), not the view itself, so the screen reads as still to accessibility.
+     */
+    private fun bob(v: ImageView) {
         if (!motionOn) return
-        val a = android.animation.ObjectAnimator.ofFloat(v, View.TRANSLATION_Y, dp(2).toFloat(), -dp(3).toFloat()).apply {
+        val m = android.graphics.Matrix()
+        val src = android.graphics.RectF(); val dst = android.graphics.RectF()
+        val a = android.animation.ValueAnimator.ofFloat(dp(2).toFloat(), -dp(3).toFloat()).apply {
             duration = 2600
             repeatMode = android.animation.ValueAnimator.REVERSE
             repeatCount = android.animation.ValueAnimator.INFINITE
             interpolator = android.view.animation.AccelerateDecelerateInterpolator()
+            addUpdateListener {
+                val d = v.drawable ?: return@addUpdateListener
+                if (v.width <= 0) return@addUpdateListener
+                src.set(0f, 0f, d.intrinsicWidth.toFloat(), d.intrinsicHeight.toFloat())
+                dst.set(0f, 0f, v.width.toFloat(), v.height.toFloat())
+                m.setRectToRect(src, dst, android.graphics.Matrix.ScaleToFit.CENTER)
+                m.postTranslate(0f, it.animatedValue as Float)
+                v.scaleType = ImageView.ScaleType.MATRIX
+                v.imageMatrix = m
+            }
         }
         v.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
             override fun onViewAttachedToWindow(x: View) { if (!a.isStarted) a.start() }

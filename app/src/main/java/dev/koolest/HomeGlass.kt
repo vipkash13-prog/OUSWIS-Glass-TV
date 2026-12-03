@@ -141,13 +141,14 @@ internal class HomeGlass(private val radius: Float, private val density: Float, 
  * and moves a little against the focus as the remote walks the screen, for a sense of depth. Only the picture moves
  * (and the panes redraw what is behind them), ten steps a second while drifting: the remote's keys never wait for it.
  */
-internal class HomeMotion(private val bg: View, private val density: Float, private val paused: () -> Boolean) {
+internal class HomeMotion(private val bg: android.widget.ImageView, private val density: Float, private val paused: () -> Boolean) {
     private val ui = android.os.Handler(android.os.Looper.getMainLooper())
     private val t0 = android.os.SystemClock.uptimeMillis()
     private var on = false
     private var px = 0f
     private var py = 0f
     private var anim: android.animation.ValueAnimator? = null
+    private val m = Matrix()
 
     private val drift = object : Runnable {
         override fun run() {
@@ -161,11 +162,10 @@ internal class HomeMotion(private val bg: View, private val density: Float, priv
         ui.removeCallbacks(drift)
         anim?.cancel()
         if (v) {
-            bg.scaleX = SCALE; bg.scaleY = SCALE
             ui.post(drift)
         } else {
             px = 0f; py = 0f
-            bg.scaleX = 1f; bg.scaleY = 1f; bg.translationX = 0f; bg.translationY = 0f
+            bg.scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
             HomeBackdrop.shift(1f, 0f, 0f)
         }
     }
@@ -188,11 +188,25 @@ internal class HomeMotion(private val bg: View, private val density: Float, priv
         }
     }
 
+    /**
+     * Moves the picture inside its view (its image matrix: a redraw only; moving the view itself would tell the
+     * accessibility service the screen changed, ten times a second).
+     */
     private fun apply() {
+        val d = bg.drawable ?: return
+        val vw = bg.width.toFloat(); val vh = bg.height.toFloat()
+        val dw = d.intrinsicWidth.toFloat(); val dh = d.intrinsicHeight.toFloat()
+        if (vw <= 0 || vh <= 0 || dw <= 0 || dh <= 0) return
         val t = (android.os.SystemClock.uptimeMillis() - t0) / 1000.0
         val x = (Math.sin(2 * Math.PI * t / 47) * DRIFT_X * density).toFloat() + px
         val y = (Math.sin(2 * Math.PI * t / 31) * DRIFT_Y * density).toFloat() + py
-        bg.translationX = x; bg.translationY = y
+        val s0 = maxOf(vw / dw, vh / dh) // centre crop, as before, then a little larger and shifted
+        m.setScale(s0, s0)
+        m.postTranslate((vw - dw * s0) / 2f, (vh - dh * s0) / 2f)
+        m.postScale(SCALE, SCALE, vw / 2f, vh / 2f)
+        m.postTranslate(x, y)
+        if (bg.scaleType != android.widget.ImageView.ScaleType.MATRIX) bg.scaleType = android.widget.ImageView.ScaleType.MATRIX
+        bg.imageMatrix = m
         HomeBackdrop.shift(SCALE, x, y)
     }
 
