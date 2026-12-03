@@ -4141,6 +4141,8 @@ class MainActivity : Activity() {
         hero.addView(LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.RIGHT // the right edge, whatever the text's direction (the meta line sat in the middle)
+            clipChildren = false; clipToPadding = false // the focused button grows: its golden ring isn't cut
+            setPadding(dp(8), dp(4), dp(8), dp(6))
             val shownName = Titles.arabicName(x.name)
             addView(txt(shownName, if (shownName.length > 28) 17f else 21f, bold = true).apply {
                 gravity = Gravity.RIGHT; setTextColor(0xFFF6E7C1.toInt()); setShadowLayer(dp(6).toFloat(), 0f, dp(2).toFloat(), 0xAA000000.toInt())
@@ -4161,7 +4163,7 @@ class MainActivity : Activity() {
                 glow(this, 16)
                 setOnClickListener { openItem(x) }
             }, LinearLayout.LayoutParams(WRAP_CONTENT, dp(32)).apply { topMargin = dp(8) })
-        }, FrameLayout.LayoutParams(dp(440), WRAP_CONTENT, Gravity.END or Gravity.CENTER_VERTICAL).apply { rightMargin = dp(26) })
+        }, FrameLayout.LayoutParams(dp(440), WRAP_CONTENT, Gravity.END or Gravity.CENTER_VERTICAL).apply { rightMargin = dp(18) })
         if (items.size > 1) {
             hero.addView(txt("‹", 26f, bold = true).apply {
                 gravity = Gravity.CENTER
