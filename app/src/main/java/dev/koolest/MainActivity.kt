@@ -4402,7 +4402,15 @@ class MainActivity : Activity() {
             }, LinearLayout.LayoutParams(MATCH_PARENT, dp(53)))
         }
         // two matches show whole; the focused one is always scrolled into view
-        card.addView(android.widget.ScrollView(this).apply {
+        card.addView(object : android.widget.ScrollView(this) {
+            // From outside the card only the matches in view can take the focus (a search from the featured spot
+            // once landed on one far down the list, out of sight); inside it, Up and Down walk the whole list.
+            override fun addFocusables(views: java.util.ArrayList<View>, direction: Int, mode: Int) {
+                if (hasFocus()) return super.addFocusables(views, direction, mode)
+                val l = getChildAt(0) as? ViewGroup ?: return
+                for (i in 0 until l.childCount) l.getChildAt(i).let { c -> if (c.bottom > scrollY && c.top < scrollY + height) c.addFocusables(views, direction, mode) }
+            }
+        }.apply {
             isVerticalScrollBarEnabled = false
             isFocusable = false
             isSmoothScrollingEnabled = true
