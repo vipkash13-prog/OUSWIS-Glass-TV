@@ -3784,29 +3784,37 @@ class MainActivity : Activity() {
             clip(this, 16)
             glow(this, 16, 1.04f)
             setOnClickListener { unlock { showPanel(); pickCity() } }
-        }, at(30, 112, 250, 150))
+        }, at(30, 108, 250, 140))
         dash.addView(FrameLayout(this).apply {
             id = R.id.dashPrayer
             background = goldGlass(16)
             clip(this, 16)
             glow(this, 16, 1.04f)
             setOnClickListener { prayerPage() }
-        }, at(296, 112, 300, 150))
+        }, at(296, 108, 300, 140))
         dash.addView(LinearLayout(this).apply {
             id = R.id.dashMatches
             orientation = LinearLayout.VERTICAL
             background = goldGlass(16)
             clip(this, 16)
             setPadding(dp(8), dp(6), dp(8), dp(6))
-        }, at(612, 112, 318, 150))
+        }, at(612, 108, 318, 140))
 
         // The large featured spot: the newest films and series of the subscription, by their Arabic name.
+        // as on the design, the titles before and after it peek in at its sides
+        for ((side, x) in listOf(-1 to 6, 1 to 930)) dash.addView(ImageView(this).apply {
+            tag = "heroPeek$side"
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            background = goldGlass(10)
+            alpha = 0.55f
+            clip(this, 10)
+        }, at(x, 264, 24, 80))
         dash.addView(FrameLayout(this).apply {
             id = R.id.dashHero
             background = goldGlass(18)
             clip(this, 18)
             clipChildren = true
-        }, at(30, 272, 900, 104))
+        }, at(36, 256, 888, 96))
 
         // The posters: the one in focus grows and shows «مشاهدة الآن».
         dash.addView(txt("", 11f, bold = true).apply { id = R.id.dashRowTitle; visibility = View.GONE }, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
@@ -3816,12 +3824,12 @@ class MainActivity : Activity() {
             isHorizontalScrollBarEnabled = false
             clipToPadding = false
             clipChildren = false
-            setPadding(dp(18), dp(10), dp(18), dp(10))
+            setPadding(dp(18), dp(8), dp(18), dp(8))
             // from the right in Arabic, under the featured spot's button
             layoutDirection = View.LAYOUT_DIRECTION_LOCALE
             addView(LinearLayout(context).apply { id = R.id.dashRow; clipChildren = false; clipToPadding = false; gravity = Gravity.CENTER_VERTICAL })
-        }, at(12, 380, 936, 102))
-        dash.addView(txt("", 13f, alpha = 0.8f, lines = 2).apply { id = R.id.dashRowEmpty; gravity = Gravity.CENTER; visibility = View.GONE }, at(40, 410, 880, 40))
+        }, at(12, 356, 936, 126))
+        dash.addView(txt("", 13f, alpha = 0.8f, lines = 2).apply { id = R.id.dashRowEmpty; gravity = Gravity.CENTER; visibility = View.GONE }, at(40, 400, 880, 40))
 
         // Bottom: the favourite apps, large icons, and Add.
         dash.addView(LinearLayout(this).apply {
@@ -3829,7 +3837,7 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER
             background = goldGlass(22)
             setPadding(dp(10), 0, dp(10), 0)
-        }, FrameLayout.LayoutParams(WRAP_CONTENT, dp(56)).apply { gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL; bottomMargin = dp(6) })
+        }, FrameLayout.LayoutParams(WRAP_CONTENT, dp(52)).apply { gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL; bottomMargin = dp(4) })
 
         setTab("home", focus = false)
         showBuild()
@@ -4010,7 +4018,7 @@ class MainActivity : Activity() {
                     if (on) background = GradientDrawable().apply { cornerRadius = dp(10).toFloat(); setColor(0x33E8C26A); setStroke(dp(1), 0xCCE8C26A.toInt()) }
                     addView(txt(prayerNames[i], 11.5f, bold = on).apply { if (on) setTextColor(0xFFF6D58E.toInt()) }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
                     addView(txt(clock(times[i]), 11.5f, bold = on).apply { textDirection = View.TEXT_DIRECTION_RTL; if (on) setTextColor(0xFFF6D58E.toInt()) })
-                }, LinearLayout.LayoutParams(MATCH_PARENT, dp(19)).apply { topMargin = dp(1) })
+                }, LinearLayout.LayoutParams(MATCH_PARENT, dp(18)).apply { topMargin = dp(1) })
             }
         }, FrameLayout.LayoutParams(dp(176), WRAP_CONTENT, Gravity.BOTTOM or Gravity.END).apply { rightMargin = dp(12); bottomMargin = dp(10) })
     }
@@ -4085,6 +4093,12 @@ class MainActivity : Activity() {
         }
         heroAt %= items.size
         val x = items[heroAt]
+        for (side in listOf(-1, 1)) dash.findViewWithTag<ImageView>("heroPeek$side")?.let { peek ->
+            val other = if (items.size > 1) items[(heroAt + side + items.size) % items.size] else null
+            peek.setImageDrawable(null)
+            peek.visibility = if (other == null) View.INVISIBLE else View.VISIBLE
+            other?.let { o -> loadArgb(peek, o.backdrop.ifEmpty { o.image }, dp(80)) }
+        }
         android.util.Log.i("OUSWIS", "hero: ${x.name} (${heroAt + 1}/${items.size})")
         val wide = x.backdrop.isNotEmpty()
         val bg = ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP; alpha = if (wide) 1f else 0.55f }
@@ -4403,29 +4417,32 @@ class MainActivity : Activity() {
         items.forEachIndexed { i, item ->
             val card = if (item is XItem) posterCard(item) else matchCard(item as Match)
             if (i == 0) card.id = R.id.dashFirst // Down from the featured spot lands here, not on the dock
-            row.addView(card, LinearLayout.LayoutParams(if (item is XItem) dp(58) else dp(150), dp(80)).apply { if (i > 0) leftMargin = dp(14) })
+            row.addView(card, LinearLayout.LayoutParams(if (item is XItem) dp(70) else dp(160), if (item is XItem) dp(110) else dp(86)).apply { if (i > 0) leftMargin = dp(16) })
         }
         if (hadFocus) firstDashItem()?.requestFocus()
     }
 
-    /** A poster: its picture, its name under it; in focus it grows and shows «مشاهدة الآن» in gold. */
-    private fun posterCard(x: XItem): View = FrameLayout(this).apply {
-        background = GradientDrawable().apply { cornerRadius = dp(10).toFloat(); setColor(0xFF1B2547.toInt()) }
-        clip(this, 10)
-        addView(ImageView(context).apply { scaleType = ImageView.ScaleType.CENTER_CROP; loadArgb(this, x.image, dp(120)) }, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
-        addView(View(context).apply { background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(0x00000000, 0xDD000000.toInt())) },
-            FrameLayout.LayoutParams(MATCH_PARENT, dp(30), Gravity.BOTTOM))
-        val name = txt(x.name, 8.5f, bold = true).apply { gravity = Gravity.CENTER; setPadding(dp(3), 0, dp(3), dp(4)) }
-        addView(name, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.BOTTOM))
+    /** A poster: its picture, its name under it; in focus it grows and shows «مشاهدة الآن» in gold, as on the design. */
+    private fun posterCard(x: XItem): View = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        gravity = Gravity.CENTER_HORIZONTAL
+        clipChildren = false
+        val picture = FrameLayout(context).apply {
+            background = GradientDrawable().apply { cornerRadius = dp(10).toFloat(); setColor(0xFF1B2547.toInt()); setStroke(dp(1), 0x66E8C26A) }
+            clip(this, 10)
+            addView(ImageView(context).apply { scaleType = ImageView.ScaleType.CENTER_CROP; loadArgb(this, x.image, dp(120)) }, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        }
         val watch = txt(getString(R.string.dash_watch), 8f, bold = true).apply {
             gravity = Gravity.CENTER
             background = goldPill(9)
             setTextColor(0xFF1A1406.toInt())
             visibility = View.GONE
         }
-        addView(watch, FrameLayout.LayoutParams(MATCH_PARENT, dp(18), Gravity.BOTTOM).apply { setMargins(dp(4), 0, dp(4), dp(4)) })
+        picture.addView(watch, FrameLayout.LayoutParams(MATCH_PARENT, dp(18), Gravity.BOTTOM).apply { setMargins(dp(4), 0, dp(4), dp(4)) })
+        addView(picture, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+        addView(txt(x.name, 8.5f, bold = true, alpha = 0.92f).apply { gravity = Gravity.CENTER; setPadding(dp(2), dp(3), dp(2), 0) }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         contentDescription = x.name
-        glow(this, 10, 1.22f) { f -> watch.visibility = if (f) View.VISIBLE else View.GONE; name.visibility = if (f) View.INVISIBLE else View.VISIBLE }
+        glow(this, 10, 1.2f) { f -> watch.visibility = if (f) View.VISIBLE else View.GONE }
         setOnClickListener { openItem(x) }
     }
 

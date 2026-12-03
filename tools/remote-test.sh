@@ -300,8 +300,8 @@ if [ -f test-media.mp4 ]; then
 
   # A poster in the row: opens in the player with the saved English sound; Back returns to that poster.
   adb shell input keyevent KEYCODE_DPAD_DOWN; sleep 1.5
-  for i in 1 2 3; do case "$(focus)" in FrameLayout*|dashFirst*) break ;; esac; adb shell input keyevent KEYCODE_DPAD_RIGHT; sleep 1; done
-  case "$(focus)" in FrameLayout*|dashFirst*) ;; *) fail "no poster in the row got the focus ($(focus))" ;; esac
+  for i in 1 2 3; do case "$(focus)" in FrameLayout*|LinearLayout*|dashFirst*) break ;; esac; adb shell input keyevent KEYCODE_DPAD_RIGHT; sleep 1; done
+  case "$(focus)" in FrameLayout*|LinearLayout*|dashFirst*) ;; *) fail "no poster in the row got the focus ($(focus))" ;; esac
   r2=$(rect); f2=$(focus)
   adb logcat -c
   adb shell input keyevent KEYCODE_DPAD_CENTER; sleep 5
