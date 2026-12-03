@@ -375,6 +375,15 @@ internal object Xtream {
      * The [limit] newest films ([series] false) or series, read as a stream so a catalogue of tens of thousands
      * never sits in memory at once. Adult categories and titles are left out.
      */
+    /** A title's wide backdrop from its own page in the panel (get_vod_info / get_series_info), "" when it has none. */
+    fun backdrop(a: XtreamAccount, id: String, series: Boolean): String {
+        val text = open(a.api(if (series) "get_series_info" else "get_vod_info", (if (series) "&series_id=" else "&vod_id=") + id)).use { it.readBytes().decodeToString() }
+        val info = (try { org.json.JSONObject(text) } catch (e: Exception) { return "" }).optJSONObject("info") ?: return ""
+        val arr = info.optJSONArray("backdrop_path")
+        val first = if (arr != null && arr.length() > 0) arr.optString(0) else info.optString("backdrop_path")
+        return first.takeIf { it.startsWith("http") }.orEmpty()
+    }
+
     fun newest(a: XtreamAccount, series: Boolean, limit: Int = 20): List<XItem> {
         val (hidden, arabicCats) = categories(a, if (series) "series" else "vod")
         // The newest [limit] of each kind: Arabic (name, tag or category), Arabic-subtitled, and the rest; Arabic first.
