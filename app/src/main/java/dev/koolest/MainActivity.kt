@@ -3736,7 +3736,7 @@ class MainActivity : Activity() {
                     setPadding(dp(6), 0, 0, dp(4))
                 })
             }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { topMargin = dp(2) })
-        }, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL; topMargin = dp(10) })
+        }, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { gravity = Gravity.TOP; topMargin = dp(10) }) // the whole width: nothing in it is cut
 
         // The sections, small in the top corner (the design leaves the centre to the clock); the build under them.
         val nav = LinearLayout(this).apply {
@@ -4100,13 +4100,13 @@ class MainActivity : Activity() {
         }, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         hero.addView(LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            gravity = Gravity.END
+            gravity = Gravity.RIGHT // the right edge, whatever the text's direction (the meta line sat in the middle)
             addView(txt(x.name, if (x.name.length > 28) 17f else 21f, bold = true).apply {
-                gravity = Gravity.END; setTextColor(0xFFF6E7C1.toInt()); setShadowLayer(dp(6).toFloat(), 0f, dp(2).toFloat(), 0xAA000000.toInt())
+                gravity = Gravity.RIGHT; setTextColor(0xFFF6E7C1.toInt()); setShadowLayer(dp(6).toFloat(), 0f, dp(2).toFloat(), 0xAA000000.toInt())
             })
             val meta = listOfNotNull(getString(if (x.series) R.string.dash_series_one else R.string.dash_movie_one), x.year.takeIf { it.isNotEmpty() },
                 x.rating.takeIf { it.isNotEmpty() }?.let { "★ $it" }).joinToString(getString(R.string.sep))
-            addView(txt(meta, 11f, alpha = 0.85f).apply { gravity = Gravity.END; setPadding(0, dp(3), 0, 0) })
+            addView(txt(meta, 11f, alpha = 0.85f).apply { gravity = Gravity.RIGHT; setPadding(0, dp(3), 0, 0) }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
             addView(txt(getString(R.string.dash_watch), 12.5f, bold = true).apply {
                 id = R.id.dashPlay
                 nextFocusDownId = R.id.dashFirst
@@ -4342,15 +4342,19 @@ class MainActivity : Activity() {
                 addView(LinearLayout(context).apply {
                     orientation = LinearLayout.VERTICAL
                     gravity = Gravity.CENTER_HORIZONTAL
-                    addView(txt(getString(if (live) R.string.match_live else R.string.match_upcoming), 7.5f, bold = true).apply {
-                        setTextColor(if (live) 0xFFFF5A6E.toInt() else 0xCCF6E7C1.toInt())
-                    })
+                    // two lines (three were cut in the card's height): the score or the time, then «مباشر» or «قادمة» and the channel
                     addView(txt(if (live) "${m.homeScore} - ${m.awayScore}" else (if (at.toLocalDate() == today) "" else dayLabel(at) + " ") + clock(at.hour * 60 + at.minute),
                         if (live) 13f else 10.5f, bold = true).apply { setTextColor(0xFFF6E7C1.toInt()); textDirection = View.TEXT_DIRECTION_RTL })
-                    // the channel that carries it
-                    channelLabel(m).takeIf { it.isNotEmpty() }?.let { ch ->
-                        addView(txt(ch, 8f, bold = true).apply { gravity = Gravity.CENTER; setTextColor(0xFFC4B5FD.toInt()) })
-                    }
+                    addView(txt("", 8f, bold = true).apply {
+                        gravity = Gravity.CENTER
+                        textDirection = View.TEXT_DIRECTION_RTL
+                        val status = getString(if (live) R.string.match_live else R.string.match_upcoming)
+                        val ch = channelLabel(m)
+                        text = android.text.SpannableString(if (ch.isEmpty()) status else "$status · $ch").apply {
+                            setSpan(android.text.style.ForegroundColorSpan(if (live) 0xFFFF5A6E.toInt() else 0xCCF6E7C1.toInt()), 0, status.length, 0)
+                            if (ch.isNotEmpty()) setSpan(android.text.style.ForegroundColorSpan(0xFFC4B5FD.toInt()), status.length, length, 0)
+                        }
+                    }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(1) })
                 }, LinearLayout.LayoutParams(dp(110), WRAP_CONTENT))
                 addView(side(m.away, m.awayLogo), LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
             }, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
