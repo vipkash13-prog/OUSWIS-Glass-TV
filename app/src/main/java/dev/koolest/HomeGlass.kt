@@ -76,6 +76,8 @@ internal class HomeGlass(private val radius: Float, private val density: Float, 
     private val sheen = Paint(Paint.ANTI_ALIAS_FLAG)
     private val glow = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val rim = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+    private val foot = Paint(Paint.ANTI_ALIAS_FLAG)   // the design's light along the bottom edge's middle
+    private val footGlow = Paint(Paint.ANTI_ALIAS_FLAG)
 
     init { HomeBackdrop.register(this) }
 
@@ -88,6 +90,10 @@ internal class HomeGlass(private val radius: Float, private val density: Float, 
         rim.shader = LinearGradient(r.left, r.top, r.right, r.bottom, intArrayOf(0xFFF6DC9A.toInt(), 0xCCB8862E.toInt(), 0xFFF6DC9A.toInt(), 0xCCB8862E.toInt()), null, Shader.TileMode.CLAMP)
         glow.strokeWidth = 6f * density
         glow.color = 0x22E8C26A
+        foot.shader = LinearGradient(r.left, 0f, r.right, 0f, intArrayOf(0x00F6DC9A, 0xFFFFE9B0.toInt(), 0x00F6DC9A), floatArrayOf(0.15f, 0.5f, 0.85f), Shader.TileMode.CLAMP)
+        footGlow.shader = android.graphics.RadialGradient(r.centerX(), r.bottom, r.width() * 0.32f, 0x50E8C26A, 0x00E8C26A, Shader.TileMode.CLAMP).apply {
+            setLocalMatrix(Matrix().apply { setScale(1f, 0.22f, r.centerX(), r.bottom) })
+        }
     }
 
     /** Where the pane sits in the home: its view's offset from the home's root (scrolling and moving included). */
@@ -117,9 +123,11 @@ internal class HomeGlass(private val radius: Float, private val density: Float, 
         c.drawRect(r, sheen)
         val inset = glow.strokeWidth / 2
         c.drawRoundRect(r.left + inset, r.top + inset, r.right - inset, r.bottom - inset, radius, radius, glow)
+        c.drawRect(r, footGlow)
         c.restore()
         val e = rim.strokeWidth / 2
         c.drawRoundRect(r.left + e, r.top + e, r.right - e, r.bottom - e, radius, radius, rim)
+        c.drawRect(r.left, r.bottom - 2.2f * density, r.right, r.bottom - 0.4f * density, foot)
     }
 
     override fun setAlpha(alpha: Int) {}

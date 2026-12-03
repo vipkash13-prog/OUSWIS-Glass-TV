@@ -58,6 +58,19 @@ waitboot() {
 }
 
 start() { adb shell am start -W -n $PKG/dev.koolest.MainActivity > /dev/null || fail "start"; }
+# The bottom bar, and its first tile OUSWIS, which opens the sections (the design has no section bar).
+indock() { adb shell dumpsys activity top | python3 "$HERE/focus.py" chain | grep -q '^  dashDock '; }
+tomenu() {
+  for i in $(seq 1 18); do indock && break; adb shell input keyevent KEYCODE_DPAD_DOWN; sleep 0.6; done
+  for i in $(seq 1 12); do case "$(focus)" in dashMenu*) break ;; esac; adb shell input keyevent KEYCODE_DPAD_LEFT; sleep 0.6; done
+  case "$(focus)" in dashMenu*) ;; *) fail "the OUSWIS tile cannot be reached ($(focus))" ;; esac
+}
+# OUSWIS → the section on row $1 (0 الرئيسية, 1 الأفلام, 2 المسلسلات, 3 الرياضة, 4 التطبيقات, 5 الإعدادات)
+section() {
+  tomenu; adb shell input keyevent KEYCODE_DPAD_CENTER; sleep 1.5
+  for i in $(seq 1 "$1"); do adb shell input keyevent KEYCODE_DPAD_DOWN; sleep 0.5; done
+  adb shell input keyevent KEYCODE_DPAD_CENTER; sleep 2
+}
 # From where the home starts to a match on the card (the matches card sits above the featured spot, on the right).
 gotomatch() {
   for i in 1 2 3 4 5 6 7 8; do
@@ -151,28 +164,29 @@ key KEYCODE_DPAD_UP; alive UP; f2=$(focus); echo "after UP: $f2"
 [ "$f2" != NONE ] && [ "$f2" != "$f1" ] || fail "UP did not move the focus ($f1 -> $f2)"
 pass "UP moves the focus"
 
-# Up to the top bar.
-for i in $(seq 1 20); do case "$(focus)" in dashNav*) break ;; esac; key KEYCODE_DPAD_UP; alive UP; done
-f=$(focus); echo "top bar: $f"
-case "$f" in dashNav*) pass "UP reaches the top bar" ;; *) fail "UP never reached the top bar ($f)" ;; esac
-
-# Left to the start of the sections, then Right one step: Films.
-for i in 1 2 3 4 5 6 7; do case "$(focus)" in dashNavHome*) break ;; esac; key KEYCODE_DPAD_LEFT; alive LEFT; done
-case "$(focus)" in dashNavHome*) pass "LEFT moves along the top bar" ;; *) fail "LEFT never reached Home ($(focus))" ;; esac
-key KEYCODE_DPAD_RIGHT; alive RIGHT
-case "$(focus)" in dashNavMovies*) pass "RIGHT moves along the top bar" ;; *) fail "RIGHT from Home went to $(focus), not Films" ;; esac
-frame "Films in the top bar" "$r0"
+# No section bar, as on the design: the bottom bar's first tile, OUSWIS (framed in gold), opens the sections.
+tomenu
+frame "the OUSWIS tile" "$r0"
+adb shell input keyevent KEYCODE_DPAD_CENTER; sleep 2; alive OK
+[ "$(visible settingsScrim)" = yes ] || fail "OK on the OUSWIS tile did not open the sections"
+adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
+for t in الأفلام المسلسلات الرياضة الإعدادات; do adb shell cat /sdcard/ui.xml | grep -q "text=\"$t\"" || fail "the sections lack «$t»"; done
+pass "the OUSWIS tile opens the sections (الأفلام، المسلسلات، الرياضة، الإعدادات)"
+adb shell input keyevent KEYCODE_BACK; sleep 1.5
+[ "$(visible settingsScrim)" = no ] || fail "BACK did not close the sections"
+case "$(focus)" in dashMenu*) pass "BACK closes the sections, focus back on the OUSWIS tile" ;; *) fail "after the sections, focus is on $(focus)" ;; esac
+for i in $(seq 1 20); do case "$(focus)" in dashPlay*) break ;; esac; key KEYCODE_DPAD_UP; alive UP; done
+case "$(focus)" in dashPlay*) pass "UP from the bottom bar reaches the featured spot" ;; *) fail "UP from the bottom bar never reached the featured spot ($(focus))" ;; esac
 
 # A dock tile: down to the bottom bar.
 # (from the matches card Down first walks through its matches, a dozen at most)
-indock() { adb shell dumpsys activity top | python3 "$HERE/focus.py" chain | grep -q '^  dashDock '; }
 for i in $(seq 1 18); do indock && break; key KEYCODE_DPAD_DOWN; alive DOWN; done
 indock || fail "Down never reached the bottom bar ($(focus))"
 f=$(focus); echo "bottom: $f"
 frame "the bottom bar ($f)"
-for i in $(seq 1 20); do case "$(focus)" in dashNav*) break ;; esac; key KEYCODE_DPAD_UP; alive UP; done
+for i in $(seq 1 20); do case "$(focus)" in dashPlay*) break ;; esac; key KEYCODE_DPAD_UP; alive UP; done
 
-# The bottom bar: every tile (apps included) the same size as Films and Series.
+# The bottom bar: every tile (OUSWIS, the apps, +) the same size.
 sizes=$(adb shell dumpsys activity top | python3 "$HERE/focus.py" kids dashDock)
 echo "bottom bar tiles:"; echo "$sizes"
 # (one pixel apart at most: the bar's width shared out in whole pixels)
@@ -180,22 +194,20 @@ echo "$sizes" | awk '{split($2,d,"x"); if(NR==1){a=d[1];b=d[1];h=d[2]} if(d[1]<a
 pass "the bottom bar's $(echo "$sizes" | wc -l) tiles are all the same size"
 adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
 adb shell cat /sdcard/ui.xml | grep -q -e 'content-desc="الأفلام"' -e 'content-desc="المسلسلات"' -e 'content-desc="التطبيقات"' -e 'content-desc="Films"' -e 'content-desc="Series"' \
-  && fail "the bottom bar still has the Films, Series or Apps tile (only the chosen apps and + belong there)" \
-  || pass "the bottom bar holds only the chosen apps and +"
+  && fail "the bottom bar still has the Films, Series or Apps tile (only OUSWIS, the chosen apps and + belong there)" \
+  || pass "the bottom bar holds only OUSWIS, the chosen apps and +"
 # How smoothly the home drew while the remote walked it (motion on): for the record (an emulator's GPU isn't a TV's).
 adb shell dumpsys gfxinfo "$PKG" | grep -E 'Total frames rendered|Janky frames|90th percentile|99th percentile' | sed 's/^/frames: /'
 
-# OK on Settings opens the settings panel; Back closes it and focus comes back to the home.
-for i in 1 2 3 4 5 6; do case "$(focus)" in dashNavSettings*) break ;; esac; key KEYCODE_DPAD_RIGHT; alive RIGHT; done
-case "$(focus)" in dashNavSettings*) ;; *) fail "RIGHT never reached Settings ($(focus))" ;; esac
-key KEYCODE_DPAD_CENTER; alive OK
-[ "$(visible settingsScrim)" = yes ] || fail "OK on Settings did not open the settings panel"
-pass "OK opens Settings"
+# OUSWIS → الإعدادات opens the settings panel; Back closes it and focus comes back to the home.
+section 5; alive OK
+[ "$(visible settingsScrim)" = yes ] || fail "OUSWIS → Settings did not open the settings panel"
+pass "OUSWIS → Settings opens the settings panel"
 # The app is in Arabic on any TV until another language is picked (this emulator's own language is English), and
 # Arabic is the language list's first choice: Settings → المظهر → اللغة.
 if [ -z "$LOCALE" ]; then
   adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
-  adb shell cat /sdcard/ui.xml | grep -q 'text="الرئيسية"' || fail "the home is not in Arabic on an English TV"
+  adb shell cat /sdcard/ui.xml | grep -q 'text="مواقيت الصلاة"' || fail "the home is not in Arabic on an English TV"
   adb shell cat /sdcard/ui.xml | grep -q 'text="المظهر"' || fail "the settings are not in Arabic on an English TV"
   pass "on an English TV the app shows in Arabic (home and settings)"
   key KEYCODE_DPAD_DOWN; key KEYCODE_DPAD_CENTER; sleep 1   # المظهر
@@ -277,7 +289,7 @@ if [ -f test-media.mp4 ]; then
   sleep 4; adb exec-out screencap -p > "$OUT/home.png" 2>/dev/null || true
   echo "city: $(adb logcat -d -s OUSWIS:* | grep -o 'city in Arabic.*' | tail -1)"
   adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
-  left=$(adb shell cat /sdcard/ui.xml | grep -o 'text="\(بعد\|in\) [0-9][^"]*"' | head -1)
+  left=$(adb shell cat /sdcard/ui.xml | grep -o 'text="[^"]*\(بعد\|in\) [0-9][^"]*"' | head -1)
   [ -n "$left" ] && pass "the prayer card shows the time left to the coming prayer ($left)" || fail "the prayer card does not show the time left to the coming prayer"
 
   # Watch now: our player opens at once (no "Open with"), Arabic sound by default.
@@ -383,10 +395,7 @@ if [ -f test-media.mp4 ]; then
   sites 8000
   # The Sport tab: every match in a row; one after another, each must open the channel the site names for it.
   start; sleep 2
-  for i in 1 2 3 4 5 6; do case "$(focus)" in dashNav*) break ;; esac; adb shell input keyevent KEYCODE_DPAD_UP; sleep 0.5; done
-  for d in RIGHT LEFT; do for i in 1 2 3 4 5 6; do case "$(focus)" in dashNavSport*) break 2 ;; esac; adb shell input keyevent KEYCODE_DPAD_$d; sleep 0.5; done; done
-  case "$(focus)" in dashNavSport*) ;; *) fail "the Sport tab is not reachable ($(focus))" ;; esac
-  adb shell input keyevent KEYCODE_DPAD_CENTER; sleep 2
+  section 3   # OUSWIS → الرياضة
   inrow() { adb shell dumpsys activity top | python3 "$HERE/focus.py" chain | grep -q '^  dashRow '; }
   for i in 1 2 3 4 5 6 7 8; do inrow && break; adb shell input keyevent KEYCODE_DPAD_DOWN; sleep 0.7; done
   inrow || fail "the Sport tab's row of matches cannot be reached ($(focus))"

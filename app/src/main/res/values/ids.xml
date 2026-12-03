@@ -33,4 +33,5 @@
     <item name="dashMatch2" type="id" />
     <item name="dashMatch3" type="id" />
     <item name="dashFirst" type="id" />
+    <item name="dashMenu" type="id" />
 </resources>
