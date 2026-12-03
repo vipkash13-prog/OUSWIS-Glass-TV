@@ -3794,7 +3794,7 @@ class MainActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             background = goldGlass(16)
             clip(this, 16)
-            setPadding(dp(8), dp(6), dp(8), dp(6))
+            setPadding(dp(8), dp(2), dp(8), dp(4))
         }, at(612, 108, 318, 140))
 
         // The large featured spot: the newest films and series of the subscription, by their Arabic name.
@@ -3814,7 +3814,8 @@ class MainActivity : Activity() {
         }, at(36, 256, 888, 96))
 
         // The posters: the one in focus grows and shows «مشاهدة الآن».
-        dash.addView(txt("", 11f, bold = true).apply { id = R.id.dashRowTitle; visibility = View.GONE }, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
+        dash.addView(txt("", 11.5f, bold = true).apply { id = R.id.dashRowTitle; setTextColor(0xFFF6E7C1.toInt()); setShadowLayer(dp(4).toFloat(), 0f, dp(1).toFloat(), 0xCC000000.toInt()) },
+            FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { gravity = Gravity.TOP or Gravity.END; topMargin = dp(355); rightMargin = dp(40) })
         dash.addView(android.widget.HorizontalScrollView(this).apply {
             id = R.id.dashRowScroll
             isFocusable = false // only its cards are; an empty row is skipped
@@ -3825,7 +3826,7 @@ class MainActivity : Activity() {
             // from the right in Arabic, under the featured spot's button
             layoutDirection = View.LAYOUT_DIRECTION_LOCALE
             addView(LinearLayout(context).apply { id = R.id.dashRow; clipChildren = false; clipToPadding = false; gravity = Gravity.CENTER_VERTICAL })
-        }, at(12, 356, 936, 126))
+        }, at(12, 368, 936, 118))
         dash.addView(txt("", 13f, alpha = 0.8f, lines = 2).apply { id = R.id.dashRowEmpty; gravity = Gravity.CENTER; visibility = View.GONE }, at(40, 400, 880, 40))
 
         // Bottom: the favourite apps, large icons, and Add.
@@ -3920,7 +3921,7 @@ class MainActivity : Activity() {
 
     private fun setTab(tab: String, focus: Boolean = true) {
         dashTab = tab
-        for ((k, v) in navPills) v.background = pillBg(16, k == tab)
+        for ((k, v) in navPills) v.background = if (k == tab) GradientDrawable().apply { cornerRadius = dp(13).toFloat(); setColor(0x33E8C26A); setStroke(dp(2), 0xFFE8C26A.toInt()) } else null
         dashRow()
         if (focus) firstDashItem()?.requestFocus()
     }
@@ -4034,7 +4035,8 @@ class MainActivity : Activity() {
     private fun heroItems(): List<XItem> {
         val out = ArrayList<XItem>()
         for (i in 0 until 3) { OUSWIS_MOVIES.getOrNull(i)?.let(out::add); OUSWIS_SERIES.getOrNull(i)?.let(out::add) }
-        return out
+        // Arabic works first (an Arabic name), the rest after them, each group in its order
+        return out.distinctBy { Titles.workKey(it.name) }.sortedBy { if (Titles.hasArabic(it.name)) 0 else 1 }
     }
 
     /** A message where content would be, with an optional button. */
@@ -4097,28 +4099,23 @@ class MainActivity : Activity() {
             other?.let { o -> loadArgb(peek, o.backdrop.ifEmpty { o.image }, dp(80)) }
         }
         android.util.Log.i("OUSWIS", "hero: ${x.name} (${heroAt + 1}/${items.size})")
-        val wide = x.backdrop.isNotEmpty()
-        val bg = ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP; alpha = if (wide) 1f else 0.55f }
+        // The title's picture fills the whole card (its wide backdrop, else its poster), sharp, cropped to the card.
+        val bg = ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
         hero.addView(bg, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
-        val picture = if (wide) x.backdrop else x.image
+        val picture = x.backdrop.ifEmpty { x.image }
         if (picture.isNotEmpty()) posterIo.execute {
-            val b = try { decode(picture, dp(540), Bitmap.Config.ARGB_8888) } catch (e: Exception) { null }
-            val shown = if (b != null && !wide) frost(b) else b
-            ui.post { if (bg.isAttachedToWindow && shown != null) bg.setImageBitmap(shown) }
+            val b = try { decode(picture, dp(900), Bitmap.Config.ARGB_8888) } catch (e: Exception) { null }
+            ui.post { if (bg.isAttachedToWindow && b != null) bg.setImageBitmap(b) }
         }
-        if (!wide && x.image.isNotEmpty()) hero.addView(ImageView(this).apply {
-            scaleType = ImageView.ScaleType.CENTER_CROP
-            clip(this, 10)
-            loadArgb(this, x.image, dp(120))
-        }, FrameLayout.LayoutParams(dp(64), dp(88), Gravity.START or Gravity.CENTER_VERTICAL).apply { leftMargin = dp(70) })
-        // Darker on the text's side (the right, as Arabic reads) so the title reads over any picture.
+        // Dark only behind the text (the right, as Arabic reads), so the picture shows across the rest.
         hero.addView(View(this).apply {
-            background = GradientDrawable(GradientDrawable.Orientation.RIGHT_LEFT, intArrayOf(0xF20B1834.toInt(), 0xB30B1834.toInt(), 0x000B1834))
+            background = GradientDrawable(GradientDrawable.Orientation.RIGHT_LEFT, intArrayOf(0xF00B1834.toInt(), 0xB30B1834.toInt(), 0x000B1834, 0x000B1834))
         }, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         hero.addView(LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.RIGHT // the right edge, whatever the text's direction (the meta line sat in the middle)
-            addView(txt(x.name, if (x.name.length > 28) 17f else 21f, bold = true).apply {
+            val shownName = Titles.arabicName(x.name)
+            addView(txt(shownName, if (shownName.length > 28) 17f else 21f, bold = true).apply {
                 gravity = Gravity.RIGHT; setTextColor(0xFFF6E7C1.toInt()); setShadowLayer(dp(6).toFloat(), 0f, dp(2).toFloat(), 0xAA000000.toInt())
             })
             val meta = listOfNotNull(getString(if (x.series) R.string.dash_series_one else R.string.dash_movie_one), x.year.takeIf { it.isNotEmpty() },
@@ -4325,8 +4322,9 @@ class MainActivity : Activity() {
     }
 
     /**
-     * The matches card, as on the design: up to three, the live ones first (score, «مباشر» in red), then the coming
-     * ones (time, «قادمة»), each with both teams' logos and names and the channel that carries it.
+     * The matches card, as on the design: two whole matches at a time, the live ones first (score, «مباشر» in red),
+     * then the coming ones (time, «قادمة»), each with both teams' logos and names and its channel; Up and Down move
+     * through the rest inside the card.
      */
     private fun dashMatches() {
         val card = findViewById<LinearLayout>(R.id.dashMatches) ?: return
@@ -4334,48 +4332,54 @@ class MainActivity : Activity() {
         card.removeAllViews()
         val zone = java.time.ZoneId.systemDefault()
         val today = java.time.LocalDate.now()
-        val shown = (OUSWIS_MATCHES.filter { it.state == "in" } + OUSWIS_MATCHES.filter { it.state != "in" }.sortedBy { it.kickoff }).take(3)
+        val shown = (OUSWIS_MATCHES.filter { it.state == "in" } + OUSWIS_MATCHES.filter { it.state != "in" }.sortedBy { it.kickoff }).take(12)
         card.addView(cardTitle(getString(R.string.row_matches_card)), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         if (shown.isEmpty()) {
             card.addView(txt(matchNote(), 11f, alpha = 0.85f, lines = 5).apply { gravity = Gravity.CENTER }, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
-        } else shown.forEachIndexed { i, m ->
-            if (i > 0) card.addView(View(this).apply { setBackgroundColor(0x26E8C26A) }, LinearLayout.LayoutParams(MATCH_PARENT, dp(1)).apply { setMargins(dp(6), 0, dp(6), 0) })
+            return
+        }
+        val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        shown.forEachIndexed { i, m ->
+            if (i > 0) list.addView(View(this).apply { setBackgroundColor(0x26E8C26A) }, LinearLayout.LayoutParams(MATCH_PARENT, dp(1)).apply { setMargins(dp(6), 0, dp(6), 0) })
             val at = java.time.Instant.ofEpochMilli(m.kickoff).atZone(zone)
             val live = m.state == "in"
-            card.addView(LinearLayout(this).apply {
-                id = when (i) { 0 -> R.id.dashMatch1; 1 -> R.id.dashMatch2; else -> R.id.dashMatch3 }
+            list.addView(LinearLayout(this).apply {
+                when (i) { 0 -> id = R.id.dashMatch1; 1 -> id = R.id.dashMatch2; 2 -> id = R.id.dashMatch3 }
                 gravity = Gravity.CENTER_VERTICAL
                 layoutDirection = View.LAYOUT_DIRECTION_LTR
                 contentDescription = "${m.home} × ${m.away}"
-                glow(this, 10, 1.03f)
+                glow(this, 10, 1.02f)
                 setOnClickListener { openMatch(m) }
                 fun side(name: String, logo: String) = LinearLayout(context).apply {
-                    gravity = Gravity.CENTER_VERTICAL
+                    gravity = Gravity.CENTER
                     orientation = LinearLayout.VERTICAL
-                    addView(ImageView(context).apply { loadArgb(this, logo, dp(40)) }, LinearLayout.LayoutParams(dp(18), dp(18)).apply { gravity = Gravity.CENTER_HORIZONTAL })
-                    addView(txt(name, 9.5f, bold = true).apply { gravity = Gravity.CENTER })
+                    addView(ImageView(context).apply { loadArgb(this, logo, dp(44)) }, LinearLayout.LayoutParams(dp(22), dp(22)))
+                    addView(txt(name, 10f, bold = true).apply { gravity = Gravity.CENTER; setPadding(dp(2), dp(2), dp(2), 0) })
                 }
                 addView(side(m.home, m.homeLogo), LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
                 addView(LinearLayout(context).apply {
                     orientation = LinearLayout.VERTICAL
                     gravity = Gravity.CENTER_HORIZONTAL
-                    // two lines (three were cut in the card's height): the score or the time, then «مباشر» or «قادمة» and the channel
                     addView(txt(if (live) "${m.homeScore} - ${m.awayScore}" else (if (at.toLocalDate() == today) "" else dayLabel(at) + " ") + clock(at.hour * 60 + at.minute),
-                        if (live) 13f else 11.5f, bold = true).apply { setTextColor(0xFFF6E7C1.toInt()); textDirection = View.TEXT_DIRECTION_RTL })
-                    addView(txt("", 9f, bold = true).apply {
-                        gravity = Gravity.CENTER
-                        textDirection = View.TEXT_DIRECTION_RTL
-                        val status = getString(if (live) R.string.match_live else R.string.match_upcoming)
-                        val ch = channelLabel(m)
-                        text = android.text.SpannableString(if (ch.isEmpty()) status else "$status · $ch").apply {
-                            setSpan(android.text.style.ForegroundColorSpan(if (live) 0xFFFF5A6E.toInt() else 0xCCF6E7C1.toInt()), 0, status.length, 0)
-                            if (ch.isNotEmpty()) setSpan(android.text.style.ForegroundColorSpan(0xFFC4B5FD.toInt()), status.length, length, 0)
-                        }
-                    }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(1) })
-                }, LinearLayout.LayoutParams(dp(110), WRAP_CONTENT))
+                        if (live) 14f else 12.5f, bold = true).apply { setTextColor(0xFFF6E7C1.toInt()); textDirection = View.TEXT_DIRECTION_RTL })
+                    addView(txt(getString(if (live) R.string.match_live else R.string.match_upcoming), 9f, bold = true).apply {
+                        gravity = Gravity.CENTER; setTextColor(if (live) 0xFFFF5A6E.toInt() else 0xCCF6E7C1.toInt()); setPadding(0, dp(2), 0, 0)
+                    })
+                    // the channel that carries it, on its own line
+                    channelLabel(m).takeIf { it.isNotEmpty() }?.let { ch ->
+                        addView(txt(ch, 9.5f, bold = true).apply { gravity = Gravity.CENTER; setTextColor(0xFFC4B5FD.toInt()); setPadding(0, dp(1), 0, 0) })
+                    }
+                }, LinearLayout.LayoutParams(dp(120), WRAP_CONTENT))
                 addView(side(m.away, m.awayLogo), LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-            }, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+            }, LinearLayout.LayoutParams(MATCH_PARENT, dp(46)))
         }
+        // two matches show whole; the focused one is always scrolled into view
+        card.addView(android.widget.ScrollView(this).apply {
+            isVerticalScrollBarEnabled = false
+            isFocusable = false
+            isSmoothScrollingEnabled = true
+            addView(list)
+        }, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
         if (hadFocus) (card.findViewById<View>(R.id.dashMatch1) ?: dashHome())?.requestFocus()
     }
 
@@ -4390,13 +4394,17 @@ class MainActivity : Activity() {
         val row = findViewById<LinearLayout>(R.id.dashRow) ?: return
         val title = findViewById<TextView>(R.id.dashRowTitle)
         val empty = findViewById<TextView>(R.id.dashRowEmpty)
-        title.text = getString(when (dashTab) { "movies" -> R.string.dash_movies; "series" -> R.string.dash_series; "sport" -> R.string.row_matches; else -> R.string.dash_row }) + "  🎬"
+        title.text = getString(when (dashTab) { "movies" -> R.string.dash_movies; "series" -> R.string.dash_series; "sport" -> R.string.row_matches; else -> R.string.dash_row })
         val items: List<Any> = when (dashTab) {
             "movies" -> OUSWIS_MOVIES
             "series" -> OUSWIS_SERIES
             "sport" -> OUSWIS_MATCHES
             else -> OUSWIS_MOVIES.zip(OUSWIS_SERIES).flatMap { listOf(it.first, it.second) } +
                 (if (OUSWIS_MOVIES.size > OUSWIS_SERIES.size) OUSWIS_MOVIES.drop(OUSWIS_SERIES.size) else OUSWIS_SERIES.drop(OUSWIS_MOVIES.size))
+        }.let { list ->
+            // one card per work (a panel lists the same film under several names or copies), Arabic works first
+            val works = list.filterIsInstance<XItem>()
+            if (works.isEmpty()) list else works.distinctBy { Titles.workKey(it.name) }.sortedBy { if (Titles.hasArabic(it.name)) 0 else 1 }
         }
         val key = dashTab + ":" + items.joinToString("|") { if (it is XItem) it.id + it.series else (it as Match).key + it.state + it.homeScore + it.awayScore + it.home + it.away + channelLabel(it) }
         if (key == rowShown && row.childCount > 0) return
@@ -4414,7 +4422,7 @@ class MainActivity : Activity() {
         items.forEachIndexed { i, item ->
             val card = if (item is XItem) posterCard(item) else matchCard(item as Match)
             if (i == 0) card.id = R.id.dashFirst // Down from the featured spot lands here, not on the dock
-            row.addView(card, LinearLayout.LayoutParams(if (item is XItem) dp(70) else dp(160), if (item is XItem) dp(110) else dp(86)).apply { if (i > 0) leftMargin = dp(16) })
+            row.addView(card, LinearLayout.LayoutParams(if (item is XItem) dp(66) else dp(160), if (item is XItem) dp(102) else dp(86)).apply { if (i > 0) leftMargin = dp(16) })
         }
         if (hadFocus) firstDashItem()?.requestFocus()
     }
@@ -4425,7 +4433,7 @@ class MainActivity : Activity() {
         gravity = Gravity.CENTER_HORIZONTAL
         clipChildren = false
         val picture = FrameLayout(context).apply {
-            background = GradientDrawable().apply { cornerRadius = dp(10).toFloat(); setColor(0xFF1B2547.toInt()); setStroke(dp(1), 0x66E8C26A) }
+            background = goldGlass(10) // the same glass and gold rim on every poster
             clip(this, 10)
             addView(ImageView(context).apply { scaleType = ImageView.ScaleType.CENTER_CROP; loadArgb(this, x.image, dp(120)) }, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         }
@@ -4437,7 +4445,7 @@ class MainActivity : Activity() {
         }
         picture.addView(watch, FrameLayout.LayoutParams(MATCH_PARENT, dp(18), Gravity.BOTTOM).apply { setMargins(dp(4), 0, dp(4), dp(4)) })
         addView(picture, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
-        addView(txt(x.name, 8.5f, bold = true, alpha = 0.92f).apply { gravity = Gravity.CENTER; setPadding(dp(2), dp(3), dp(2), 0) }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        addView(txt(Titles.arabicName(x.name), 8.5f, bold = true, alpha = 0.92f).apply { gravity = Gravity.CENTER; setPadding(dp(2), dp(3), dp(2), 0) }, LinearLayout.LayoutParams(MATCH_PARENT, dp(14)))
         contentDescription = x.name
         glow(this, 10, 1.2f) { f -> watch.visibility = if (f) View.VISIBLE else View.GONE }
         setOnClickListener { openItem(x) }

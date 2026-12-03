@@ -268,6 +268,35 @@ internal object Titles {
         return out.ifEmpty { raw.trim() }
     }
 
+    fun hasArabic(name: String) = ARABIC_LETTERS.containsMatchIn(name)
+
+    /**
+     * A work's Arabic name when its title carries one beside a Latin one («جک و لو: ... Jack And Lou: ... (2025)» is
+     * «جک و لو: ...»): the longest run of words in Arabic script. Otherwise the title as it is.
+     */
+    fun arabicName(name: String): String {
+        if (!hasArabic(name) || !Regex("[A-Za-z]{2}").containsMatchIn(name)) return name
+        var best = ""
+        var run = ArrayList<String>()
+        fun close() {
+            val t = run.joinToString(" ").trim().trimEnd(':', '-', '|', '–', '—', '.', '،', ' ').trim()
+            if (hasArabic(t) && t.length > best.length) best = t
+            run = ArrayList()
+        }
+        for (w in name.split(Regex("\\s+"))) {
+            if (hasArabic(w) || (run.isNotEmpty() && !Regex("[A-Za-z]").containsMatchIn(w))) run += w else close()
+        }
+        close()
+        return best.ifEmpty { name }
+    }
+
+    /** One key per work, whatever copy or tag: its Latin name without the year (or the Arabic one when it has no Latin). */
+    fun workKey(name: String): String {
+        val n = name.lowercase(java.util.Locale.ROOT).replace(Regex("\\(?\\b(19|20)\\d{2}\\b\\)?"), " ")
+        val latin = n.filter { it in 'a'..'z' || it in '0'..'9' }
+        return if (latin.length >= 4) latin else n.filter { it.isLetterOrDigit() }
+    }
+
     fun arabicCategory(name: String) = ARABIC_LETTERS.containsMatchIn(name) || Regex("(?i)\\barab(ic)?\\b|^\\s*AR\\b").containsMatchIn(name)
 
     /** 2: Arabic (Arabic title, AR tag, or Arabic category); 1: Arabic subtitles; 0: the rest. */

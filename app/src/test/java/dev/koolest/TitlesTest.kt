@@ -10,6 +10,10 @@ class TitlesTest {
         assertEquals("On the Hunt", Titles.clean("NF - On the Hunt"))
         assertEquals("Jack and Lou", Titles.clean("S - Jack and Lou"))
         assertEquals("X-Men", Titles.clean("X-Men"))
+        assertEquals("جک و لو: یک داستان", Titles.arabicName("جک و لو: یک داستان Jack And Lou: A Gangster Love Story ( 2025 )"))
+        assertEquals("Jack And Lou", Titles.arabicName("Jack And Lou"))
+        assertEquals("فيلم عربي", Titles.arabicName("فيلم عربي"))
+        assertEquals(Titles.workKey("Jack and Lou (2025)"), Titles.workKey("JACK AND LOU"))
         assertEquals("Dune: Part Two", Titles.clean("|EN| Dune: Part Two"))
         assertEquals("Wednesday", Titles.clean("4K - Wednesday"))
     }
