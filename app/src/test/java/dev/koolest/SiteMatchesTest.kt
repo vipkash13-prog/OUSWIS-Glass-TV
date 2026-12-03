@@ -61,6 +61,17 @@ class SiteMatchesTest {
         assertEquals("1", l.first { it.key == "yk:113950" }.homeScore)
     }
 
+    @Test fun aMatchOnIsReadAgainEveryTwoMinutes() {
+        val rows = ChannelHints.parseYalla(page, day)
+        assertTrue(ChannelHints.liveOn(rows, day, before)) // الشباب × الاتفاق is on
+        val coming = rows.filter { it.state != "now" }
+        assertTrue(!ChannelHints.liveOn(coming, day, before)) // nothing on, nothing due: every 30 minutes
+        // 19:30 Cairo has passed and the page still says "coming": read again soon
+        val after = ZonedDateTime.of(2026, 12, 3, 17, 40, 0, 0, ZoneOffset.UTC).toInstant().toEpochMilli()
+        assertTrue(ChannelHints.liveOn(coming, day, after))
+        assertTrue(!ChannelHints.liveOn(coming, "2026-12-04", after))
+    }
+
     @Test fun theChannelFromTheSameCard() {
         val o = LiveTv.options(list().first { it.key == "yk:113958" }, panel)
         assertEquals("site", o.source)

@@ -1784,11 +1784,19 @@ class MainActivity : Activity() {
     }
 
     private fun showNet(caps: NetworkCapabilities?) {
+        lastNet = caps
         val ethernet = caps?.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) == true
         wifi.setImageResource(if (ethernet) R.drawable.ic_ethernet else R.drawable.rail_wifi)
         // Dim only the icon: the focus pill is the background and should stay full strength.
         wifi.imageAlpha = if (caps == null) 90 else 255
+        if (::dash.isInitialized) dash.findViewWithTag<ImageView>("dashNet")?.let {
+            it.setImageResource(if (ethernet) R.drawable.ic_ethernet else R.drawable.rail_wifi)
+            val online = caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true
+            it.imageAlpha = if (online) 255 else 80
+            it.foreground = if (online) null else GradientDrawable().apply { shape = GradientDrawable.OVAL; setStroke(dp(2), 0xCCFF5A6E.toInt()) }
+        }
     }
+    private var lastNet: NetworkCapabilities? = null
 
     private fun openSettings(action: String, data: Uri? = null) {
         if (!tryStart(Intent(action, data)) && !tryStart(Intent(Settings.ACTION_SETTINGS))) {
@@ -3535,6 +3543,7 @@ class MainActivity : Activity() {
             dashDate()
             dashPrayer()
             refreshOuswis(force = false)
+            ChannelHints.refreshIfStale(this@MainActivity) // returns at once unless due: every 2 minutes while a match is on
             ui.postDelayed(this, 60_000L)
         }
     }
@@ -3663,6 +3672,26 @@ class MainActivity : Activity() {
         }
     }
 
+    /** The home's gentle movements (Settings → Motion). On by default; off, everything stands still. */
+    private val motionOn get() = prefs.getBoolean("home_motion", true)
+
+    /** A soft, slow breathing of [v]'s background (a reminder, never a flash); stops when the view goes away. */
+    private fun pulse(v: View) {
+        if (!motionOn) return
+        val bg = v.background ?: return
+        val a = android.animation.ValueAnimator.ofInt(255, 110).apply {
+            duration = 1400
+            repeatMode = android.animation.ValueAnimator.REVERSE
+            repeatCount = android.animation.ValueAnimator.INFINITE
+            addUpdateListener { bg.alpha = it.animatedValue as Int }
+        }
+        v.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(x: View) { if (!a.isStarted) a.start() }
+            override fun onViewDetachedFromWindow(x: View) = a.cancel()
+        })
+        if (v.isAttachedToWindow) a.start()
+    }
+
     private fun clip(v: View, radius: Int) {
         v.outlineProvider = object : android.view.ViewOutlineProvider() {
             override fun getOutline(view: View, o: android.graphics.Outline) = o.setRoundRect(0, 0, view.width, view.height, dp(radius).toFloat())
@@ -3773,6 +3802,16 @@ class MainActivity : Activity() {
             nav.addView(pill, LinearLayout.LayoutParams(WRAP_CONTENT, dp(26)).apply { setMargins(dp(1), 0, dp(1), 0) })
         }
         dash.addView(nav, FrameLayout.LayoutParams(WRAP_CONTENT, dp(32)).apply { gravity = Gravity.TOP or Gravity.END; topMargin = dp(14); rightMargin = dp(18) })
+        // The connection, in the other top corner: Wi-Fi or cable, dimmed and crossed out while there's no internet.
+        dash.addView(ImageView(this).apply {
+            tag = "dashNet"
+            setImageResource(R.drawable.rail_wifi)
+            imageTintList = android.content.res.ColorStateList.valueOf(0xFFF3D9A4.toInt())
+            background = glassBg(16)
+            setPadding(dp(7), dp(7), dp(7), dp(7))
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }, FrameLayout.LayoutParams(dp(32), dp(32)).apply { gravity = Gravity.TOP or Gravity.START; topMargin = dp(14); leftMargin = dp(18) })
+        lastNet?.let { showNet(it) } ?: showNet(null)
         // (the build, the last button and the focus are no longer on the home: Settings → OUSWIS has the build and the buttons)
 
         // The glass cards: weather, the day's prayers, the matches (live and coming, with their channel).
@@ -4022,9 +4061,21 @@ class MainActivity : Activity() {
                 FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.CENTER).apply { setMargins(dp(8), dp(18), dp(8), 0) })
             return
         }
-        val (_, times, next) = p
-        card.addView(ImageView(this).apply { setImageResource(R.drawable.ic_mosque); alpha = 0.9f },
-            FrameLayout.LayoutParams(dp(74), dp(74), Gravity.BOTTOM or Gravity.START).apply { leftMargin = dp(12); bottomMargin = dp(12) })
+        val (date, times, next) = p
+        // How long until the coming prayer (as on the design: the prayer and the time left), under the mosque; in its
+        // last 10 minutes the coming prayer's line glows softly, as a gentle reminder that the adhan is near.
+        val now = java.time.ZonedDateTime.now()
+        val left = times[next] + (if (date.isAfter(now.toLocalDate())) 1440 else 0) - (now.hour * 60 + now.minute)
+        val near = left in 0..10
+        card.addView(LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            addView(ImageView(context).apply { setImageResource(R.drawable.ic_mosque); alpha = 0.9f }, LinearLayout.LayoutParams(dp(58), dp(58)))
+            addView(txt(prayerNames[next], 10.5f, bold = true).apply { gravity = Gravity.CENTER; setTextColor(0xFFF3D9A4.toInt()); setPadding(0, dp(3), 0, 0) })
+            addView(txt(if (left >= 60) String.format(Locale.US, getString(R.string.prayer_in_hm), left / 60, left % 60) else String.format(Locale.US, getString(R.string.prayer_in_m), maxOf(left, 0)), 10f).apply {
+                gravity = Gravity.CENTER; tag = "prayerLeft"; alpha = 0.9f
+            })
+        }, FrameLayout.LayoutParams(dp(96), WRAP_CONTENT, Gravity.BOTTOM or Gravity.START).apply { leftMargin = dp(8); bottomMargin = dp(8) })
         card.addView(LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             for (i in listOf(0, 2, 3, 4, 5)) { // الفجر، الظهر، العصر، المغرب، العشاء
@@ -4034,7 +4085,8 @@ class MainActivity : Activity() {
                     layoutDirection = View.LAYOUT_DIRECTION_LOCALE // the name first as the language reads (right in Arabic), the time after it
                     textDirection = View.TEXT_DIRECTION_LOCALE
                     setPadding(dp(10), 0, dp(10), 0)
-                    if (on) background = GradientDrawable().apply { cornerRadius = dp(10).toFloat(); setColor(0x33E8C26A); setStroke(dp(1), 0xCCE8C26A.toInt()) }
+                    if (on) background = GradientDrawable().apply { cornerRadius = dp(10).toFloat(); setColor(if (near) 0x55E8C26A else 0x33E8C26A); setStroke(dp(1), 0xCCE8C26A.toInt()) }
+                    if (on && near) { tag = "prayerNear"; pulse(this) }
                     addView(txt(prayerNames[i], 11.5f, bold = on).apply { if (on) setTextColor(0xFFF6D58E.toInt()) }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
                     addView(txt(clock(times[i]), 11.5f, bold = on).apply { textDirection = View.TEXT_DIRECTION_RTL; if (on) setTextColor(0xFFF6D58E.toInt()) })
                 }, LinearLayout.LayoutParams(MATCH_PARENT, dp(18)).apply { topMargin = dp(1) })
@@ -4359,11 +4411,17 @@ class MainActivity : Activity() {
      */
     private fun dashMatches() {
         val card = findViewById<LinearLayout>(R.id.dashMatches) ?: return
-        val hadFocus = card.hasFocus()
-        card.removeAllViews()
         val zone = java.time.ZoneId.systemDefault()
         val today = java.time.LocalDate.now()
         val shown = (OUSWIS_MATCHES.filter { it.state == "in" } + OUSWIS_MATCHES.filter { it.state != "in" }.sortedBy { it.kickoff }).take(12)
+        // The live scores come again every 2 minutes: the card is built again only when something on it changed, and
+        // the match in focus keeps the focus.
+        val key = (if (shown.isEmpty()) matchNote() else "") + today + shown.joinToString("|") { it.key + it.state + it.homeScore + it.awayScore + it.home + it.away + channelLabel(it) }
+        if (key == matchesShown && card.childCount > 0) return
+        matchesShown = key
+        val hadFocus = card.hasFocus()
+        val focusedKey = (currentFocus?.takeIf { hadFocus }?.tag as? String)
+        card.removeAllViews()
         card.addView(cardTitle(getString(R.string.row_matches_card)), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         if (shown.isEmpty()) {
             card.addView(txt(matchNote(), 11f, alpha = 0.85f, lines = 5).apply { gravity = Gravity.CENTER }, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
@@ -4379,6 +4437,7 @@ class MainActivity : Activity() {
                 gravity = Gravity.CENTER_VERTICAL
                 layoutDirection = View.LAYOUT_DIRECTION_LTR
                 contentDescription = "${m.home} × ${m.away}"
+                tag = m.key
                 setPadding(dp(6), dp(5), dp(6), dp(5)) // the gold frame goes round the text, never over it
                 glow(this, 10, 1f)
                 setOnClickListener { openMatch(m) }
@@ -4425,8 +4484,9 @@ class MainActivity : Activity() {
             isSmoothScrollingEnabled = true
             addView(list)
         }, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
-        if (hadFocus) (card.findViewById<View>(R.id.dashMatch1) ?: dashHome())?.requestFocus()
+        if (hadFocus) (focusedKey?.let { card.findViewWithTag<View>(it) } ?: card.findViewById<View>(R.id.dashMatch1) ?: dashHome())?.requestFocus()
     }
+    private var matchesShown = ""
 
     private fun matchNote(): String = when (OUSWIS_MATCH_STATE) {
         "loading" -> getString(R.string.dash_loading)

@@ -33,6 +33,7 @@ final class ChannelHints {
 
     static final String YALLA = "يلا كورة", FILGOAL = "فيل جول";
     private static final long TTL = 30 * 60_000L;       // one address, once in 30 minutes at most (failures too)
+    static final long LIVE_TTL = 2 * 60_000L;            // Yallakora's page of a day with a match on: its score every 2 minutes
     private static final int DAYS = 3, MAX_BYTES = 2_000_000;
     private static final String FILE = "channel-hints2.json"; // 2: with the whole match card
 
@@ -178,6 +179,25 @@ final class ChannelHints {
         rows = list;
     }
 
+    /**
+     * True when Yallakora's page of [day] has a match on, or one that should have started (within the last 3 hours)
+     * still marked as coming: its score and state are then read again every 2 minutes instead of every 30.
+     */
+    static boolean liveOn(List<Row> list, String day, long now) {
+        for (Row r : list) {
+            if (!r.site.equals(YALLA) || !r.day.equals(day)) continue;
+            if (r.state.equals("now")) return true;
+            if (!r.state.equals("future") || r.time.isEmpty()) continue;
+            try {
+                String t = r.time.length() == 4 ? "0" + r.time : r.time;
+                long kickoff = java.time.LocalDate.parse(r.day).atTime(java.time.LocalTime.parse(t))
+                    .atZone(java.time.ZoneId.of("Africa/Cairo")).toInstant().toEpochMilli();
+                if (kickoff <= now && now < kickoff + 3 * 3600_000L) return true;
+            } catch (Exception ignored) { }
+        }
+        return false;
+    }
+
     // MARK: refreshing (background only)
 
     /** True while the sites are being read. */
@@ -229,14 +249,16 @@ final class ChannelHints {
         long now = System.currentTimeMillis();
         List<String> days = days();
         List<String> errors = new ArrayList<>();
-        boolean changed = false, asked = false;
+        boolean changed = false, asked = false, live = false;
         List<Row> all = new ArrayList<>();
         for (Row r : rows) if (days.contains(r.day)) all.add(r);   // yesterday's rows are dropped
         for (String site : new String[] {YALLA, FILGOAL}) {
             for (String day : days) {
                 String key = site + "|" + day;
                 Long at = fetched.get(key);
-                if (at != null && now - at < TTL) continue;
+                boolean on = site.equals(YALLA) && liveOn(all, day, now);
+                live |= on;
+                if (at != null && now - at < (on ? LIVE_TTL : TTL)) continue;
                 if (asked && testBase == null) { try { Thread.sleep(1000); } catch (InterruptedException e) { return; } }   // one request a second at most
                 asked = true;
                 fetched.put(key, System.currentTimeMillis());   // a failure waits 30 minutes too
@@ -247,13 +269,14 @@ final class ChannelHints {
                     all.removeIf(r -> r.site.equals(site) && r.day.equals(day));
                     all.addAll(parsed);
                     changed = true;
+                    if (site.equals(YALLA) && liveOn(all, day, System.currentTimeMillis())) live = true;
                 } catch (Throwable t) {
                     errors.add(site + " " + day + ": " + describe(t));
                 }
             }
         }
         if (!java.util.Objects.equals(base, testBase)) { dueAt = 0; return; }
-        dueAt = System.currentTimeMillis() + TTL;
+        dueAt = System.currentTimeMillis() + (live ? LIVE_TTL : TTL);
         if (!asked) { loaded = true; return; }   // everything was fresh: nothing was asked
         rows = all;
         loaded = true;

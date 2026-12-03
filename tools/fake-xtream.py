@@ -136,9 +136,10 @@ def yalla_page(date, mode):
             '<div liveScoreMatchId="%d" class="item %s liItem"><a href="/m/%d" title="تفاصيل المباراة"><div class="allData">'
             '<div class="channel icon-channel">%s</div><div class="topData"><div class="date">الجولة</div>'
             '<div class="matchStatus"><span>لم تبدأ</span></div></div><div class="teamCntnr"><div class="teamsData">'
-            '<div class="teams teamA"><p>نادي %s</p></div><div class="MResult"><span class="score">-</span><span>-</span>'
-            '<span class="score">-</span><span class="time">%s</span></div><div class="teams teamB"><p>نادي %s</p></div>'
+            '<div class="teams teamA"><p>نادي %s</p></div><div class="MResult"><span class="score">%s</span><span>-</span>'
+            '<span class="score">%s</span><span class="time">%s</span></div><div class="teams teamB"><p>نادي %s</p></div>'
             '</div></div></div></a></div>' % (eid, state, eid, {0: channel_for(eid), 1: "", 2: "AD Sports 7", 3: ""}[mode], home,
+                                               *(("1", "0") if state == "now" else ("-", "-")),   # a match on: a score, as the site writes it
                                                datetime.datetime.fromtimestamp(k, cairo).strftime("%H:%M"), away))
     out = ['<html><body><section class="mtchCntrContainer maxWidth">']
     for n, (comp, items) in enumerate(cards.items()):

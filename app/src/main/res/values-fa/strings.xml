@@ -349,6 +349,8 @@
     <string name="prayer_maghrib">مغرب</string>
     <string name="prayer_isha">عشا</string>
     <string name="prayer_next">بعدی</string>
+    <string name="prayer_in_hm">%1$d:%2$02d دیگر</string>
+    <string name="prayer_in_m">%1$d دقیقه دیگر</string>
     <string name="prayer_method">به روش ام القری، محاسبه روی همین تلویزیون برای مکان آن (همان مکان آب و هوا).</string>
     <string name="tomorrow">فردا</string>
     <string name="match_live">زنده</string>

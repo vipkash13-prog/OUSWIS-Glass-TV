@@ -268,6 +268,9 @@ if [ -f test-media.mp4 ]; then
   # a picture of the home with content, for the preview release (home.png)
   sleep 4; adb exec-out screencap -p > "$OUT/home.png" 2>/dev/null || true
   echo "city: $(adb logcat -d -s OUSWIS:* | grep -o 'city in Arabic.*' | tail -1)"
+  adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
+  left=$(adb shell cat /sdcard/ui.xml | grep -o 'text="\(بعد\|in\) [0-9][^"]*"' | head -1)
+  [ -n "$left" ] && pass "the prayer card shows the time left to the coming prayer ($left)" || fail "the prayer card does not show the time left to the coming prayer"
 
   # Watch now: our player opens at once (no "Open with"), Arabic sound by default.
   start; sleep 3
