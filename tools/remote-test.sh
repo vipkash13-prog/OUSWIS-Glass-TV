@@ -164,7 +164,10 @@ case "$(focus)" in dashNavMovies*) pass "RIGHT moves along the top bar" ;; *) fa
 frame "Films in the top bar" "$r0"
 
 # A dock tile: down to the bottom bar.
-for i in 1 2 3 4 5; do key KEYCODE_DPAD_DOWN; alive DOWN; done
+# (from the matches card Down first walks through its matches, a dozen at most)
+indock() { adb shell dumpsys activity top | python3 "$HERE/focus.py" chain | grep -q '^  dashDock '; }
+for i in $(seq 1 18); do indock && break; key KEYCODE_DPAD_DOWN; alive DOWN; done
+indock || fail "Down never reached the bottom bar ($(focus))"
 f=$(focus); echo "bottom: $f"
 frame "the bottom bar ($f)"
 for i in 1 2 3 4 5 6; do case "$(focus)" in dashNav*) break ;; esac; key KEYCODE_DPAD_UP; alive UP; done
