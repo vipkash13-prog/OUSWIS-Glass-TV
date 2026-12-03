@@ -264,6 +264,7 @@ if [ -f test-media.mp4 ]; then
   case "$h" in "hero: فيلم عربي "*) pass "Arabic first, shown without its tag ($h)" ;; *) fail "the first featured film should be the Arabic one, untagged: '$h' $(adb logcat -d -s OUSWIS:I | grep xtream | tail -2)" ;; esac
   # a picture of the home with content, for the preview release (home.png)
   sleep 4; adb exec-out screencap -p > "$OUT/home.png" 2>/dev/null || true
+  echo "city: $(adb logcat -d -s OUSWIS:* | grep -o 'city in Arabic.*' | tail -1)"
 
   # Watch now: our player opens at once (no "Open with"), Arabic sound by default.
   start; sleep 3

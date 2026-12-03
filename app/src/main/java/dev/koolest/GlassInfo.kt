@@ -77,7 +77,7 @@ internal fun locate(prefs: SharedPreferences) {
             .putFloat("geo_lon", geo.getDouble("longitude").toFloat())
             .putLong("geo_time", System.currentTimeMillis()).apply()
     }
-    if (!prefs.contains("geo_city_ar")) try { arabicCity(prefs) } catch (e: Exception) { }
+    if (!prefs.contains("geo_city_ar")) try { arabicCity(prefs) } catch (e: Exception) { android.util.Log.w("OUSWIS", "city in Arabic: $e") }
 }
 
 /**
@@ -97,6 +97,7 @@ private fun arabicCity(prefs: SharedPreferences) {
         val d = Math.hypot(r.optDouble("latitude") - lat, r.optDouble("longitude") - lon)
         if (d < far && d < 1.0) { far = d; best = r.optString("name") }
     }
+    android.util.Log.i("OUSWIS", "city in Arabic: $city → ${best.ifEmpty { "(none of ${res.length()} names near)" }}")
     prefs.edit().putString("geo_city_ar", best).apply()
 }
 

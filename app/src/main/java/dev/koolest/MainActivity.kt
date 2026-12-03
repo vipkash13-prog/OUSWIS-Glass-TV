@@ -3714,7 +3714,7 @@ class MainActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
             addView(LinearLayout(context).apply {
-                gravity = Gravity.CENTER_VERTICAL
+                gravity = Gravity.CENTER // the logo in the middle of the line (the line is the screen's width)
                 layoutDirection = View.LAYOUT_DIRECTION_LTR
                 addView(ImageView(context).apply { setImageResource(R.drawable.ic_logo) }, LinearLayout.LayoutParams(dp(24), dp(24)))
                 addView(txt("", 15f, bold = true).apply {
