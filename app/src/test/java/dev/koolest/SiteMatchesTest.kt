@@ -72,6 +72,16 @@ class SiteMatchesTest {
         assertTrue(!ChannelHints.liveOn(coming, "2026-12-04", after))
     }
 
+    @Test fun liveOnlyWhenTrulyOn() {
+        val at = ZonedDateTime.of(2026, 12, 3, 14, 40, 0, 0, ZoneOffset.UTC).toInstant().toEpochMilli()
+        fun m(state: String, kickoff: Long) = Match("k", "c", "a", "b", "", "", kickoff, state, "1", "0")
+        assertTrue(SiteMatches.liveNow(m("in", at), at + 30 * 60_000L))           // on, half an hour in
+        assertTrue(!SiteMatches.liveNow(m("pre", at), at + 30 * 60_000L))         // the site says coming
+        assertTrue(!SiteMatches.liveNow(m("in", at), at - 60 * 60_000L))          // marked on an hour before its time
+        assertTrue(!SiteMatches.liveNow(m("in", at), at + 4 * 3600_000L))         // still marked on 4 hours after
+        assertTrue(!SiteMatches.liveNow(m("post", at), at + 30 * 60_000L))        // over
+    }
+
     @Test fun theChannelFromTheSameCard() {
         val o = LiveTv.options(list().first { it.key == "yk:113958" }, panel)
         assertEquals("site", o.source)

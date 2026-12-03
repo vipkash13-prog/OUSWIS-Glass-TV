@@ -20,6 +20,14 @@ internal object SiteMatches {
 
     fun shown(competition: String) = SHOWN.containsMatchIn(competition) && !NOT_SHOWN.containsMatchIn(competition)
 
+    /**
+     * On now, for the «مباشر» badge and the score: the site says it's on, and its kickoff has come (5 minutes'
+     * leeway for clocks) and was less than 3½ hours ago. A match the site still marks as on long after, or before its
+     * time, is not shown as live.
+     */
+    fun liveNow(m: Match, now: Long = System.currentTimeMillis()) =
+        m.state == "in" && m.kickoff <= now + 5 * 60_000L && m.kickoff > now - 210 * 60_000L
+
     /** The site's matches as the app's matches: live, or starting from 15 minutes ago to a week ahead, by kickoff. */
     fun matches(rows: List<ChannelHints.Row>, now: Long = System.currentTimeMillis()): List<Match> {
         val out = ArrayList<Match>()
