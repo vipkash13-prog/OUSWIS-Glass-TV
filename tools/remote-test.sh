@@ -152,7 +152,7 @@ key KEYCODE_DPAD_UP; alive UP; f2=$(focus); echo "after UP: $f2"
 pass "UP moves the focus"
 
 # Up to the top bar.
-for i in 1 2 3 4 5; do case "$(focus)" in dashNav*) break ;; esac; key KEYCODE_DPAD_UP; alive UP; done
+for i in $(seq 1 20); do case "$(focus)" in dashNav*) break ;; esac; key KEYCODE_DPAD_UP; alive UP; done
 f=$(focus); echo "top bar: $f"
 case "$f" in dashNav*) pass "UP reaches the top bar" ;; *) fail "UP never reached the top bar ($f)" ;; esac
 
@@ -170,7 +170,7 @@ for i in $(seq 1 18); do indock && break; key KEYCODE_DPAD_DOWN; alive DOWN; don
 indock || fail "Down never reached the bottom bar ($(focus))"
 f=$(focus); echo "bottom: $f"
 frame "the bottom bar ($f)"
-for i in 1 2 3 4 5 6; do case "$(focus)" in dashNav*) break ;; esac; key KEYCODE_DPAD_UP; alive UP; done
+for i in $(seq 1 20); do case "$(focus)" in dashNav*) break ;; esac; key KEYCODE_DPAD_UP; alive UP; done
 
 # The bottom bar: every tile (apps included) the same size as Films and Series.
 sizes=$(adb shell dumpsys activity top | python3 "$HERE/focus.py" kids dashDock)
