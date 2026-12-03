@@ -4887,7 +4887,7 @@ class MainActivity : Activity() {
             addView(ImageView(context).apply { setImageResource(R.drawable.ic_logo) }, LinearLayout.LayoutParams(px(28), px(28)))
             addView(txt("OUSWIS", 6.5f, bold = true).apply { gravity = Gravity.CENTER; setPadding(0, dp(1), 0, 0); textDirection = View.TEXT_DIRECTION_LTR })
             contentDescription = "OUSWIS"
-            glow(this, 11, 1.12f, rise = 3)
+            glow(this, 11, 1.12f, rise = 1)
             if (Build.VERSION.SDK_INT >= 28) { outlineSpotShadowColor = 0xFFE8C26A.toInt(); outlineAmbientShadowColor = 0xFFE8C26A.toInt() }
             setOnClickListener { sectionsMenu() }
         }
@@ -4905,7 +4905,7 @@ class MainActivity : Activity() {
                 }, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
                 contentDescription = a.label
                 // in focus it rises a little and glows in its own colour (its icon's), inside the gold frame
-                glow(this, 11, 1.12f, rise = 3)
+                glow(this, 11, 1.12f, rise = 1)
                 if (Build.VERSION.SDK_INT >= 28) (cachedAccent(a) ?: 0xFFE8C26A.toInt()).let { c -> outlineSpotShadowColor = c; outlineAmbientShadowColor = c }
                 setOnClickListener { launch(a) }
             }
@@ -4916,7 +4916,7 @@ class MainActivity : Activity() {
             clip(this, 12)
             addView(txt("+", 26f, bold = true).apply { gravity = Gravity.CENTER; setTextColor(0xFFF6E7C1.toInt()) })
             contentDescription = getString(R.string.dash_add)
-            glow(this, 12, 1.12f, rise = 3)
+            glow(this, 12, 1.12f, rise = 1)
             if (Build.VERSION.SDK_INT >= 28) { outlineSpotShadowColor = 0xFFE8C26A.toInt(); outlineAmbientShadowColor = 0xFFE8C26A.toInt() }
             setOnClickListener { unlock { showPanel(); pickRailApps() } }
         }
