@@ -4390,14 +4390,19 @@ class MainActivity : Activity() {
                     gravity = Gravity.CENTER_HORIZONTAL
                     addView(txt(if (live) "${m.homeScore} - ${m.awayScore}" else (if (at.toLocalDate() == today) "" else dayLabel(at) + " ") + clock(at.hour * 60 + at.minute),
                         if (live) 14f else 12.5f, bold = true).apply { setTextColor(0xFFF6E7C1.toInt()); textDirection = View.TEXT_DIRECTION_RTL })
-                    addView(txt(getString(if (live) R.string.match_live else R.string.match_upcoming), 9f, bold = true).apply {
-                        gravity = Gravity.CENTER; setTextColor(if (live) 0xFFFF5A6E.toInt() else 0xCCF6E7C1.toInt()); setPadding(0, dp(2), 0, 0)
-                    })
-                    // the channel that carries it, on its own line
-                    channelLabel(m).takeIf { it.isNotEmpty() }?.let { ch ->
-                        addView(txt(ch, 9.5f, bold = true).apply { gravity = Gravity.CENTER; setTextColor(0xFFC4B5FD.toInt()); setPadding(0, dp(1), 0, 0) })
-                    }
-                }, LinearLayout.LayoutParams(dp(120), WRAP_CONTENT))
+                    // one line under the time: «قادمة · ثمانية 1» (a third line was cut at the card's bottom)
+                    addView(txt("", 10f, bold = true).apply {
+                        gravity = Gravity.CENTER
+                        textDirection = View.TEXT_DIRECTION_RTL
+                        setPadding(0, dp(3), 0, 0)
+                        val status = getString(if (live) R.string.match_live else R.string.match_upcoming)
+                        val ch = channelLabel(m)
+                        text = android.text.SpannableString(if (ch.isEmpty()) status else "$status · $ch").apply {
+                            setSpan(android.text.style.ForegroundColorSpan(if (live) 0xFFFF5A6E.toInt() else 0xCCF6E7C1.toInt()), 0, status.length, 0)
+                            if (ch.isNotEmpty()) setSpan(android.text.style.ForegroundColorSpan(0xFFD8C8FF.toInt()), status.length, length, 0)
+                        }
+                    }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+                }, LinearLayout.LayoutParams(dp(130), WRAP_CONTENT))
                 addView(side(m.away, m.awayLogo), LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
             }, LinearLayout.LayoutParams(MATCH_PARENT, dp(53)))
         }
