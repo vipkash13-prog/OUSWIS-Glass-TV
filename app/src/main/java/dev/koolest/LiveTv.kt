@@ -80,7 +80,7 @@ internal object LiveMatch {
         return out.values.sortedBy { rank(it.name) }
     }
 
-    private fun norm(s: String) = " " + s.lowercase(Locale.ROOT).replace(Regex("[^\\p{L}\\p{N}]+"), " ").trim()
+    private fun norm(s: String) = " " + s.lowercase(Locale.ROOT).replace("\u0640", "").replace('أ', 'ا').replace('إ', 'ا').replace('آ', 'ا').replace('ة', 'ه').replace('ى', 'ي').replace(Regex("[^\\p{L}\\p{N}]+"), " ").trim()
         .split(' ').filter { it.isNotEmpty() && it != "al" && it != "fc" && it != "sc" && it != "cf" && it != "afc" && it != "club" }.joinToString(" ") + " "
 
     /** The title names this team, by its English or Arabic name, as whole words. */
@@ -255,9 +255,12 @@ internal object LiveTv {
     fun options(c: Context, m: Match): Options = options(m, channels)
 
     /** [options] on a given channel list (the rules alone, for the tests too). */
-    fun options(m: Match, all: List<LiveChannel>): Options {
+    fun options(m: Match, all: List<LiveChannel>, g: Map<String, List<Programme>> = guides, now: Long = System.currentTimeMillis()): Options {
         // the site's own card first (the match list comes from it), then the sites' rows by the teams' names
         val named = m.broadcasts.filter { m.key.startsWith("yk:") && it.isNotBlank() }.ifEmpty { ChannelHints.channelsFor(m) }
+        // The subscription's own guide outranks the site's number within the same network: a site once named ثمانية 3
+        // for a match the panel's ثمانية 2 was showing (its guide says which match each channel plays now).
+        byGuide(m, all, named, g, now)?.let { return it }
         if (named.isNotEmpty()) {
             val copies = carrier(named, all)
             return Options(copies, if (copies.isEmpty()) "none" else "site", copies.isNotEmpty(), named)
@@ -266,6 +269,21 @@ internal object LiveTv {
         val rights = SiteMatches.rightsChannel(m.competition) ?: return Options(emptyList(), "none", false, emptyList())
         val copies = carrier(listOf(rights), all)
         return if (copies.isEmpty()) Options(emptyList(), "none-rights", false, listOf(rights)) else Options(copies, "rights", true, listOf(rights))
+    }
+
+    /** The channel of the named network whose guide names both teams around the kickoff, when another than the site's. */
+    fun byGuide(m: Match, all: List<LiveChannel>, named: List<String>, g: Map<String, List<Programme>>, now: Long): Options? {
+        if (g.isEmpty()) return null
+        val families = (named.ifEmpty { listOfNotNull(SiteMatches.rightsChannel(m.competition)) }).map { aliasKey(it).trimEnd { c -> c.isDigit() } }.filter { it.isNotEmpty() }.toSet()
+        if (families.isEmpty()) return null
+        val hit = all.firstOrNull { ch ->
+            aliasKey(ch.name).trimEnd { c -> c.isDigit() } in families &&
+                g[ch.id].orEmpty().any { LiveMatch.carries(it, m.kickoff, now, m.homeEn, m.home, m.awayEn, m.away) }
+        } ?: return null
+        val key = aliasKey(hit.name)
+        if (named.any { aliasKey(it) == key }) return null // the site and the guide agree: the site's way stands
+        val copies = all.filter { aliasKey(it.name) == key }.distinctBy { it.id }.sortedBy { copyRank(it.name) }
+        return Options(copies, "guide", true, listOf(LiveMatch.shown(hit.name)))
     }
 
     private val PROVIDER_PREFIX = Regex("^\\s*(?:[A-Za-z]{2,3}|\\d{1,2}[Kk])\\s*[|:]\\s*")

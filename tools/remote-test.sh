@@ -299,6 +299,14 @@ if [ -f test-media.mp4 ]; then
   set -- $(rect)
   [ "${4:-9999}" -le 1080 ] && [ "${2:--1}" -ge 0 ] && pass "a poster in focus shows whole ($*)" || fail "the poster in focus is off the screen ($*)"
   sleep 2; adb exec-out screencap -p > "$OUT/home2.png" 2>/dev/null || true
+  # The home at the viewer's pixel positions on 1920 × 1080 (x y right bottom, a pixel either way)
+  near() { python3 -c "import sys; a=list(map(int,'$2'.split())); b=list(map(int,'$3'.split())); sys.exit(0 if len(a)==4 and all(abs(x-y)<=2 for x,y in zip(a,b)) else 1)"; }
+  for want in "dashWeather|45 165 635 455" "dashPrayer|665 165 1255 455" "dashMatches|1285 165 1875 455" "dashHero|520 475 1400 805" "dashRowScroll|0 820 1920 985"; do
+    id=${want%%|*}; r=$(rect "$id")
+    near "$id" "$r" "${want#*|}" && pass "$id at ${want#*|}" || fail "$id is at $r, not ${want#*|}"
+  done
+  set -- $(rect dashDock)
+  [ "${2:-0}" -ge 993 ] && [ "${4:-0}" -le 1072 ] && pass "the bottom bar at ${2:-}–${4:-}" || fail "the bottom bar is at $*, not 995–1070"
 
   # Watch now: our player opens at once (no "Open with"), Arabic sound by default.
   start; sleep 3

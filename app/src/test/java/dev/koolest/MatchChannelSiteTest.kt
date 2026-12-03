@@ -36,6 +36,23 @@ class MatchChannelSiteTest {
         assertEquals(listOf("HD (AR)", "FHD", "SD (AR)", "4K (FR)"), LiveTv.carrier(ChannelHints.channelsFor(m), all).map { LiveTv.qualityLabel(it.name) })
     }
 
+    @Test fun theGuideOutranksTheSitesNumberInTheSameNetwork() {
+        val kickoff = 1_764_772_800_000L
+        val ch = listOf(LiveChannel("201", "AR| THMANYAH 2 HD", "10"), LiveChannel("202", "AR| THMANYAH 3 HD", "10"), LiveChannel("203", "AR| SSC 1 HD", "10"))
+        val m = Match("yk:1", "الدوري السعودي", "الشباب", "الاتفـــــاق", "", "", kickoff, "in", "0", "0", broadcasts = listOf("ثمانية 3"))
+        // the panel's guide: ثمانية 2 plays it now, ثمانية 3 something else
+        val g = mapOf("201" to listOf(Programme("دوري روشن: الشباب × الاتفاق", kickoff - 10 * 60_000L, kickoff + 110 * 60_000L)),
+            "202" to listOf(Programme("دوري روشن: التعاون × أبها", kickoff - 10 * 60_000L, kickoff + 110 * 60_000L)))
+        val o = LiveTv.options(m, ch, g, kickoff + 30 * 60_000L)
+        assertEquals("guide", o.source)
+        assertEquals(listOf("201"), o.channels.map { it.id })
+        // no guide: the site's channel
+        assertEquals(listOf("202"), LiveTv.options(m, ch, emptyMap(), kickoff + 30 * 60_000L).channels.map { it.id })
+        // the guide agrees with the site: the site's way
+        val agree = mapOf("202" to listOf(Programme("الشباب ضد الاتفاق", kickoff - 10 * 60_000L, kickoff + 110 * 60_000L)))
+        assertEquals("site", LiveTv.options(m, ch, agree, kickoff + 30 * 60_000L).source)
+    }
+
     @Test fun otherLeaguesOtherArabChannels() {
         load()
         val m = match("الهلال", "النصر", "Al Hilal", "Al Nassr")
