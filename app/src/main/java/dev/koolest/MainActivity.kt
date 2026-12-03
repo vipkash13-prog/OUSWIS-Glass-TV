@@ -328,7 +328,11 @@ class MainActivity : Activity() {
         window.decorView.layoutDirection = resources.configuration.layoutDirection
         setContentView(R.layout.activity_main)
         takeTestSites(intent)
-        ChannelHints.onChange = Runnable { ui.post { OUSWIS_MATCHES = withSiteNames(OUSWIS_MATCHES); dashMatches(); if (dashTab == "sport") dashRow(); resolveMatchChannels() } }
+        ChannelHints.onChange = Runnable { ui.post {
+            OUSWIS_MATCHES = pickMatches(OUSWIS_ESPN)
+            if (OUSWIS_MATCHES.isNotEmpty()) OUSWIS_MATCH_STATE = "ok"
+            dashMatches(); if (dashTab == "sport") dashRow(); resolveMatchChannels()
+        } }
         ouswisIo.execute { restoreMatchChannels() }
         if (Build.VERSION.SDK_INT >= 29) {
             // Drawn into its own quarter-size layer, scaled back up smoothly by the glass: the softening. One GPU pass;
@@ -3559,7 +3563,8 @@ class MainActivity : Activity() {
             ouswisIo.execute {
                 val list = try { Matches.load(arabic) } catch (e: Throwable) { Matches.lastError = e.toString().take(80); null }
                 android.util.Log.i("OUSWIS", "matches: ${list?.size ?: "failed"} ${Matches.lastError}")
-                if (list != null) { OUSWIS_MATCHES = withSiteNames(list); OUSWIS_MATCH_STATE = "ok"; resolveMatchChannels() }
+                if (list != null) { OUSWIS_ESPN = list; OUSWIS_MATCHES = pickMatches(list); OUSWIS_MATCH_STATE = "ok"; resolveMatchChannels() }
+                else if (SiteMatches.matches(ChannelHints.yallaRows()).isNotEmpty()) { OUSWIS_MATCHES = pickMatches(emptyList()); OUSWIS_MATCH_STATE = "ok" }
                 else if (OUSWIS_MATCH_STATE != "ok") { OUSWIS_MATCH_STATE = "error"; OUSWIS_MATCHES_AT = now - 8 * 60_000L } // again in 2 minutes
                 ui.post { dashMatches(); if (dashTab == "sport") dashRow() }
             }
@@ -4157,6 +4162,8 @@ class MainActivity : Activity() {
                     result != null && result.channels.isNotEmpty() -> playChannel(m, result.channels)
                     // only when the channel is unknown: a panel that says why (the site named none, or the subscription lacks it)
                     result == null -> { showPanel(); showPage(title, listOf(page(getString(R.string.dash_x_error), getString(R.string.try_again)) { closeLauncherSettings(); openMatch(m) }), back = { closeLauncherSettings() }) }
+                    result.source == "none-rights" -> { showPanel(); showPage(title, listOf(page(getString(R.string.match_rights_channel, result.names.joinToString(" / "))) { closeLauncherSettings() },
+                        page(getString(R.string.match_not_in_subscription)) { closeLauncherSettings() }), back = { closeLauncherSettings() }) }
                     result.names.isEmpty() -> { showPanel(); showPage(title, listOf(page(getString(R.string.match_site_no_channel)) { closeLauncherSettings() }), back = { closeLauncherSettings() }) }
                     // one short line each (a row is one line: a title with a long value beside it was squeezed out)
                     else -> { showPanel(); showPage(title, listOf(page(getString(R.string.match_site_channel, result.names.joinToString(" / "))) { closeLauncherSettings() },
@@ -4188,7 +4195,7 @@ class MainActivity : Activity() {
                 OUSWIS_MATCH_OPTS = out
                 val items = org.json.JSONObject()
                 out.forEach { (k, o) ->
-                    items.put(k, org.json.JSONObject().put("n", org.json.JSONArray(o.names))
+                    items.put(k, org.json.JSONObject().put("s", o.source).put("n", org.json.JSONArray(o.names))
                         .put("c", org.json.JSONArray().apply { o.channels.forEach { put(org.json.JSONArray().put(it.id).put(it.name)) } }))
                 }
                 java.io.File(filesDir, "match-channels.json").writeText(org.json.JSONObject().put("who", acc.server + "|" + acc.user).put("items", items).toString())
@@ -4214,7 +4221,7 @@ class MainActivity : Activity() {
                 val o = items.getJSONObject(k)
                 val n = o.getJSONArray("n").let { a -> (0 until a.length()).map { a.getString(it) } }
                 val c = o.getJSONArray("c").let { a -> (0 until a.length()).map { a.getJSONArray(it).let { r -> LiveChannel(r.getString(0), r.getString(1), "") } } }
-                out[k] = LiveTv.Options(c, if (c.isEmpty()) "none" else "site", c.isNotEmpty(), n)
+                out[k] = LiveTv.Options(c, o.optString("s", if (c.isEmpty()) "none" else "site"), c.isNotEmpty(), n)
             }
             OUSWIS_MATCH_OPTS = out
         } catch (e: Exception) { }
@@ -4227,6 +4234,19 @@ class MainActivity : Activity() {
         android.util.Log.i("OUSWIS", "match play: ${ch.name}")
         startActivity(PlayerActivity.intent(this, acc.liveUrl(ch.id), "${m.home} × ${m.away} · ${LiveMatch.shown(ch.name)}", live = true,
             qualities = if (copies.size > 1) copies.map { LiveTv.qualityLabel(it.name).ifEmpty { getString(R.string.player_quality_plain) } to acc.liveUrl(it.id) } else emptyList()))
+    }
+
+    /** The match list: Yallakora's own (Arabic names, channel and time from one card); ESPN's only when the site gave none. */
+    private fun pickMatches(espn: List<Match>): List<Match> = SiteMatches.matches(ChannelHints.yallaRows()).ifEmpty { withSiteNames(espn) }
+
+    /**
+     * The channel written on a match's card: the site's (on its own card, or found by the teams' names), else the
+     * competition's rights holder, marked as expected. ESPN's American broadcasters never.
+     */
+    private fun channelLabel(m: Match): String {
+        val site = if (m.key.startsWith("yk:")) m.broadcasts.firstOrNull { it.isNotBlank() } else ChannelHints.channelsFor(m).firstOrNull()
+        if (site != null) return site
+        return SiteMatches.rightsChannel(m.competition)?.let { getString(R.string.match_channel_expected, it) }.orEmpty()
     }
 
     /** The teams as Yallakora writes them, on an Arabic screen (ESPN's English names otherwise stay). */
@@ -4306,7 +4326,11 @@ class MainActivity : Activity() {
                         if (live) setTextColor(0xFFFF5A6E.toInt())
                         setPadding(0, dp(3), 0, 0)
                     })
-                }, LinearLayout.LayoutParams(dp(56), WRAP_CONTENT))
+                    // the channel that carries it
+                    channelLabel(m).takeIf { it.isNotEmpty() }?.let { ch ->
+                        addView(txt(ch, 9f, bold = true, lines = 2).apply { gravity = Gravity.CENTER; setTextColor(0xFFC4B5FD.toInt()); setPadding(0, dp(3), 0, 0) })
+                    }
+                }, LinearLayout.LayoutParams(dp(76), WRAP_CONTENT))
                 addView(side(m.away, m.awayLogo), LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
             }, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
         }
@@ -4339,7 +4363,7 @@ class MainActivity : Activity() {
             else -> OUSWIS_MOVIES.zip(OUSWIS_SERIES).flatMap { listOf(it.first, it.second) } +
                 (if (OUSWIS_MOVIES.size > OUSWIS_SERIES.size) OUSWIS_MOVIES.drop(OUSWIS_SERIES.size) else OUSWIS_SERIES.drop(OUSWIS_MOVIES.size))
         }
-        val key = dashTab + ":" + items.joinToString("|") { if (it is XItem) it.id + it.series else (it as Match).key + it.state + it.homeScore + it.awayScore }
+        val key = dashTab + ":" + items.joinToString("|") { if (it is XItem) it.id + it.series else (it as Match).key + it.state + it.homeScore + it.awayScore + it.home + it.away + channelLabel(it) }
         if (key == rowShown && row.childCount > 0) return
         rowShown = key
         val hadFocus = row.hasFocus()
@@ -4377,7 +4401,7 @@ class MainActivity : Activity() {
         val at = java.time.Instant.ofEpochMilli(m.kickoff).atZone(zone)
         val live = m.state == "in"
         val centre = if (live) "${m.homeScore} - ${m.awayScore}" else clock(at.hour * 60 + at.minute)
-        val under = if (live) getString(R.string.match_live) else dayLabel(at)
+        val under = (if (live) getString(R.string.match_live) else dayLabel(at)) + channelLabel(m).takeIf { it.isNotEmpty() }?.let { " · $it" }.orEmpty()
         val uri = "ouswis:game:${m.key}:$centre:$under"
         OUSWIS_ARTS[uri] = ArtSpec.Game(m.competition, m.home, m.away, m.homeLogo, m.awayLogo, centre, under, live)
         clip(this, 12)
@@ -5474,6 +5498,8 @@ class MainActivity : Activity() {
         @Volatile var OUSWIS_MOVIES: List<XItem> = emptyList()
         @Volatile var OUSWIS_SERIES: List<XItem> = emptyList()
         @Volatile var OUSWIS_MATCHES: List<Match> = emptyList()
+        /** ESPN's list, kept only for when the site can't be read. */
+        @Volatile var OUSWIS_ESPN: List<Match> = emptyList()
         /** Each match's channel, worked out ahead (match key → the channel's copies and what the sites call it). */
         @Volatile var OUSWIS_MATCH_OPTS: Map<String, LiveTv.Options> = emptyMap()
         @Volatile var OUSWIS_X_AT = 0L

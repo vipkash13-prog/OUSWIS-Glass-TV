@@ -420,4 +420,6 @@
     <string name="match_site_no_channel">Le site n’a pas indiqué la chaîne</string>
     <string name="match_site_channel">Chaîne selon le site : %1$s</string>
     <string name="match_not_in_subscription">Absente de votre abonnement</string>
+    <string name="match_channel_expected">%1$s (prévue)</string>
+    <string name="match_rights_channel">Détenteur des droits : %1$s</string>
 </resources>

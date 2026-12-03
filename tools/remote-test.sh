@@ -373,6 +373,10 @@ if [ -f test-media.mp4 ]; then
   pass "a match on the card has the focus ($(focus))"
   playmatch
   played=$ev; played_names=$got
+  # the card names the channel that carries the match
+  chname=$(echo "$got" | sed -n 's/^site site=\([^=]*\) names=.*/\1/p')
+  adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
+  adb shell cat /sdcard/ui.xml | grep -q "text=\"$chname\"" && pass "the match card names its channel ($chname)" || fail "the match card does not name its channel ($chname)"
   # Arabic screen (every run now: the app is Arabic by default): the teams as the site writes them
   if true; then
     adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
@@ -425,6 +429,18 @@ if [ -f test-media.mp4 ]; then
   pass "the site's channel isn't in the subscription: «القناة حسب الموقع: AD Sports 7 — غير موجودة في اشتراكك»"
   adb shell input keyevent KEYCODE_BACK; sleep 2
   case "$(focus)" in "$mid "*) pass "BACK returns to the same match" ;; *) fail "after the line, focus is on $(focus), not the match ($mid)" ;; esac
+
+  # Not announced yet, in the Saudi league: its rights holder (ثمانية), marked as expected on the card, plays at once.
+  sites 8003
+  tomatch
+  for i in $(seq 1 20); do adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1; adb shell cat /sdcard/ui.xml | grep -q 'ثمانية 1 (متوقعة)\|ثمانية 1 (expected)' && break; sleep 2; done
+  adb shell cat /sdcard/ui.xml | grep -q 'ثمانية 1 (متوقعة)\|ثمانية 1 (expected)' && pass "the card names the rights holder, marked as expected: «ثمانية 1 (متوقعة)»" || fail "the card does not name the rights holder as expected"
+  case "$(focus)" in "$mid "*) ;; dashMatch1*) adb shell input keyevent KEYCODE_DPAD_DOWN; sleep 1 ;; dashMatch2*) adb shell input keyevent KEYCODE_DPAD_UP; sleep 1 ;; esac
+  openmatch
+  case "$mo" in *"source=rights site=ثمانية 1 names=SA| THMANYAH 1 HD") ;; *) fail "the Saudi league's rights holder was not used: $mo" ;; esac
+  sleep 5
+  case "$(adb shell dumpsys window | grep -m1 'mCurrentFocus')" in *PlayerActivity*) pass "channel not announced: the rights holder (ثمانية 1) plays at once" ;; *) fail "the rights holder's channel did not open in the player" ;; esac
+  adb shell input keyevent KEYCODE_BACK; sleep 3
   kill $FAKE 2>/dev/null
 else
   echo "no test-media.mp4: player test skipped"

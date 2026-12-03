@@ -34,14 +34,24 @@ final class ChannelHints {
     static final String YALLA = "يلا كورة", FILGOAL = "فيل جول";
     private static final long TTL = 30 * 60_000L;       // one address, once in 30 minutes at most (failures too)
     private static final int DAYS = 3, MAX_BYTES = 2_000_000;
-    private static final String FILE = "channel-hints.json";
+    private static final String FILE = "channel-hints2.json"; // 2: with the whole match card
 
     /** One match of a site's page: the two teams as the site spells them and the channel text. */
     static final class Row {
         final String site, day, home, away, channel;
+        // Yallakora's whole card: its id, the competition, the state (its class: "future", "now", "finish"), the score,
+        // the time (Cairo time, as the site writes it) and the teams' logos; empty when not known.
+        String id = "", competition = "", state = "", homeScore = "", awayScore = "", time = "", homeLogo = "", awayLogo = "";
         Row(String site, String day, String home, String away, String channel) {
             this.site = site; this.day = day; this.home = home; this.away = away; this.channel = channel;
         }
+    }
+
+    /** Yallakora's matches of these days, as it lists them (names, channel, time, score), for the app's own match list. */
+    static List<Row> yallaRows() {
+        List<Row> out = new ArrayList<>();
+        for (Row r : rows) if (r.site.equals(YALLA) && !r.id.isEmpty()) out.add(r);
+        return out;
     }
 
     private static final ExecutorService WORKER = Executors.newSingleThreadExecutor(r -> {
@@ -300,18 +310,60 @@ final class ChannelHints {
 
     private static final Pattern YALLA_CHANNEL = Pattern.compile("<div class=\"channel[^\"]*\">([^<]*)</div>");
     private static final Pattern P = Pattern.compile("<p>([^<]+)</p>");
+    private static final Pattern CARD = Pattern.compile("<div class=\"(\\d+) matchCard[^\"]*\">");
+    private static final Pattern H2 = Pattern.compile("<h2>([^<]*)</h2>");
+    private static final Pattern HEAD = Pattern.compile("^\"(\\d+)\"\\s+class=\"([^\"]*)\"");
+    private static final Pattern TIME = Pattern.compile("class=\"time\">([^<]*)<");
+    private static final Pattern SCORE = Pattern.compile("class=\"score\">([^<]*)<");
+    private static final Pattern IMG = Pattern.compile("<img src=\"([^\"]+)\"[^>]*?alt=\"([^\"]*)\"");
     static List<Row> parseYalla(String html, String day) {
         List<Row> out = new ArrayList<>();
-        String[] blocks = html.split("liveScoreMatchId=");
-        for (int i = 1; i < blocks.length; i++) {
-            Matcher ch = YALLA_CHANNEL.matcher(blocks[i]);
-            List<String> names = new ArrayList<>();
-            Matcher p = P.matcher(blocks[i]);
-            while (p.find() && names.size() < 2) names.add(unescape(p.group(1)));
-            if (names.size() < 2) continue;
-            out.add(new Row(YALLA, day, names.get(0), names.get(1), ch.find() ? unescape(ch.group(1)) : ""));
+        // the page is a card per competition (its name in <h2>), each with its matches
+        List<Integer> starts = new ArrayList<>();
+        Matcher cm = CARD.matcher(html);
+        while (cm.find()) starts.add(cm.start());
+        if (starts.isEmpty()) starts.add(0);
+        for (int c = 0; c < starts.size(); c++) {
+            String card = html.substring(starts.get(c), c + 1 < starts.size() ? starts.get(c + 1) : html.length());
+            String[] blocks = card.split("liveScoreMatchId=");
+            Matcher h2 = H2.matcher(blocks[0]);
+            String competition = h2.find() ? unescape(h2.group(1)).replaceAll("\\s+", " ").trim() : "";
+            for (int i = 1; i < blocks.length; i++) {
+                String b = blocks[i];
+                Matcher ch = YALLA_CHANNEL.matcher(b);
+                List<String> names = new ArrayList<>();
+                Matcher p = P.matcher(b);
+                while (p.find() && names.size() < 2) names.add(unescape(p.group(1)).replaceAll("\\s+", " ").trim());
+                if (names.size() < 2) continue;
+                Row r = new Row(YALLA, day, names.get(0), names.get(1), ch.find() ? unescape(ch.group(1)).trim() : "");
+                r.competition = competition;
+                Matcher head = HEAD.matcher(b);
+                if (head.find()) {
+                    r.id = head.group(1);
+                    String cls = head.group(2);
+                    r.state = cls.contains("now") ? "now" : cls.contains("finish") ? "finish" : "future";
+                }
+                Matcher t = TIME.matcher(b);
+                if (t.find()) r.time = t.group(1).trim();
+                Matcher sc = SCORE.matcher(b);
+                if (sc.find()) r.homeScore = sc.group(1).trim();
+                if (sc.find()) r.awayScore = sc.group(1).trim();
+                Matcher img = IMG.matcher(b);
+                while (img.find()) {
+                    String alt = unescape(img.group(2)).replaceAll("\\s+", " ").trim(), src = logoUrl(img.group(1));
+                    if (alt.equals(r.home) && r.homeLogo.isEmpty()) r.homeLogo = src;
+                    else if (alt.equals(r.away) && r.awayLogo.isEmpty()) r.awayLogo = src;
+                }
+                out.add(r);
+            }
         }
         return out;
+    }
+
+    /** The site writes its logos' paths with backslashes and spaces: a plain address. */
+    private static String logoUrl(String src) {
+        String u = unescape(src).replace('\\', '/').trim();
+        return u.replace(" ", "%20").replace("(", "%28").replace(")", "%29");
     }
 
     private static final Pattern STRONG = Pattern.compile("<strong>([^<]+)</strong>");
@@ -364,7 +416,10 @@ final class ChannelHints {
             JSONArray a = o.optJSONArray("rows");
             for (int i = 0; a != null && i < a.length(); i++) {
                 JSONObject r = a.getJSONObject(i);
-                list.add(new Row(r.optString("s"), r.optString("d"), r.optString("h"), r.optString("a"), r.optString("c")));
+                Row x = new Row(r.optString("s"), r.optString("d"), r.optString("h"), r.optString("a"), r.optString("c"));
+                x.id = r.optString("i"); x.competition = r.optString("co"); x.state = r.optString("st"); x.homeScore = r.optString("hs");
+                x.awayScore = r.optString("as"); x.time = r.optString("t"); x.homeLogo = r.optString("hl"); x.awayLogo = r.optString("al");
+                list.add(x);
             }
             rows = list;
             Runnable r = onChange;
@@ -378,7 +433,9 @@ final class ChannelHints {
             JSONObject at = new JSONObject();
             for (java.util.Map.Entry<String, Long> e : fetched.entrySet()) at.put(e.getKey(), e.getValue());
             JSONArray a = new JSONArray();
-            for (Row r : rows) a.put(new JSONObject().put("s", r.site).put("d", r.day).put("h", r.home).put("a", r.away).put("c", r.channel));
+            for (Row r : rows) a.put(new JSONObject().put("s", r.site).put("d", r.day).put("h", r.home).put("a", r.away).put("c", r.channel)
+                    .put("i", r.id).put("co", r.competition).put("st", r.state).put("hs", r.homeScore).put("as", r.awayScore)
+                    .put("t", r.time).put("hl", r.homeLogo).put("al", r.awayLogo));
             o.put("fetched", at).put("rows", a);
             File f = new File(app.getFilesDir(), FILE), tmp = new File(app.getFilesDir(), FILE + ".tmp");
             Files.write(tmp.toPath(), o.toString().getBytes(StandardCharsets.UTF_8));

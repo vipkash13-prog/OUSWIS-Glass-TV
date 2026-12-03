@@ -242,17 +242,30 @@ internal object LiveTv {
     }
 
     /** [channels]: the carrying channel's copies in the subscription, best first (the first one plays); [names]: what the sites call it. */
-    class Options(val channels: List<LiveChannel>, val source: String, val sure: Boolean, val names: List<String> = emptyList())
+    class Options(val channels: List<LiveChannel>, val source: String, val sure: Boolean, val names: List<String> = emptyList()) {
+        /** Not announced: the competition's rights holder in our region. */
+        val rights get() = source == "rights"
+    }
 
     /**
      * The channel for [m]: the one the Arabic sites (Yallakora, then Filgoal) say carries it, found in the
      * subscription under any prefix and quality ("beIN SPORTS 1" is "AR| beIN SPORTS 1 HD"). Its copies come best
      * first. Nothing else is ever offered: unknown, or not in the subscription, gives no channel.
      */
-    fun options(c: Context, m: Match): Options {
-        val names = ChannelHints.channelsFor(m)
-        val copies = carrier(names, channels)
-        return Options(copies, if (copies.isEmpty()) "none" else "site", copies.isNotEmpty(), names)
+    fun options(c: Context, m: Match): Options = options(m, channels)
+
+    /** [options] on a given channel list (the rules alone, for the tests too). */
+    fun options(m: Match, all: List<LiveChannel>): Options {
+        // the site's own card first (the match list comes from it), then the sites' rows by the teams' names
+        val named = m.broadcasts.filter { m.key.startsWith("yk:") && it.isNotBlank() }.ifEmpty { ChannelHints.channelsFor(m) }
+        if (named.isNotEmpty()) {
+            val copies = carrier(named, all)
+            return Options(copies, if (copies.isEmpty()) "none" else "site", copies.isNotEmpty(), named)
+        }
+        // not announced yet: the competition's rights holder
+        val rights = SiteMatches.rightsChannel(m.competition) ?: return Options(emptyList(), "none", false, emptyList())
+        val copies = carrier(listOf(rights), all)
+        return if (copies.isEmpty()) Options(emptyList(), "none-rights", false, listOf(rights)) else Options(copies, "rights", true, listOf(rights))
     }
 
     private val PROVIDER_PREFIX = Regex("^\\s*(?:[A-Za-z]{2,3}|\\d{1,2}[Kk])\\s*[|:]\\s*")

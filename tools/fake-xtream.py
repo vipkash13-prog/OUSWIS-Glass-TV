@@ -7,7 +7,8 @@ with byte ranges, for films and channels.
 It also stands in for the Arabic match site (Yallakora's match-center page, same markup) that names each match's
 channel: on <port>, by event id (id % 4): 0 and 1 on "beIN SPORTS 1" (four copies in the panel: HD, FHD, SD, 4K),
 2 on "beIN SPORTS 4", 3 on "ثمانية 1" (the panel calls it "SA| THMANYAH 1 HD"); on <port>+1, no match has a
-channel; on <port>+2, every match on "AD Sports 7", which the panel doesn't have. The teams are written "نادي <name>". Filgoal answers an empty page.
+channel; on <port>+2, every match on "AD Sports 7", which the panel doesn't have; on <port>+3, no channel, the
+Saudi league (whose rights holder is ثمانية). The teams are written "نادي <name>". Filgoal answers an empty page.
 Usage: fake-xtream.py <port> <video.mp4>"""
 import http.server
 import base64
@@ -50,6 +51,14 @@ LEAGUES = ["ksa.1", "ksa.kings.cup", "afc.champions", "afc.cup", "fifa.world", "
            "uefa.champions", "uefa.europa", "eng.1", "esp.1", "ita.1", "ger.1", "fra.1"]
 
 
+LEAGUE = {}
+LEAGUE_AR = {"ksa.1": "الدوري السعودي", "ksa.kings.cup": "كأس الملك", "afc.champions": "دوري أبطال آسيا للنخبة",
+             "afc.cup": "دوري أبطال آسيا 2", "fifa.world": "كأس العالم", "fifa.worldq.afc": "تصفيات كأس العالم - آسيا",
+             "fifa.friendly": "مباريات ودية دولية", "uefa.champions": "دوري أبطال أوروبا", "uefa.europa": "الدوري الأوروبي",
+             "eng.1": "الدوري الإنجليزي", "esp.1": "الدوري الإسباني", "ita.1": "الدوري الإيطالي", "ger.1": "الدوري الألماني",
+             "fra.1": "الدوري الفرنسي"}
+
+
 def real_matches():
     """(event id, kickoff seconds, home, away) for the coming week, from the public feed the app reads."""
     today = datetime.date.today()
@@ -69,6 +78,7 @@ def real_matches():
                     teams = {c["homeAway"]: c["team"]["displayName"] for c in comp["competitors"]}
                     k = int(datetime.datetime.strptime(e["date"].replace("Z", "+0000"), "%Y-%m-%dT%H:%M%z").timestamp())
                     out.append((int(e["id"]), k, teams["home"], teams["away"]))
+                    LEAGUE[int(e["id"])] = lg
                 except Exception:
                     pass
     now = time.time()
@@ -108,16 +118,32 @@ def channel_for(eid):
 
 
 def yalla_page(date, mode):
-    """Yallakora's markup for one day (date MM/DD/YYYY, Riyadh time): team names in <p>, the channel in div.channel."""
-    riyadh = datetime.timezone(datetime.timedelta(hours=3))
-    out = ['<html><body><div class="matchesList">']
+    """Yallakora's markup for one day (date MM/DD/YYYY; times in Cairo time, as the site writes them): a card per
+    competition (its name in <h2>), each match with its state class, channel, time, score and team names in <p>.
+    mode 0: the channels by event id; 1: no channel, in a competition without a rights holder (كأس العالم للأندية);
+    2: a channel the panel lacks (AD Sports 7); 3: no channel, in the Saudi league (its rights holder: ثمانية)."""
+    from zoneinfo import ZoneInfo
+    cairo = ZoneInfo("Africa/Cairo")
+    now = time.time()
+    cards = {}
     for eid, k, home, away in matches():
-        if datetime.datetime.fromtimestamp(k, riyadh).strftime("%m/%d/%Y") != date:
+        if datetime.datetime.fromtimestamp(k, cairo).strftime("%m/%d/%Y") != date:
             continue
-        out.append('<div class="liItem"><a href="/match/%d/?liveScoreMatchId=%d"><div class="teamA"><p>نادي %s</p></div>'
-                   '<div class="MResult"><span class="time">00:00</span></div><div class="teamB"><p>نادي %s</p></div>'
-                   '<div class="channel icon-channel">%s</div></a></div>' % (eid, eid, home, away, {0: channel_for(eid), 1: "", 2: "AD Sports 7"}[mode]))
-    out.append("</div></body></html>")
+        comp = {1: "كأس العالم للأندية", 3: "الدوري السعودي"}.get(mode, LEAGUE_AR.get(LEAGUE.get(eid), "الدوري الإنجليزي"))
+        state = "now" if k <= now < k + 7200 else "future" if k > now else "finish"
+        cards.setdefault(comp, []).append(
+            '<div liveScoreMatchId="%d" class="item %s liItem"><a href="/m/%d" title="تفاصيل المباراة"><div class="allData">'
+            '<div class="channel icon-channel">%s</div><div class="topData"><div class="date">الجولة</div>'
+            '<div class="matchStatus"><span>لم تبدأ</span></div></div><div class="teamCntnr"><div class="teamsData">'
+            '<div class="teams teamA"><p>نادي %s</p></div><div class="MResult"><span class="score">-</span><span>-</span>'
+            '<span class="score">-</span><span class="time">%s</span></div><div class="teams teamB"><p>نادي %s</p></div>'
+            '</div></div></div></a></div>' % (eid, state, eid, {0: channel_for(eid), 1: "", 2: "AD Sports 7", 3: ""}[mode], home,
+                                               datetime.datetime.fromtimestamp(k, cairo).strftime("%H:%M"), away))
+    out = ['<html><body><section class="mtchCntrContainer maxWidth">']
+    for n, (comp, items) in enumerate(cards.items()):
+        out.append('<div class="%d matchCard matchesList"><div class="title"><a class="tourTitle" href="/t"><h2>\n %s\n</h2></a></div>'
+                   '<div class="ul">%s</div></div>' % (3000 + n, comp, "".join(items)))
+    out.append("</section></body></html>")
     return "".join(out)
 
 
@@ -193,6 +219,6 @@ class H(http.server.BaseHTTPRequestHandler):
 
 
 import threading
-for extra in (1, 2):
+for extra in (1, 2, 3):
     threading.Thread(target=http.server.ThreadingHTTPServer(("0.0.0.0", PORT + extra), H).serve_forever, daemon=True).start()
 http.server.ThreadingHTTPServer(("0.0.0.0", PORT), H).serve_forever()
