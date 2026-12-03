@@ -23,8 +23,9 @@ from urllib.parse import urlparse, parse_qs
 PORT, VIDEO = int(sys.argv[1]), sys.argv[2]
 CATS = [{"category_id": "1", "category_name": "Arabic Movies"}, {"category_id": "2", "category_name": "FR Films"}]
 FILMS = [
-    {"stream_id": 11, "name": "FR - Film Test (2026) (IT)", "stream_icon": "", "added": "200", "container_extension": "mp4", "category_id": "2"},
-    {"stream_id": 12, "name": "AR - فيلم عربي (2025)", "stream_icon": "", "added": "100", "container_extension": "mp4", "category_id": "1"},
+    {"stream_id": 11, "name": "FR - Film Test (2026) (IT)", "stream_icon": "http://10.0.2.2:%d/img/p11.png" % PORT, "added": "200", "container_extension": "mp4", "category_id": "2",
+     "backdrop_path": ["http://10.0.2.2:%d/img/b11.png" % PORT]},
+    {"stream_id": 12, "name": "AR - فيلم عربي (2025)", "stream_icon": "http://10.0.2.2:%d/img/p12.png" % PORT, "added": "100", "container_extension": "mp4", "category_id": "1"},
 ]
 
 LIVE_CATS = [{"category_id": "10", "category_name": "AR | Sports"}, {"category_id": "11", "category_name": "Adult XXX"},
@@ -147,6 +148,29 @@ def yalla_page(date, mode):
     return "".join(out)
 
 
+def picture(name):
+    """Stand-in pictures, so the test's screenshot shows how posters and backdrops sit: p<id>.png a poster (2:3),
+    b<id>.png a wide backdrop (16:9), each a colour gradient with shapes."""
+    import io
+    from PIL import Image, ImageDraw
+    wide = name.startswith("b")
+    w, h = (1280, 720) if wide else (300, 450)
+    seed = sum(map(ord, name))
+    top, bottom = ((40 + seed * 7) % 200, (30 + seed * 3) % 120, (90 + seed * 5) % 200), ((seed * 11) % 120, 10, (seed * 13) % 80)
+    img = Image.new("RGB", (w, h))
+    d = ImageDraw.Draw(img)
+    for y in range(h):
+        t = y / h
+        d.line([(0, y), (w, y)], fill=tuple(int(a + (b - a) * t) for a, b in zip(top, bottom)))
+    for i in range(6):
+        x = (seed * (i + 3) * 37) % w
+        r = (h // 6) * (1 + i % 3)
+        d.ellipse([x - r, h // 2 - r + i * 20, x + r, h // 2 + r + i * 20], outline=(255, 210, 120), width=6)
+    out = io.BytesIO()
+    img.save(out, "PNG")
+    return out.getvalue()
+
+
 class H(http.server.BaseHTTPRequestHandler):
     def log_message(self, *a):
         sys.stderr.write("fake-xtream: " + (a[0] % a[1:]) + "\n")
@@ -155,6 +179,13 @@ class H(http.server.BaseHTTPRequestHandler):
         b = json.dumps(obj, ensure_ascii=False).encode()
         self.send_response(200)
         self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(b)))
+        self.end_headers()
+        self.wfile.write(b)
+
+    def send_png(self, b):
+        self.send_response(200)
+        self.send_header("Content-Type", "image/png")
         self.send_header("Content-Length", str(len(b)))
         self.end_headers()
         self.wfile.write(b)
@@ -169,6 +200,8 @@ class H(http.server.BaseHTTPRequestHandler):
 
     def do_GET(self):
         u = urlparse(self.path)
+        if u.path.startswith("/img/"):
+            return self.send_png(picture(u.path[5:]))
         if u.path.startswith("/yallakora/"):
             return self.send_html(yalla_page(parse_qs(u.query).get("date", [""])[0], self.server.server_port - PORT))
         if u.path.startswith("/filgoal/"):
