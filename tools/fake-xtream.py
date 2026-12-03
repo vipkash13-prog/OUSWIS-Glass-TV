@@ -26,6 +26,8 @@ FILMS = [
     {"stream_id": 11, "name": "FR - Film Test (2026) (IT)", "stream_icon": "http://10.0.2.2:%d/img/p11.png" % PORT, "added": "200", "container_extension": "mp4", "category_id": "2",
      "backdrop_path": ["http://10.0.2.2:%d/img/b11.png" % PORT]},
     {"stream_id": 12, "name": "AR - فيلم عربي (2025)", "stream_icon": "http://10.0.2.2:%d/img/p12.png" % PORT, "added": "100", "container_extension": "mp4", "category_id": "1"},
+    # named only in Persian, as some panels do: the home leaves it out
+    {"stream_id": 13, "name": "حلزون سفید (2025)", "stream_icon": "http://10.0.2.2:%d/img/p13.png" % PORT, "added": "150", "container_extension": "mp4", "category_id": "2"},
 ]
 
 LIVE_CATS = [{"category_id": "10", "category_name": "AR | Sports"}, {"category_id": "11", "category_name": "Adult XXX"},

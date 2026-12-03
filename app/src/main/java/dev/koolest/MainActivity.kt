@@ -4187,7 +4187,9 @@ class MainActivity : Activity() {
     /** Up to six titles for the featured spot: the newest films and series, taken in turn. */
     private fun heroItems(): List<XItem> {
         val out = ArrayList<XItem>()
-        for (i in 0 until 3) { OUSWIS_MOVIES.getOrNull(i)?.let(out::add); OUSWIS_SERIES.getOrNull(i)?.let(out::add) }
+        val films = OUSWIS_MOVIES.filterNot { Titles.isPersian(it.name) }
+        val series = OUSWIS_SERIES.filterNot { Titles.isPersian(it.name) } // no Persian titles on the home (the viewer's choice)
+        for (i in 0 until 3) { films.getOrNull(i)?.let(out::add); series.getOrNull(i)?.let(out::add) }
         // Arabic works first (an Arabic name), the rest after them, each group in its order
         return out.distinctBy { Titles.workKey(it.name) }.sortedBy { if (Titles.hasArabic(it.name)) 0 else 1 }
     }
@@ -4580,7 +4582,8 @@ class MainActivity : Activity() {
         }.let { list ->
             // one card per work (a panel lists the same film under several names or copies), Arabic works first
             val works = list.filterIsInstance<XItem>()
-            if (works.isEmpty()) list else works.distinctBy { Titles.workKey(it.name) }.sortedBy { if (Titles.hasArabic(it.name)) 0 else 1 }
+            if (works.isEmpty()) list else works.filterNot { Titles.isPersian(it.name) } // no Persian titles (the viewer's choice)
+                .distinctBy { Titles.workKey(it.name) }.sortedBy { if (Titles.hasArabic(it.name)) 0 else 1 }
         }
         val key = dashTab + ":" + items.joinToString("|") { if (it is XItem) it.id + it.series else (it as Match).key + it.state + it.homeScore + it.awayScore + it.home + it.away + channelLabel(it) }
         if (key == rowShown && row.childCount > 0) return

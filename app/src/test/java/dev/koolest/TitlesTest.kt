@@ -1,9 +1,20 @@
 package dev.koolest
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class TitlesTest {
+    @Test fun persianTitlesAreTold() {
+        assertTrue(Titles.isPersian("حلزون سفید"))
+        assertTrue(Titles.isPersian("سقوط نهنگ Whalefall (2025)"))
+        assertTrue(Titles.isPersian("FA| Snail"))
+        assertFalse(Titles.isPersian("الحلزون الأبيض"))
+        assertFalse(Titles.isPersian("فيلم عربي"))
+        assertFalse(Titles.isPersian("Jack and Lou (2025)"))
+    }
+
     @Test fun tagsGo() {
         assertEquals("The Good Boss", Titles.clean("AR-SUBS - The Good Boss (2026) (IT)"))
         assertEquals("Joyeux Noël, Mr. Plankton", Titles.clean("FR - Joyeux Noël, Mr. Plankton"))

@@ -271,6 +271,13 @@ internal object Titles {
     fun hasArabic(name: String) = ARABIC_LETTERS.containsMatchIn(name)
 
     /**
+     * A Persian title (the panel names some works only in Persian, «حلزون سفید»): letters Arabic doesn't use
+     * (پ چ ژ گ ک ی) or a FA/IR tag. The home leaves these out (the viewer's choice).
+     */
+    fun isPersian(name: String) = PERSIAN_LETTERS.containsMatchIn(name) || Regex("^\\s*\\[?(FA|IR|PER)\\]?\\s*[|:\\-]").containsMatchIn(name)
+    private val PERSIAN_LETTERS = Regex("[\\u067E\\u0686\\u0698\\u06AF\\u06A9\\u06CC]")
+
+    /**
      * A work's Arabic name when its title carries one beside a Latin one («جک و لو: ... Jack And Lou: ... (2025)» is
      * «جک و لو: ...»): the longest run of words in Arabic script. Otherwise the title as it is.
      */

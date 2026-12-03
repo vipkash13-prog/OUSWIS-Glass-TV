@@ -291,6 +291,7 @@ if [ -f test-media.mp4 ]; then
   adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
   left=$(adb shell cat /sdcard/ui.xml | grep -o 'text="[^"]*\(بعد\|in\) [0-9][^"]*"' | head -1)
   [ -n "$left" ] && pass "the prayer card shows the time left to the coming prayer ($left)" || fail "the prayer card does not show the time left to the coming prayer"
+  adb shell cat /sdcard/ui.xml | grep -q 'حلزون' && fail "a Persian-named film is on the home" || pass "no Persian-named film on the home"
 
   # Watch now: our player opens at once (no "Open with"), Arabic sound by default.
   start; sleep 3
