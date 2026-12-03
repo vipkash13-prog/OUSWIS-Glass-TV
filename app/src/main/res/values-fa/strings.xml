@@ -351,7 +351,7 @@
     <string name="prayer_next">بعدی</string>
     <string name="prayer_in_hm">%1$d:%2$02d دیگر</string>
     <string name="prayer_in_m">%1$d دقیقه دیگر</string>
-    <string name="wx_hum_wind">رطوبت %1$d٪ · باد %2$d کیلومتر</string>
+    <string name="wx_hum_wind">رطوبت %1$d%% · باد %2$d کیلومتر</string>
     <string name="prayer_named">نماز %1$s %2$s</string>
     <string name="matches_today">مسابقات امروز</string>
     <string name="prayer_method">به روش ام القری، محاسبه روی همین تلویزیون برای مکان آن (همان مکان آب و هوا).</string>
