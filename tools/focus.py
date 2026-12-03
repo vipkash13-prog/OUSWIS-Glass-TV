@@ -36,6 +36,13 @@ def name(v):
     return (v[5] or v[1].split('.')[-1]) + ' ' + v[4]
 
 
+def box(text):
+    """'l,t-r,b' as dumpsys prints a view's bounds; any of them may be negative ('0,-6-84,78')."""
+    import re
+    m = re.match(r'\s*(-?\d+),(-?\d+)-(-?\d+),(-?\d+)', text)
+    return [int(g) for g in m.groups()]
+
+
 def main():
     vs = views(sys.stdin.read())
     cmd = sys.argv[1]
@@ -68,9 +75,9 @@ def main():
                     depth = u[0]
             x = y = 0
             for u in chain[1:]:
-                l, t = u[4].split('-')[0].split(',')
-                x += int(l); y += int(t)
-            (l, t), (r, b) = [map(int, c.split(',')) for c in v[4].split('-')]
+                l, t, _, _ = box(u[4])
+                x += l; y += t
+            l, t, r, b = box(v[4])
             print(x + l, y + t, x + r, y + b)
             return
         print('NONE')
@@ -83,7 +90,7 @@ def main():
                     break
                 depth = min(x[0] for x in vs[i + 1:i + 2])
                 if u[0] == depth:
-                    (l, t), (r, b) = [map(int, c.split(',')) for c in u[4].split('-')]
+                    l, t, r, b = box(u[4])
                     print(name(u).split(' ')[0], '%dx%d' % (r - l, b - t))
             return
     elif cmd == 'visible':

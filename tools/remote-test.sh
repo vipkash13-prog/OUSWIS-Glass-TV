@@ -424,8 +424,16 @@ if [ -f test-media.mp4 ]; then
   played=$ev; played_names=$got
   # the card names the channel that carries the match
   chname=$(echo "$got" | sed -n 's/^site site=\([^=]*\) names=.*/\1/p')
-  adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
-  adb shell cat /sdcard/ui.xml | grep -q "text=\"[^\"]*$chname\"" && pass "the match card names its channel ($chname)" || fail "the match card does not name its channel ($chname)"
+  # (a few tries: back from the player, the home may be redrawing its cards)
+  named=no
+  for i in 1 2 3 4 5; do
+    d=$(adb shell uiautomator dump /sdcard/ui.xml 2>&1 | tr -d '\r')
+    adb shell cat /sdcard/ui.xml | grep -q "text=\"[^\"]*$chname" && { named=yes; break; }
+    sleep 2
+  done
+  [ $named = yes ] && pass "the match card names its channel ($chname)" || {
+    echo "dump: $d"; echo "texts with ·: $(adb shell cat /sdcard/ui.xml | grep -o 'text="[^"]*·[^"]*"' | head -6 | tr '\n' ' ')"
+    fail "the match card does not name its channel ($chname)"; }
   # Arabic screen (every run now: the app is Arabic by default): the teams as the site writes them
   if true; then
     adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
