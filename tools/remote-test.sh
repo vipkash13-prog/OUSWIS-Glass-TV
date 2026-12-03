@@ -241,6 +241,8 @@ if [ -f test-media.mp4 ]; then
   for i in $(seq 1 20); do h=$(adb logcat -d -s OUSWIS:I | grep -o 'hero: .* (1/[0-9]*)' | head -1); [ -n "$h" ] && break; sleep 3; done # the first featured title (it rotates)
   echo "$h"
   case "$h" in "hero: فيلم عربي "*) pass "Arabic first, shown without its tag ($h)" ;; *) fail "the first featured film should be the Arabic one, untagged: '$h' $(adb logcat -d -s OUSWIS:I | grep xtream | tail -2)" ;; esac
+  # a picture of the home with content, for the preview release (home.png)
+  sleep 4; adb exec-out screencap -p > "$OUT/home.png" 2>/dev/null || true
 
   # Watch now: our player opens at once (no "Open with"), Arabic sound by default.
   start; sleep 3

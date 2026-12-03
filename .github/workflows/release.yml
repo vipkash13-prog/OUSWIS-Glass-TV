@@ -87,6 +87,11 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: OUSWIS-Glass-TV-${{ github.run_number }}
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: remote-test-${{ github.run_number }}
+          path: shots
       - name: Previous build, for the update check
         env:
           GH_TOKEN: ${{ github.token }}
@@ -144,6 +149,11 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: OUSWIS-Glass-TV-${{ github.run_number }}
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: remote-test-${{ github.run_number }}
+          path: shots
 
       - name: Preview release (feature branches)
         if: startsWith(github.ref, 'refs/heads/feature/')
@@ -151,7 +161,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           tag="preview-${{ github.run_number }}"
-          gh release create "$tag" OUSWIS-Glass-TV.apk --prerelease --target "$GITHUB_SHA" -R "$GITHUB_REPOSITORY" \
+          shot=$(ls shots/remote-test-ar/home.png shots/remote-test-out/home.png 2>/dev/null | head -1); [ -n "$shot" ] && cp "$shot" home.png
+          gh release create "$tag" OUSWIS-Glass-TV.apk $([ -f home.png ] && echo home.png) --prerelease --target "$GITHUB_SHA" -R "$GITHUB_REPOSITORY" \
             --title "Preview ${{ github.run_number }} (${GITHUB_REF_NAME})" \
             --notes "Test build from ${GITHUB_REF_NAME} @ ${GITHUB_SHA::7}, versionCode ${{ github.run_number }}. Remote test passed. Not an official release."
 
