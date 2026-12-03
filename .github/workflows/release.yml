@@ -157,7 +157,8 @@ jobs:
         run: |
           tag="preview-${{ github.run_number }}"
           shot=$(ls shots/remote-test-ar/home.png shots/remote-test-out/home.png 2>/dev/null | head -1); [ -n "$shot" ] && cp "$shot" home.png
-          gh release create "$tag" OUSWIS-Glass-TV.apk $([ -f home.png ] && echo home.png) --prerelease --target "$GITHUB_SHA" -R "$GITHUB_REPOSITORY" \
+          shot2=$(ls shots/remote-test-ar/home2.png shots/remote-test-out/home2.png 2>/dev/null | head -1); [ -n "$shot2" ] && cp "$shot2" home2.png
+          gh release create "$tag" OUSWIS-Glass-TV.apk $([ -f home.png ] && echo home.png) $([ -f home2.png ] && echo home2.png) --prerelease --target "$GITHUB_SHA" -R "$GITHUB_REPOSITORY" \
             --title "Preview ${{ github.run_number }} (${GITHUB_REF_NAME})" \
             --notes "Test build from ${GITHUB_REF_NAME} @ ${GITHUB_SHA::7}, versionCode ${{ github.run_number }}. Remote test passed. Not an official release."
 

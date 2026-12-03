@@ -292,6 +292,12 @@ if [ -f test-media.mp4 ]; then
   left=$(adb shell cat /sdcard/ui.xml | grep -o 'text="[^"]*\(بعد\|in\) [0-9][^"]*"' | head -1)
   [ -n "$left" ] && pass "the prayer card shows the time left to the coming prayer ($left)" || fail "the prayer card does not show the time left to the coming prayer"
   adb shell cat /sdcard/ui.xml | grep -q 'حلزون' && fail "a Persian-named film is on the home" || pass "no Persian-named film on the home"
+  # Down to the posters: the page glides up so the poster in focus shows whole (the home is taller than the screen);
+  # a second picture of the home for the preview release (home2.png)
+  for i in 1 2 3; do case "$(focus)" in dashFirst*|FrameLayout*|LinearLayout*) case "$(adb shell dumpsys activity top | python3 "$HERE/focus.py" chain)" in *dashRow*) break ;; esac ;; esac; adb shell input keyevent KEYCODE_DPAD_DOWN; sleep 1.2; done
+  set -- $(rect)
+  [ "${4:-9999}" -le 1080 ] && [ "${2:--1}" -ge 0 ] && pass "a poster in focus shows whole ($*)" || fail "the poster in focus is off the screen ($*)"
+  sleep 2; adb exec-out screencap -p > "$OUT/home2.png" 2>/dev/null || true
 
   # Watch now: our player opens at once (no "Open with"), Arabic sound by default.
   start; sleep 3
