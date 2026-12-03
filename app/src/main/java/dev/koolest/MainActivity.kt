@@ -3811,6 +3811,8 @@ class MainActivity : Activity() {
             clipToPadding = false
             clipChildren = false
             setPadding(dp(18), dp(10), dp(18), dp(10))
+            // from the right in Arabic, under the featured spot's button
+            layoutDirection = View.LAYOUT_DIRECTION_LOCALE
             addView(LinearLayout(context).apply { id = R.id.dashRow; clipChildren = false; clipToPadding = false; gravity = Gravity.CENTER_VERTICAL })
         }, at(12, 380, 936, 102))
         dash.addView(txt("", 13f, alpha = 0.8f, lines = 2).apply { id = R.id.dashRowEmpty; gravity = Gravity.CENTER; visibility = View.GONE }, at(40, 410, 880, 40))
@@ -4107,6 +4109,7 @@ class MainActivity : Activity() {
             addView(txt(meta, 11f, alpha = 0.85f).apply { gravity = Gravity.END; setPadding(0, dp(3), 0, 0) })
             addView(txt(getString(R.string.dash_watch), 12.5f, bold = true).apply {
                 id = R.id.dashPlay
+                nextFocusDownId = R.id.dashFirst
                 gravity = Gravity.CENTER
                 background = goldPill(16)
                 setTextColor(0xFF1A1406.toInt())
@@ -4389,6 +4392,7 @@ class MainActivity : Activity() {
         empty.visibility = View.GONE
         items.forEachIndexed { i, item ->
             val card = if (item is XItem) posterCard(item) else matchCard(item as Match)
+            if (i == 0) card.id = R.id.dashFirst // Down from the featured spot lands here, not on the dock
             row.addView(card, LinearLayout.LayoutParams(if (item is XItem) dp(58) else dp(150), dp(80)).apply { if (i > 0) leftMargin = dp(14) })
         }
         if (hadFocus) firstDashItem()?.requestFocus()

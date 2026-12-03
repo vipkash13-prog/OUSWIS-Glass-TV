@@ -87,11 +87,6 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: OUSWIS-Glass-TV-${{ github.run_number }}
-      - uses: actions/download-artifact@v4
-        continue-on-error: true
-        with:
-          name: remote-test-${{ github.run_number }}
-          path: shots
       - name: Previous build, for the update check
         env:
           GH_TOKEN: ${{ github.token }}
