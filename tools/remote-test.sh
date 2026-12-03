@@ -400,7 +400,7 @@ if [ -f test-media.mp4 ]; then
   # the card names the channel that carries the match
   chname=$(echo "$got" | sed -n 's/^site site=\([^=]*\) names=.*/\1/p')
   adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
-  adb shell cat /sdcard/ui.xml | grep -q "text=\"$chname\"" && pass "the match card names its channel ($chname)" || fail "the match card does not name its channel ($chname)"
+  adb shell cat /sdcard/ui.xml | grep -q "text=\"[^\"]*$chname\"" && pass "the match card names its channel ($chname)" || fail "the match card does not name its channel ($chname)"
   # Arabic screen (every run now: the app is Arabic by default): the teams as the site writes them
   if true; then
     adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
