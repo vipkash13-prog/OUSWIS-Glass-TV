@@ -256,7 +256,8 @@ internal object Matches {
 internal object Titles {
     // Language codes and quality tags only, so real words ("NCIS - Origins", "الهيبة - العودة") are kept.
     private const val TAG = "(?:[A-Z]{2,3}|4K|8K|UHD|FHD|HD|VIP|NEW|MULTI)(?:[-_ ]?(?:SUBS?|DUB|MULTI|4K|HD))?"
-    private val LEAD = Regex("^(?:\\s*(?:[\\[|(]\\s*$TAG\\s*[\\]|)]\\s*[-–:|•]?|$TAG\\s*[-–:|•]))+\\s*")
+    // a single capital letter as a tag ("S - ", "M | ") only with spaces round its mark, so "X-Men" keeps its name
+    private val LEAD = Regex("^(?:\\s*(?:[\\[|(]\\s*$TAG\\s*[\\]|)]\\s*[-–:|•]?|$TAG\\s*[-–:|•]|[A-Z]\\s+[-–|•]\\s))+\\s*")
     private val TRAIL = Regex("(?:\\s*\\((?:[A-Z]{2,3}|\\d{4})\\))+\\s*$")
     private val ARABIC_LETTERS = Regex("[\\u0600-\\u06FF]")
     private val AR_TAG = Regex("^\\s*[\\[|(]?\\s*(?:AR|ARA|ARB|ARAB|ARABIC)\\s*[\\]|)]?\\s*[-–:|•]|عربي|مدبلج", RegexOption.IGNORE_CASE)

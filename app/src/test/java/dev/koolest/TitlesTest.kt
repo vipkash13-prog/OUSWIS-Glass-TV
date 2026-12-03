@@ -8,6 +8,8 @@ class TitlesTest {
         assertEquals("The Good Boss", Titles.clean("AR-SUBS - The Good Boss (2026) (IT)"))
         assertEquals("Joyeux Noël, Mr. Plankton", Titles.clean("FR - Joyeux Noël, Mr. Plankton"))
         assertEquals("On the Hunt", Titles.clean("NF - On the Hunt"))
+        assertEquals("Jack and Lou", Titles.clean("S - Jack and Lou"))
+        assertEquals("X-Men", Titles.clean("X-Men"))
         assertEquals("Dune: Part Two", Titles.clean("|EN| Dune: Part Two"))
         assertEquals("Wednesday", Titles.clean("4K - Wednesday"))
     }

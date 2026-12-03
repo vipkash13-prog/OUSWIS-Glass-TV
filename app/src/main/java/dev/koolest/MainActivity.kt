@@ -3501,7 +3501,7 @@ class MainActivity : Activity() {
         findViewById<TextView>(R.id.wxTemp).text = deg(prefs.getFloat("wx_temp", 0f)) // the icon says what the sky is doing
         findViewById<TextView>(R.id.wxDesc).text = listOfNotNull(
             if (prefs.contains("wx_feel")) getString(R.string.feels, deg(prefs.getFloat("wx_feel", 0f))) else null,
-            prefs.getString("geo_city", null),
+            cityName(prefs).takeIf { it.isNotEmpty() },
         ).joinToString(getString(R.string.sep))
         view.visibility = View.VISIBLE
     }
@@ -3770,10 +3770,7 @@ class MainActivity : Activity() {
             nav.addView(pill, LinearLayout.LayoutParams(WRAP_CONTENT, dp(26)).apply { setMargins(dp(1), 0, dp(1), 0) })
         }
         dash.addView(nav, FrameLayout.LayoutParams(WRAP_CONTENT, dp(32)).apply { gravity = Gravity.TOP or Gravity.END; topMargin = dp(14); rightMargin = dp(18) })
-        dash.addView(txt("", 8.5f, alpha = 0.6f).apply {
-            id = R.id.dashBuild
-            textDirection = View.TEXT_DIRECTION_RTL
-        }, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { leftMargin = dp(20); topMargin = dp(18) })
+        // (the build, the last button and the focus are no longer on the home: Settings → OUSWIS has the build and the buttons)
 
         // The glass cards: weather, the day's prayers, the matches (live and coming, with their channel).
         dash.addView(LinearLayout(this).apply {
@@ -3955,7 +3952,7 @@ class MainActivity : Activity() {
         }
         val code = prefs.getInt("wx_code", 0)
         card.contentDescription = weatherWord(this, code)
-        card.addView(txt(prefs.getString("geo_city", null).orEmpty(), 12f, bold = true, alpha = 0.95f).apply { gravity = Gravity.CENTER })
+        card.addView(txt(cityName(prefs), 12f, bold = true, alpha = 0.95f).apply { gravity = Gravity.CENTER })
         card.addView(LinearLayout(this).apply {
             gravity = Gravity.CENTER
             layoutDirection = View.LAYOUT_DIRECTION_LTR
@@ -4030,7 +4027,7 @@ class MainActivity : Activity() {
         showPanel()
         showPage(getString(R.string.row_prayer), (0 until PrayerTimes.COUNT).map { i ->
             page(prayerNames[i] + if (i == next) "  ·  " + getString(R.string.prayer_next) else "", clock(times[i])) {}
-        } + page(getString(R.string.prayer_method), prefs.getString("geo_city", null).orEmpty() + "  " + date) {}, next, back = { closeLauncherSettings() })
+        } + page(getString(R.string.prayer_method), cityName(prefs) + "  " + date) {}, next, back = { closeLauncherSettings() })
     }
 
     /** Up to six titles for the featured spot: the newest films and series, taken in turn. */
@@ -4355,8 +4352,8 @@ class MainActivity : Activity() {
                 fun side(name: String, logo: String) = LinearLayout(context).apply {
                     gravity = Gravity.CENTER_VERTICAL
                     orientation = LinearLayout.VERTICAL
-                    addView(ImageView(context).apply { loadArgb(this, logo, dp(40)) }, LinearLayout.LayoutParams(dp(20), dp(20)).apply { gravity = Gravity.CENTER_HORIZONTAL })
-                    addView(txt(name, 8.5f, bold = true).apply { gravity = Gravity.CENTER })
+                    addView(ImageView(context).apply { loadArgb(this, logo, dp(40)) }, LinearLayout.LayoutParams(dp(18), dp(18)).apply { gravity = Gravity.CENTER_HORIZONTAL })
+                    addView(txt(name, 9.5f, bold = true).apply { gravity = Gravity.CENTER })
                 }
                 addView(side(m.home, m.homeLogo), LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
                 addView(LinearLayout(context).apply {
@@ -4364,8 +4361,8 @@ class MainActivity : Activity() {
                     gravity = Gravity.CENTER_HORIZONTAL
                     // two lines (three were cut in the card's height): the score or the time, then «مباشر» or «قادمة» and the channel
                     addView(txt(if (live) "${m.homeScore} - ${m.awayScore}" else (if (at.toLocalDate() == today) "" else dayLabel(at) + " ") + clock(at.hour * 60 + at.minute),
-                        if (live) 13f else 10.5f, bold = true).apply { setTextColor(0xFFF6E7C1.toInt()); textDirection = View.TEXT_DIRECTION_RTL })
-                    addView(txt("", 8f, bold = true).apply {
+                        if (live) 13f else 11.5f, bold = true).apply { setTextColor(0xFFF6E7C1.toInt()); textDirection = View.TEXT_DIRECTION_RTL })
+                    addView(txt("", 9f, bold = true).apply {
                         gravity = Gravity.CENTER
                         textDirection = View.TEXT_DIRECTION_RTL
                         val status = getString(if (live) R.string.match_live else R.string.match_upcoming)
