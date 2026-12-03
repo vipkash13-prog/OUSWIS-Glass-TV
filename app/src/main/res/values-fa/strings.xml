@@ -417,6 +417,7 @@
     <string name="match_choose_channel">شبکه را انتخاب کنید</string>
     <string name="player_hint_live">تایید توقف/پخش · ▼ صدا و زیرنویس · بازگشت برای خروج</string>
     <string name="installed_build">نسخه نصب‌شده</string>
+    <string name="home_motion">حرکت در صفحه اصلی</string>
     <string name="player_quality">کیفیت</string>
     <string name="player_quality_plain">معمولی</string>
     <string name="match_unknown_channel">شبکه پخش‌کننده این بازی مشخص نشده است</string>

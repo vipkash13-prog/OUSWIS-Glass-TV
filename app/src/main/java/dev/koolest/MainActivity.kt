@@ -423,6 +423,7 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        motion?.resume()
         // While Koolest is on screen, the Home button service hands every button to it first: past the service, the
         // TV's own handling (TCL's app and menu keys) would run before Koolest saw an Only-in-Koolest button.
         HomeOverride.inKoolest = keyHook
@@ -478,6 +479,7 @@ class MainActivity : Activity() {
     }
 
     override fun onPause() {
+        motion?.pause() // nothing moves behind an app
         if (HomeOverride.inKoolest === keyHook) HomeOverride.inKoolest = null // only our own: another screen may have resumed first
         // Leaving while waiting for a button: stop, or the next app's first button would be swallowed.
         learning = null
@@ -1418,6 +1420,13 @@ class MainActivity : Activity() {
             Triple(s(R.string.keys_received), lastKey) { keysPage() },
             // 39: the installed build, as the download links name it (preview-N)
             Triple(s(R.string.installed_build), packageManager.getPackageInfo(packageName, 0).let { "preview-" + it.longVersionCode + " · " + getString(R.string.dash_build, it.versionName, it.longVersionCode.toString()) }) {},
+            // 40: the home's gentle movements (drifting background, depth, the featured spot's glow, the weather icon)
+            Triple(s(R.string.home_motion), toggle(motionOn)) {
+                prefs.edit().putBoolean("home_motion", !motionOn).apply()
+                motion?.setOn(motionOn)
+                heroShown = ""; dashWeather(); dashPrayer(); dashHero()
+                renderSettings(MOTION_ROW)
+            },
         )
         val (name, _, picks) = SETTINGS_GROUPS.first { focus in it.third }
         showPage(s(name), picks.map { rows[it] }, picks.indexOf(focus), back = { settingsHome(SETTINGS_GROUPS.indexOfFirst { it.first == name }) })
@@ -3526,6 +3535,9 @@ class MainActivity : Activity() {
 
     private val ouswisIo = Executors.newFixedThreadPool(2)
     private lateinit var dash: FrameLayout
+    private var motion: HomeMotion? = null
+    private var motionFocusHooked = false
+    private val motionAt = IntArray(2)
     private var dashTab = "home" // home, movies, series, sport
     private var heroAt = 0
     private var dockKey: String? = null
@@ -3655,7 +3667,7 @@ class MainActivity : Activity() {
      * The focus frame on every OUSWIS item, gold as on the design: a 5 dp gold ring with a 2 dp white line inside, and
      * a lift. The white line reads on any picture, and the remote test looks for it on screen.
      */
-    private fun glow(v: View, radius: Int, lift: Float = 1.08f, onFocus: ((Boolean) -> Unit)? = null) {
+    private fun glow(v: View, radius: Int, lift: Float = 1.08f, rise: Int = 0, onFocus: ((Boolean) -> Unit)? = null) {
         v.isFocusable = true
         val r = dp(radius).toFloat()
         val ring = LayerDrawable(arrayOf(
@@ -3667,7 +3679,8 @@ class MainActivity : Activity() {
             onFocus?.invoke(f)
             ring.alpha = if (f) 255 else 0
             v.invalidate()
-            v.animate().scaleX(if (f) lift else 1f).scaleY(if (f) lift else 1f).translationZ(if (f) dp(8).toFloat() else 0f)
+            v.animate().scaleX(if (f) lift else 1f).scaleY(if (f) lift else 1f).translationZ(if (f) dp(if (rise > 0) 14 else 8).toFloat() else 0f)
+                .translationY(if (f) -dp(rise).toFloat() else 0f)
                 .setDuration(160).setInterpolator(EMPH).start()
         }
     }
@@ -3684,6 +3697,58 @@ class MainActivity : Activity() {
             repeatMode = android.animation.ValueAnimator.REVERSE
             repeatCount = android.animation.ValueAnimator.INFINITE
             addUpdateListener { bg.alpha = it.animatedValue as Int }
+        }
+        v.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(x: View) { if (!a.isStarted) a.start() }
+            override fun onViewDetachedFromWindow(x: View) = a.cancel()
+        })
+        if (v.isAttachedToWindow) a.start()
+    }
+
+    /** A white soft-edged rounded box, drawn once small (scaled up, it stays soft): tinted, the featured spot's glow. */
+    private fun softGlow(w: Int, h: Int, blur: Float): Bitmap {
+        val b = Bitmap.createBitmap(maxOf(w, 8), maxOf(h, 8), Bitmap.Config.ALPHA_8)
+        val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; maskFilter = android.graphics.BlurMaskFilter(blur, android.graphics.BlurMaskFilter.Blur.NORMAL) }
+        Canvas(b).drawRoundRect(blur * 1.4f, blur * 1.4f, b.width - blur * 1.4f, b.height - blur * 1.4f, blur, blur, p)
+        return b
+    }
+
+    /** The picture's liveliest colour (its most saturated tone among a few averaged patches), brightened for a glow. */
+    private fun liveTone(b: Bitmap): Int? = try {
+        val small = Bitmap.createScaledBitmap(b, 6, 4, true)
+        val hsv = FloatArray(3)
+        var best: FloatArray? = null
+        for (y in 0 until small.height) for (x in 0 until small.width) {
+            Color.colorToHSV(small.getPixel(x, y), hsv)
+            val score = hsv[1] * (0.4f + hsv[2])
+            if (hsv[2] > 0.15f && (best == null || score > best[1] * (0.4f + best[2]))) best = hsv.copyOf()
+        }
+        if (small !== b) small.recycle()
+        best?.let { Color.HSVToColor(floatArrayOf(it[0], (it[1] * 1.2f).coerceIn(0.45f, 0.95f), 1f)) }
+    } catch (e: Exception) { null }
+
+    /** The glow behind the featured spot takes [c], over most of a second when the motion is on. */
+    private fun heroGlowTo(c: Int) {
+        val g = dash.findViewWithTag<ImageView>("heroGlow") ?: return
+        val from = g.imageTintList?.defaultColor ?: HERO_GOLD
+        heroGlowAnim?.cancel()
+        if (!motionOn || from == c) { g.imageTintList = android.content.res.ColorStateList.valueOf(c); return }
+        heroGlowAnim = android.animation.ValueAnimator.ofArgb(from, c).apply {
+            duration = 900
+            addUpdateListener { g.imageTintList = android.content.res.ColorStateList.valueOf(it.animatedValue as Int) }
+            start()
+        }
+    }
+    private var heroGlowAnim: android.animation.ValueAnimator? = null
+
+    /** The weather icon floats up and down a few pixels, slowly (as the design's live icons); stops when it goes away. */
+    private fun bob(v: View) {
+        if (!motionOn) return
+        val a = android.animation.ObjectAnimator.ofFloat(v, View.TRANSLATION_Y, dp(2).toFloat(), -dp(3).toFloat()).apply {
+            duration = 2600
+            repeatMode = android.animation.ValueAnimator.REVERSE
+            repeatCount = android.animation.ValueAnimator.INFINITE
+            interpolator = android.view.animation.AccelerateDecelerateInterpolator()
         }
         v.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
             override fun onViewAttachedToWindow(x: View) { if (!a.isStarted) a.start() }
@@ -3734,11 +3799,23 @@ class MainActivity : Activity() {
         // The viewer's chosen picture, fixed behind the whole home (silk waves of blue, gold and red): kept as it was
         // given (1376 × 768, almost exactly the screen's 16:9), scaled to fill the screen without stretching; at most a
         // few pixels at its sides fall outside. Nothing else (posters, changing pictures) is drawn behind the home.
-        dash.addView(ImageView(this).apply {
+        val homeBg = ImageView(this).apply {
             setImageResource(R.drawable.home_background)
             scaleType = ImageView.ScaleType.CENTER_CROP
-            setBackgroundColor(0xFF070F24.toInt())
-        }, 0, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        }
+        dash.setBackgroundColor(0xFF070F24.toInt())
+        dash.addView(homeBg, 0, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        // Its slow drift and its depth as the focus moves (Settings → Look → Motion); still while the panel is open.
+        motion?.setOn(false)
+        motion = HomeMotion(homeBg, resources.displayMetrics.density) { settingsScrim.visibility == View.VISIBLE }.also { it.setOn(motionOn) }
+        if (!motionFocusHooked) {
+            motionFocusHooked = true
+            window.decorView.viewTreeObserver.addOnGlobalFocusChangeListener { _, f ->
+                if (f == null || !::dash.isInitialized || settingsScrim.visibility == View.VISIBLE) return@addOnGlobalFocusChangeListener
+                f.getLocationInWindow(motionAt)
+                motion?.focusAt(motionAt[0] + f.width / 2f, motionAt[1] + f.height / 2f, dash.width, dash.height)
+            }
+        }
 
         // Top, centred: the logo, the date (Gregorian and Hijri), and a large clock.
         dash.addView(LinearLayout(this).apply {
@@ -3848,6 +3925,15 @@ class MainActivity : Activity() {
             alpha = 0.55f
             clip(this, 10)
         }, at(x, 264, 24, 80))
+        // A soft light behind the featured spot, in the colour of the picture it shows (gold while the motion is off).
+        dash.addView(ImageView(this).apply {
+            tag = "heroGlow"
+            scaleType = ImageView.ScaleType.FIT_XY
+            setImageBitmap(softGlow(dp(912) / 4, dp(116) / 4, dp(12) / 4f))
+            imageTintList = android.content.res.ColorStateList.valueOf(HERO_GOLD)
+            alpha = 0.75f
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }, at(24, 244, 912, 120))
         dash.addView(FrameLayout(this).apply {
             id = R.id.dashHero
             background = goldGlass(18)
@@ -4017,7 +4103,7 @@ class MainActivity : Activity() {
         card.addView(LinearLayout(this).apply {
             gravity = Gravity.CENTER
             layoutDirection = View.LAYOUT_DIRECTION_LTR
-            addView(ImageView(context).apply { setImageResource(weatherIcon(code, prefs.getBoolean("wx_day", true))) }, LinearLayout.LayoutParams(dp(46), dp(46)))
+            addView(ImageView(context).apply { setImageResource(weatherIcon(code, prefs.getBoolean("wx_day", true))); bob(this) }, LinearLayout.LayoutParams(dp(46), dp(46)))
             addView(txt(String.format(Locale.US, "%d°C", Math.round(prefs.getFloat("wx_temp", 0f))), 27f).apply {
                 textDirection = View.TEXT_DIRECTION_LTR; setTextColor(0xFFF6E7C1.toInt()); setPadding(dp(8), 0, 0, 0)
             })
@@ -4186,7 +4272,11 @@ class MainActivity : Activity() {
                 b = try { decode(url, dp(900), Bitmap.Config.ARGB_8888) } catch (e: Exception) { null }
                 if (b != null) break
             }
-            ui.post { if (bg.isAttachedToWindow && b != null) bg.setImageBitmap(b) }
+            val tone = b?.let { liveTone(it) }
+            ui.post {
+                if (bg.isAttachedToWindow && b != null) bg.setImageBitmap(b)
+                if (bg.isAttachedToWindow) heroGlowTo(if (motionOn) tone ?: HERO_GOLD else HERO_GOLD)
+            }
         }
         // Dark only behind the text (the right, as Arabic reads), so the picture shows across the rest.
         hero.addView(View(this).apply {
@@ -4553,7 +4643,12 @@ class MainActivity : Activity() {
         addView(picture, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
         addView(txt(Titles.arabicName(x.name), 8.5f, bold = true, alpha = 0.92f).apply { gravity = Gravity.CENTER; setPadding(dp(2), dp(3), dp(2), 0) }, LinearLayout.LayoutParams(MATCH_PARENT, dp(14)))
         contentDescription = x.name
-        glow(this, 10, 1.2f) { f -> watch.visibility = if (f) View.VISIBLE else View.GONE }
+        // in focus: a warm golden-red light round the picture, as on the design
+        if (Build.VERSION.SDK_INT >= 28) { picture.outlineSpotShadowColor = 0xFFFF5A3C.toInt(); picture.outlineAmbientShadowColor = 0xFFE8C26A.toInt() }
+        glow(this, 10, 1.2f) { f ->
+            watch.visibility = if (f) View.VISIBLE else View.GONE
+            picture.animate().translationZ(if (f) dp(12).toFloat() else 0f).setDuration(160).start()
+        }
         setOnClickListener { openItem(x) }
     }
 
@@ -4613,7 +4708,9 @@ class MainActivity : Activity() {
                 val pic = (a.banner ?: a.icon).let { it.constantState?.newDrawable(resources) ?: it }
                 addView(ImageView(context).apply { setImageDrawable(pic); scaleType = ImageView.ScaleType.CENTER_CROP }, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
                 contentDescription = a.label
-                glow(this, 12, 1.12f)
+                // in focus it rises a little and glows in its own colour (its icon's), inside the gold frame
+                glow(this, 12, 1.12f, rise = 5)
+                if (Build.VERSION.SDK_INT >= 28) (cachedAccent(a) ?: 0xFFE8C26A.toInt()).let { c -> outlineSpotShadowColor = c; outlineAmbientShadowColor = c }
                 setOnClickListener { launch(a) }
             }
         }
@@ -4623,7 +4720,8 @@ class MainActivity : Activity() {
             clip(this, 12)
             addView(txt("+", 26f, bold = true).apply { gravity = Gravity.CENTER; setTextColor(0xFFF6E7C1.toInt()) })
             contentDescription = getString(R.string.dash_add)
-            glow(this, 12, 1.12f)
+            glow(this, 12, 1.12f, rise = 5)
+            if (Build.VERSION.SDK_INT >= 28) { outlineSpotShadowColor = 0xFFE8C26A.toInt(); outlineAmbientShadowColor = 0xFFE8C26A.toInt() }
             setOnClickListener { unlock { showPanel(); pickRailApps() } }
         }
         tiles.forEach { dock.addView(it, LinearLayout.LayoutParams(dp(50), dp(50)).apply { setMargins(dp(6), 0, dp(6), 0) }) }
@@ -5640,7 +5738,7 @@ class MainActivity : Activity() {
         /** Settings groups: name, a hint of what's in it, and its settings (positions in renderSettings' list) in show order. */
         val SETTINGS_GROUPS = listOf(
             Triple(R.string.ouswis_group, R.string.ouswis_hint, listOf(VERSION_ROW, XTREAM_ROW, OUSWIS_REFRESH_ROW, KEYS_ROW)),
-            Triple(R.string.look, R.string.look_hint, listOf(LANG_ROW, 1, 2, 3, 4, 5)),
+            Triple(R.string.look, R.string.look_hint, listOf(LANG_ROW, MOTION_ROW, 1, 2, 3, 4, 5)),
             Triple(R.string.home_screen, R.string.home_screen_hint, listOf(ROWS_ROW, 0, 22, HOME_MUSIC_ROW, BAR_DATES_ROW, 6, 7, 8, 9)),
             Triple(R.string.row_continue, R.string.continue_hint, listOf(PER_APP_ROW, 11, 10)),
             Triple(R.string.weather, R.string.weather_hint, listOf(12, 13, 14)),
@@ -5655,6 +5753,8 @@ class MainActivity : Activity() {
         const val OUSWIS_REFRESH_ROW = 37
         const val KEYS_ROW = 38
         const val VERSION_ROW = 39
+        const val MOTION_ROW = 40
+        const val HERO_GOLD = 0xFFE8C26A.toInt()
         /** The "package" of OUSWIS's own cards (films, series, matches, prayer times). */
         const val OUSWIS_PKG = "io.ouswis.glasstv.rows"
         const val SERIES_SCHEME = "ouswis-series:"

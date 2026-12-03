@@ -416,6 +416,7 @@
     <string name="match_choose_channel">Choose the channel</string>
     <string name="player_hint_live">OK pause/play · ▼ sound and subtitles · Back to leave</string>
     <string name="installed_build">Installed build</string>
+    <string name="home_motion">Home motion</string>
     <string name="player_quality">Quality</string>
     <string name="player_quality_plain">Standard</string>
     <string name="match_unknown_channel">The broadcasting channel for this match has not been determined</string>

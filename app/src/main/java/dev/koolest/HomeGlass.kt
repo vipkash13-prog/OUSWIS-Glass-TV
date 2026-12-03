@@ -24,6 +24,21 @@ internal object HomeBackdrop {
     private var srcW = 1
     private var srcH = 1
     var home: View? = null // the home's root: the picture fills it, centre-cropped
+    // The picture's gentle movement (HomeMotion): its scale about the centre and its shift, so the panes show what is
+    // really behind them while it drifts.
+    private var scale = 1f
+    private var dx = 0f
+    private var dy = 0f
+    private val panes = java.util.Collections.newSetFromMap(java.util.WeakHashMap<HomeGlass, Boolean>())
+
+    fun register(g: HomeGlass) { panes += g }
+
+    /** The picture moved: every pane draws its part again (a few small redraws, ten times a second at most). */
+    fun shift(s: Float, x: Float, y: Float) {
+        if (s == scale && Math.abs(x - dx) < 0.25f && Math.abs(y - dy) < 0.25f) return
+        scale = s; dx = x; dy = y
+        for (p in panes.toList()) p.invalidateSelf()
+    }
 
     fun load(res: Resources, id: Int) {
         if (blurred != null) return
@@ -42,6 +57,8 @@ internal object HomeBackdrop {
         m.reset()
         m.postScale(s * srcW / b.width, s * srcH / b.height)
         m.postTranslate((h.width - srcW * s) / 2f, (h.height - srcH * s) / 2f)
+        if (scale != 1f) m.postScale(scale, scale, h.width / 2f, h.height / 2f)
+        m.postTranslate(dx, dy)
         return true
     }
 }
@@ -59,6 +76,8 @@ internal class HomeGlass(private val radius: Float, private val density: Float, 
     private val sheen = Paint(Paint.ANTI_ALIAS_FLAG)
     private val glow = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val rim = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+
+    init { HomeBackdrop.register(this) }
 
     override fun onBoundsChange(b: android.graphics.Rect) {
         r.set(b)
@@ -107,4 +126,71 @@ internal class HomeGlass(private val radius: Float, private val density: Float, 
     override fun setColorFilter(cf: ColorFilter?) {}
     @Deprecated("Deprecated in Java")
     override fun getOpacity() = PixelFormat.TRANSLUCENT
+}
+
+/**
+ * The home's gentle movements, all optional (Settings → Look → Motion): the background picture drifts very slowly,
+ * and moves a little against the focus as the remote walks the screen, for a sense of depth. Only the picture moves
+ * (and the panes redraw what is behind them), ten steps a second while drifting: the remote's keys never wait for it.
+ */
+internal class HomeMotion(private val bg: View, private val density: Float, private val paused: () -> Boolean) {
+    private val ui = android.os.Handler(android.os.Looper.getMainLooper())
+    private val t0 = android.os.SystemClock.uptimeMillis()
+    private var on = false
+    private var px = 0f
+    private var py = 0f
+    private var anim: android.animation.ValueAnimator? = null
+
+    private val drift = object : Runnable {
+        override fun run() {
+            if (!paused()) apply()
+            ui.postDelayed(this, 100)
+        }
+    }
+
+    fun setOn(v: Boolean) {
+        on = v
+        ui.removeCallbacks(drift)
+        anim?.cancel()
+        if (v) {
+            bg.scaleX = SCALE; bg.scaleY = SCALE
+            ui.post(drift)
+        } else {
+            px = 0f; py = 0f
+            bg.scaleX = 1f; bg.scaleY = 1f; bg.translationX = 0f; bg.translationY = 0f
+            HomeBackdrop.shift(1f, 0f, 0f)
+        }
+    }
+
+    fun pause() { ui.removeCallbacks(drift); anim?.cancel() }
+    fun resume() { if (on) { ui.removeCallbacks(drift); ui.post(drift) } }
+
+    /** The focus moved to (x, y) of a w × h screen: the picture glides a little the other way. */
+    fun focusAt(x: Float, y: Float, w: Int, h: Int) {
+        if (!on || w <= 0 || h <= 0) return
+        val tx = -(x / w - 0.5f) * 2 * PARALLAX_X * density
+        val ty = -(y / h - 0.5f) * 2 * PARALLAX_Y * density
+        val fx = px; val fy = py
+        anim?.cancel()
+        anim = android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = 700
+            interpolator = android.view.animation.DecelerateInterpolator(1.6f)
+            addUpdateListener { a -> val f = a.animatedValue as Float; px = fx + (tx - fx) * f; py = fy + (ty - fy) * f; apply() }
+            start()
+        }
+    }
+
+    private fun apply() {
+        val t = (android.os.SystemClock.uptimeMillis() - t0) / 1000.0
+        val x = (Math.sin(2 * Math.PI * t / 47) * DRIFT_X * density).toFloat() + px
+        val y = (Math.sin(2 * Math.PI * t / 31) * DRIFT_Y * density).toFloat() + py
+        bg.translationX = x; bg.translationY = y
+        HomeBackdrop.shift(SCALE, x, y)
+    }
+
+    private companion object {
+        const val SCALE = 1.08f        // room at the edges for the movement: nothing past the picture ever shows
+        const val DRIFT_X = 8f; const val DRIFT_Y = 5f
+        const val PARALLAX_X = 14f; const val PARALLAX_Y = 7f
+    }
 }
