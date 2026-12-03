@@ -4475,11 +4475,12 @@ class MainActivity : Activity() {
 
     /**
      * The next (+1) or the previous (-1) title in the same frame: the shown one slides out, the new one slides in
-     * from the other side (a fifth of a second each way); keys pressed meanwhile wait for it.
+     * from the other side (a fifth of a second each way).
      */
     private fun heroTurn(step: Int, size: Int) {
-        if (heroSliding) return
         val hero = findViewById<FrameLayout>(R.id.dashHero) ?: return
+        // a key during a slide (or the 9-second turn) never gets lost: the slide in progress ends where it is
+        if (heroSliding) { hero.findViewWithTag<View>("heroSlide")?.animate()?.cancel(); heroSliding = false }
         val old = hero.findViewWithTag<View>("heroSlide")
         heroAt = (heroAt + step + size) % size
         if (old == null || old.width == 0) { dashHero(); return }
