@@ -4732,7 +4732,7 @@ class MainActivity : Activity() {
         items.forEachIndexed { i, item ->
             val card = if (item is XItem) posterCard(item) else matchCard(item as Match)
             if (i == 0) card.id = R.id.dashFirst // Down from the featured spot lands here, not on the dock
-            row.addView(card, LinearLayout.LayoutParams(if (item is XItem) dp(90) else dp(180), if (item is XItem) dp(150) else dp(100)).apply { if (i > 0) leftMargin = dp(12) })
+            row.addView(card, LinearLayout.LayoutParams(if (item is XItem) dp(90) else dp(180), if (item is XItem) dp(156) else dp(100)).apply { if (i > 0) leftMargin = dp(12) })
         }
         if (hadFocus) firstDashItem()?.requestFocus()
     }
@@ -4756,7 +4756,8 @@ class MainActivity : Activity() {
         }
         picture.addView(watch, FrameLayout.LayoutParams(MATCH_PARENT, dp(18), Gravity.BOTTOM).apply { setMargins(dp(4), 0, dp(4), dp(4)) })
         addView(picture, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
-        addView(txt(Titles.arabicName(x.name), 8.5f, bold = true, alpha = 0.92f).apply { gravity = Gravity.CENTER; setPadding(dp(2), dp(3), dp(2), 0) }, LinearLayout.LayoutParams(MATCH_PARENT, dp(14)))
+        // the name under the picture, clear of the gold frame drawn round the card in focus
+        addView(txt(Titles.arabicName(x.name), 8.5f, bold = true, alpha = 0.92f).apply { gravity = Gravity.CENTER; setPadding(dp(6), dp(3), dp(6), dp(6)) }, LinearLayout.LayoutParams(MATCH_PARENT, dp(21)))
         contentDescription = x.name
         // in focus: a warm golden-red light round the picture, as on the design
         if (Build.VERSION.SDK_INT >= 28) { picture.outlineSpotShadowColor = 0xFFFF5A3C.toInt(); picture.outlineAmbientShadowColor = 0xFFE8C26A.toInt() }
