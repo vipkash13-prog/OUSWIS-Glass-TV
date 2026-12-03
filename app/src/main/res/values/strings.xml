@@ -422,4 +422,6 @@
     <string name="match_not_in_subscription">Not in your subscription</string>
     <string name="match_channel_expected">%1$s (expected)</string>
     <string name="match_rights_channel">Rights holder: %1$s</string>
+    <string name="row_matches_card">Matches</string>
+    <string name="match_upcoming">Upcoming</string>
 </resources>

@@ -433,4 +433,6 @@
     <string name="match_not_in_subscription">غير موجودة في اشتراكك</string>
     <string name="match_channel_expected">%1$s (متوقعة)</string>
     <string name="match_rights_channel">القناة صاحبة الحقوق: %1$s</string>
+    <string name="row_matches_card">المباريات</string>
+    <string name="match_upcoming">قادمة</string>
 </resources>

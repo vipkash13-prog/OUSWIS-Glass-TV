@@ -422,4 +422,6 @@
     <string name="match_not_in_subscription">Absente de votre abonnement</string>
     <string name="match_channel_expected">%1$s (prévue)</string>
     <string name="match_rights_channel">Détenteur des droits : %1$s</string>
+    <string name="row_matches_card">Matchs</string>
+    <string name="match_upcoming">À venir</string>
 </resources>

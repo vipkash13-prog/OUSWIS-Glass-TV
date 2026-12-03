@@ -31,4 +31,5 @@
     <item name="dashBuild" type="id" />
     <item name="dashMatch1" type="id" />
     <item name="dashMatch2" type="id" />
+    <item name="dashMatch3" type="id" />
 </resources>
