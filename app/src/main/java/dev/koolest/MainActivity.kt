@@ -4082,7 +4082,7 @@ class MainActivity : Activity() {
     }
 
     private var heroShown: String? = null
-    private val heroArt = java.util.concurrent.ConcurrentHashMap<String, String>() // a title's wide backdrop from its page
+    private val heroWide = java.util.concurrent.ConcurrentHashMap<String, String>() // a title's wide backdrop from its page
     private var heroIds = ""
 
     /** Rebuilds the featured spot only when what it shows changed, keeping focus in it if it was there. */
@@ -4125,7 +4125,7 @@ class MainActivity : Activity() {
         hero.addView(bg, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         val acc = xtream()
         posterIo.execute {
-            val wide = x.backdrop.ifEmpty { heroArt.getOrPut(x.id + x.series) { acc?.let { a -> try { Xtream.backdrop(a, x.id, x.series) } catch (e: Exception) { "" } }.orEmpty() } }
+            val wide = x.backdrop.ifEmpty { heroWide.getOrPut(x.id + x.series) { acc?.let { a -> try { Xtream.backdrop(a, x.id, x.series) } catch (e: Exception) { "" } }.orEmpty() } }
             var b: Bitmap? = null
             for (url in listOf(wide, x.image)) {
                 if (url.isEmpty()) continue
