@@ -4080,7 +4080,10 @@ class MainActivity : Activity() {
     private fun firstDashItem(): View? = findViewById<LinearLayout>(R.id.dashRow)?.getChildAt(0)
 
     /** Where focus starts and where Back and Home return: the featured spot's play button, else the Home section. */
-    private fun dashHome(): View? = findViewById<View>(R.id.dashPlay)?.takeIf { it.isShown } ?: findViewById(R.id.dashMenu)
+    private fun dashHome(): View? = findViewById<View>(R.id.dashPlay)?.takeIf { it.isShown }
+        ?: firstDashItem()?.takeIf { it.isShown && it.isFocusable }
+        ?: findViewById<View>(R.id.dashWeather)?.takeIf { it.isShown } // high on the screen, so every arrow has somewhere to go
+        ?: findViewById(R.id.dashMenu)
 
     private val clockTick = object : Runnable {
         override fun run() {
