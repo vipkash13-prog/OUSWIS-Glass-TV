@@ -4115,11 +4115,11 @@ class MainActivity : Activity() {
         // as on the design, one column: the city, a large icon, the temperature large, the sky in words
         card.addView(txt(cityName(prefs), 11.5f, bold = true, alpha = 0.95f).apply { gravity = Gravity.CENTER })
         card.addView(ImageView(this).apply { setImageResource(weatherIcon(code, prefs.getBoolean("wx_day", true))); bob(this) },
-            LinearLayout.LayoutParams(dp(50), dp(50)).apply { topMargin = dp(1) })
-        card.addView(txt(String.format(Locale.US, "%d°C", Math.round(prefs.getFloat("wx_temp", 0f))), 24f).apply {
+            LinearLayout.LayoutParams(dp(40), dp(40)))
+        card.addView(txt(String.format(Locale.US, "%d°C", Math.round(prefs.getFloat("wx_temp", 0f))), 22f).apply {
             gravity = Gravity.CENTER; textDirection = View.TEXT_DIRECTION_LTR; setTextColor(0xFFF6E7C1.toInt()); includeFontPadding = false
         })
-        card.addView(txt(weatherWord(this, code), 11f, alpha = 0.92f).apply { gravity = Gravity.CENTER; setPadding(0, dp(3), 0, 0) })
+        card.addView(txt(weatherWord(this, code), 11f, alpha = 0.92f).apply { gravity = Gravity.CENTER; setPadding(0, dp(1), 0, 0) })
     }
 
     /** A card's title, as on the design: centred, light gold, a thin line under it. */
@@ -4550,6 +4550,7 @@ class MainActivity : Activity() {
                     }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
                     addView(txt(if (live) "${m.homeScore} - ${m.awayScore}" else (if (at.toLocalDate() == today) "" else dayLabel(at) + " ") + clock(at.hour * 60 + at.minute),
                         if (live) 17f else 14f, bold = true).apply {
+                        gravity = Gravity.CENTER // in the middle under the state, as on the design
                         setTextColor(0xFFF6E7C1.toInt()); textDirection = View.TEXT_DIRECTION_RTL; setPadding(0, dp(2), 0, 0)
                         if (live) textDirection = View.TEXT_DIRECTION_LTR
                     })
