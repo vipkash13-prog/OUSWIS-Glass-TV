@@ -4718,25 +4718,24 @@ class MainActivity : Activity() {
                     gravity = Gravity.CENTER_HORIZONTAL
                     // as on the design: the state small above (red «مباشر», or «قادمة»), the score (or the time) large
                     // under it, and the channel under that (the card is narrow and tall now: a line each)
-                    // the state as the design's badge: «مباشر» in a red-framed pill, «قادمة» in gold
-                    addView(txt(getString(if (live) R.string.match_live else R.string.match_upcoming), 9f, bold = true).apply {
+                    // the state (red «مباشر» or gold «قادمة») and the channel on one line, the time or score large under it
+                    addView(txt("", 9f, bold = true).apply {
                         gravity = Gravity.CENTER
-                        if (live) {
-                            setTextColor(0xFFFF6B7A.toInt())
-                            background = GradientDrawable().apply { cornerRadius = dp(6).toFloat(); setColor(0x33FF2D46); setStroke(dp(1), 0xFFFF3B53.toInt()) }
-                            setPadding(dp(7), 0, dp(7), dp(1))
-                        } else setTextColor(0xFFF3D9A4.toInt())
-                    }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
+                        textDirection = View.TEXT_DIRECTION_RTL
+                        val status = getString(if (live) R.string.match_live else R.string.match_upcoming)
+                        val ch = channelLabel(m)
+                        text = android.text.SpannableString(if (ch.isEmpty()) status else "$status · $ch").apply {
+                            setSpan(android.text.style.ForegroundColorSpan(if (live) 0xFFFF5A6E.toInt() else 0xFFF3D9A4.toInt()), 0, status.length, 0)
+                            if (ch.isNotEmpty()) setSpan(android.text.style.ForegroundColorSpan(0xFFD8C8FF.toInt()), status.length, length, 0)
+                        }
+                    }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
                     addView(txt(if (live) "${m.homeScore} - ${m.awayScore}" else (if (at.toLocalDate() == today) "" else dayLabel(at) + " ") + clock(at.hour * 60 + at.minute),
                         if (live) 14.5f else 13.5f, bold = true).apply {
                         gravity = Gravity.CENTER // in the middle under the state, as on the design
                         setTextColor(0xFFF6E7C1.toInt()); textDirection = View.TEXT_DIRECTION_RTL; setPadding(0, dp(1), 0, 0)
                         if (live) textDirection = View.TEXT_DIRECTION_LTR
                     }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-                    channelLabel(m).takeIf { it.isNotEmpty() }?.let { ch ->
-                        addView(txt(ch, 8.5f, bold = true).apply { gravity = Gravity.CENTER; setTextColor(0xFFD8C8FF.toInt()) }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-                    }
-                }, LinearLayout.LayoutParams(dp(76), WRAP_CONTENT))
+                }, LinearLayout.LayoutParams(dp(150), WRAP_CONTENT))
                 addView(side(m.away, m.awayLogo), LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
             }, LinearLayout.LayoutParams(MATCH_PARENT, dp(43)))
         }
@@ -4824,13 +4823,13 @@ class MainActivity : Activity() {
             clip(this, 10)
             addView(ImageView(context).apply { scaleType = ImageView.ScaleType.CENTER_CROP; loadArgb(this, x.image, dp(120)) }, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         }
-        val watch = txt(getString(R.string.dash_watch), 8f, bold = true).apply {
+        val watch = txt(getString(R.string.dash_watch), 6.5f, bold = true).apply {
             gravity = Gravity.CENTER
             background = frame(9) // the design's glass pill with its gold edge
             setTextColor(0xFFF6E7C1.toInt())
             visibility = View.GONE
         }
-        picture.addView(watch, FrameLayout.LayoutParams(MATCH_PARENT, dp(18), Gravity.BOTTOM).apply { setMargins(dp(4), 0, dp(4), dp(4)) })
+        picture.addView(watch, FrameLayout.LayoutParams(MATCH_PARENT, dp(15), Gravity.BOTTOM).apply { setMargins(dp(2), 0, dp(2), dp(3)) })
         addView(picture, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
         // the name under the picture, clear of the gold frame drawn round the card in focus
         addView(txt(Titles.arabicName(x.name), 7.5f, bold = true, alpha = 0.92f).apply { gravity = Gravity.CENTER; setPadding(dp(5), dp(2), dp(5), dp(4)) }, LinearLayout.LayoutParams(MATCH_PARENT, dp(16)))
@@ -4884,8 +4883,8 @@ class MainActivity : Activity() {
                 cornerRadius = dp(11).toFloat(); setStroke(dp(2), 0xFFE8C26A.toInt())
             }
             clip(this, 11)
-            addView(ImageView(context).apply { setImageResource(R.drawable.ic_logo) }, LinearLayout.LayoutParams(px(28), px(28)))
-            addView(txt("OUSWIS", 6.5f, bold = true).apply { gravity = Gravity.CENTER; setPadding(0, dp(1), 0, 0); textDirection = View.TEXT_DIRECTION_LTR })
+            addView(ImageView(context).apply { setImageResource(R.drawable.ic_logo) }, LinearLayout.LayoutParams(px(22), px(22)))
+            addView(txt("OUSWIS", 5.5f, bold = true).apply { gravity = Gravity.CENTER; setPadding(0, dp(1), 0, 0); textDirection = View.TEXT_DIRECTION_LTR })
             contentDescription = "OUSWIS"
             glow(this, 11, 1.12f, rise = 1)
             if (Build.VERSION.SDK_INT >= 28) { outlineSpotShadowColor = 0xFFE8C26A.toInt(); outlineAmbientShadowColor = 0xFFE8C26A.toInt() }
@@ -4914,7 +4913,7 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER
             background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(0x66FFFFFF, 0x33FFFFFF)).apply { cornerRadius = dp(12).toFloat(); setStroke(dp(1), 0x80E8C26A.toInt()) }
             clip(this, 12)
-            addView(txt("+", 26f, bold = true).apply { gravity = Gravity.CENTER; setTextColor(0xFFF6E7C1.toInt()) })
+            addView(txt("+", 17f, bold = true).apply { gravity = Gravity.CENTER; setTextColor(0xFFF6E7C1.toInt()) })
             contentDescription = getString(R.string.dash_add)
             glow(this, 12, 1.12f, rise = 1)
             if (Build.VERSION.SDK_INT >= 28) { outlineSpotShadowColor = 0xFFE8C26A.toInt(); outlineAmbientShadowColor = 0xFFE8C26A.toInt() }
