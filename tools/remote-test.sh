@@ -207,7 +207,8 @@ pass "OUSWIS → Settings opens the settings panel"
 # Arabic is the language list's first choice: Settings → المظهر → اللغة.
 if [ -z "$LOCALE" ]; then
   adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
-  adb shell cat /sdcard/ui.xml | grep -q 'text="مواقيت الصلاة"' || fail "the home is not in Arabic on an English TV"
+  # (the panel was opened from the bottom bar: the page has glided up, the cards are above the screen)
+  adb shell cat /sdcard/ui.xml | grep -q -e 'text="مواقيت الصلاة"' -e 'text="المظهر"' || fail "the app is not in Arabic on an English TV"
   adb shell cat /sdcard/ui.xml | grep -q 'text="المظهر"' || fail "the settings are not in Arabic on an English TV"
   pass "on an English TV the app shows in Arabic (home and settings)"
   key KEYCODE_DPAD_DOWN; key KEYCODE_DPAD_CENTER; sleep 1   # المظهر
