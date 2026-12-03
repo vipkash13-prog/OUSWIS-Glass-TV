@@ -3541,6 +3541,11 @@ class MainActivity : Activity() {
     private var homePage: FrameLayout? = null
     private var pageOff = 0
     private var pageAnim: android.animation.ValueAnimator? = null
+    private fun isInside(v: View, group: View): Boolean {
+        var p: Any? = v
+        while (p is View) { if (p === group) return true; p = p.parent }
+        return false
+    }
 
     /** The page glides (a quarter second) just enough to show the item in focus whole; nothing moves if it shows. */
     private fun pageFollow(f: View) {
@@ -3553,8 +3558,13 @@ class MainActivity : Activity() {
         page.offsetDescendantRectToMyCoords(f, r)
         val screen = dash.height
         var off = pageOff
-        if (r.top < off) off = r.top - dp(12)
-        if (r.bottom > off + screen) off = r.bottom - screen + dp(12)
+        // the posters and the bottom bar: the page's foot, so a poster grown in focus and the bar both show whole
+        val low = findViewById<View>(R.id.dashRowScroll)?.let { isInside(f, it) } == true || findViewById<View>(R.id.dashDock)?.let { isInside(f, it) } == true
+        if (low) off = Int.MAX_VALUE
+        else {
+            if (r.top < off) off = r.top - dp(12)
+            if (r.bottom > off + screen) off = r.bottom - screen + dp(12)
+        }
         off = off.coerceIn(0, maxOf(0, page.height - screen))
         if (off == pageOff) return
         val from = pageOff
@@ -4259,7 +4269,7 @@ class MainActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
             addView(ImageView(context).apply { setImageResource(R.drawable.prayer_mosque); scaleType = ImageView.ScaleType.FIT_CENTER },
-                LinearLayout.LayoutParams(MATCH_PARENT, dp(104)))
+                LinearLayout.LayoutParams(MATCH_PARENT, dp(90)))
             addView(txt(getString(R.string.prayer_named, prayerNames[next], clock(times[next])), 15f, bold = true).apply {
                 gravity = Gravity.CENTER; setTextColor(0xFFF6D58E.toInt()); setPadding(0, dp(2), 0, 0)
             }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
