@@ -3992,7 +3992,7 @@ class MainActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             background = cardGlass()
             clip(this, 11)
-            setPadding(dp(6), dp(2), dp(6), dp(6))
+            setPadding(dp(6), 0, dp(6), dp(3))
         }, at(602, 74, 205, 148))
 
         // The large featured spot: the newest films and series of the subscription, by their Arabic name.
@@ -4411,16 +4411,20 @@ class MainActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.RIGHT // the right edge, whatever the text's direction (the meta line sat in the middle)
             val shownName = shownName(x)
-            addView(txt(shownName, if (shownName.length > 28) 17f else 20f, bold = true).apply {
+            addView(txt(shownName, if (shownName.length > 28) 15f else 18f, bold = true).apply {
                 gravity = Gravity.RIGHT; setTextColor(Color.WHITE); setShadowLayer(dp(6).toFloat(), 0f, dp(2).toFloat(), 0xAA000000.toInt())
             })
             val meta = listOfNotNull(getString(if (x.series) R.string.dash_series_one else R.string.dash_movie_one), x.year.takeIf { it.isNotEmpty() },
                 x.rating.takeIf { it.isNotEmpty() }?.let { "★ $it" }).joinToString(getString(R.string.sep))
-            addView(txt(meta, 12f).apply { gravity = Gravity.RIGHT; setTextColor(0xFFF3D9A4.toInt()); setPadding(0, dp(2), 0, 0) }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-            // the design's Watch now (OK anywhere on the card plays the title)
-            addView(txt(getString(R.string.dash_watch), 11f, bold = true).apply {
-                gravity = Gravity.CENTER; setTextColor(0xFFF6E7C1.toInt()); background = frame(9); setPadding(dp(14), 0, dp(14), 0)
-            }, LinearLayout.LayoutParams(WRAP_CONTENT, dp(24)).apply { topMargin = dp(5) })
+            // the type line, and beside it the design's Watch now (OK anywhere on the card plays the title)
+            addView(LinearLayout(context).apply {
+                gravity = Gravity.CENTER_VERTICAL
+                layoutDirection = View.LAYOUT_DIRECTION_RTL
+                addView(txt(meta, 11.5f).apply { setTextColor(0xFFF3D9A4.toInt()) })
+                addView(txt(getString(R.string.dash_watch), 10.5f, bold = true).apply {
+                    gravity = Gravity.CENTER; setTextColor(0xFFF6E7C1.toInt()); background = frame(9); setPadding(dp(12), 0, dp(12), 0)
+                }, LinearLayout.LayoutParams(WRAP_CONTENT, dp(22)).apply { marginStart = dp(12) })
+            }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { topMargin = dp(5) })
         }, FrameLayout.LayoutParams(dp(460), WRAP_CONTENT, Gravity.END or Gravity.CENTER_VERTICAL).apply { rightMargin = dp(20) })
         // The whole card is the button: OK plays the title; Right slides in the next title, Left the one before.
         hero.addView(FrameLayout(this).apply {
@@ -4459,8 +4463,9 @@ class MainActivity : Activity() {
             dashHero()
             val now = hero.findViewWithTag<View>("heroSlide")
             if (now == null) { heroSliding = false; return@withEndAction }
-            now.translationX = -dir * w; now.alpha = 0f
-            now.animate().translationX(0f).alpha(1f).setDuration(220).setInterpolator(EMPH).withEndAction { heroSliding = false }.start()
+            now.translationX = -dir * w
+            now.animate().translationX(0f).setDuration(220).setInterpolator(EMPH).withEndAction { heroSliding = false }.start()
+            ui.postDelayed({ now.translationX = 0f; now.alpha = 1f }, 600) // in place whatever stopped the slide
         }.start()
     }
     private var heroSliding = false
@@ -4675,7 +4680,7 @@ class MainActivity : Activity() {
                 fun side(name: String, logo: String) = LinearLayout(context).apply {
                     gravity = Gravity.CENTER
                     orientation = LinearLayout.VERTICAL
-                    addView(ImageView(context).apply { loadArgb(this, logo, dp(56)) }, LinearLayout.LayoutParams(dp(26), dp(26)))
+                    addView(ImageView(context).apply { loadArgb(this, logo, dp(48)) }, LinearLayout.LayoutParams(dp(23), dp(23)))
                     addView(txt(name, 9f, bold = true).apply { gravity = Gravity.CENTER; setPadding(dp(1), dp(2), dp(1), 0) })
                 }
                 addView(side(m.home, m.homeLogo), LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
@@ -4694,7 +4699,7 @@ class MainActivity : Activity() {
                         } else setTextColor(0xFFF3D9A4.toInt())
                     }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
                     addView(txt(if (live) "${m.homeScore} - ${m.awayScore}" else (if (at.toLocalDate() == today) "" else dayLabel(at) + " ") + clock(at.hour * 60 + at.minute),
-                        if (live) 16f else 14f, bold = true).apply {
+                        if (live) 14.5f else 13.5f, bold = true).apply {
                         gravity = Gravity.CENTER // in the middle under the state, as on the design
                         setTextColor(0xFFF6E7C1.toInt()); textDirection = View.TEXT_DIRECTION_RTL; setPadding(0, dp(1), 0, 0)
                         if (live) textDirection = View.TEXT_DIRECTION_LTR
@@ -4704,7 +4709,7 @@ class MainActivity : Activity() {
                     }
                 }, LinearLayout.LayoutParams(dp(76), WRAP_CONTENT))
                 addView(side(m.away, m.awayLogo), LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-            }, LinearLayout.LayoutParams(MATCH_PARENT, dp(46)))
+            }, LinearLayout.LayoutParams(MATCH_PARENT, dp(43)))
         }
         // two matches show whole; the focused one is always scrolled into view
         card.addView(object : android.widget.ScrollView(this) {
@@ -4729,7 +4734,7 @@ class MainActivity : Activity() {
             contentDescription = getString(R.string.dash_watch) + " · " + shown[0].home + " × " + shown[0].away
             glow(this, 10, 1.05f)
             setOnClickListener { openMatch(shown[0]) }
-        }, LinearLayout.LayoutParams(dp(110), dp(20)).apply { gravity = Gravity.CENTER_HORIZONTAL; topMargin = dp(2) })
+        }, LinearLayout.LayoutParams(dp(110), dp(20)).apply { gravity = Gravity.CENTER_HORIZONTAL; topMargin = dp(1) })
         if (hadFocus) (focusedKey?.let { card.findViewWithTag<View>(it) } ?: card.findViewById<View>(R.id.dashMatch1) ?: dashHome())?.requestFocus()
     }
     private var matchesShown = ""
