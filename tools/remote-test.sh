@@ -178,6 +178,10 @@ echo "bottom bar tiles:"; echo "$sizes"
 # (one pixel apart at most: the bar's width shared out in whole pixels)
 echo "$sizes" | awk '{split($2,d,"x"); if(NR==1){a=d[1];b=d[1];h=d[2]} if(d[1]<a)a=d[1]; if(d[1]>b)b=d[1]; if(d[2]!=h)bad=1} END{exit (bad||b-a>1)}' || fail "the bottom bar's tiles are not all the same size"
 pass "the bottom bar's $(echo "$sizes" | wc -l) tiles are all the same size"
+adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
+adb shell cat /sdcard/ui.xml | grep -q -e 'content-desc="الأفلام"' -e 'content-desc="المسلسلات"' -e 'content-desc="التطبيقات"' -e 'content-desc="Films"' -e 'content-desc="Series"' \
+  && fail "the bottom bar still has the Films, Series or Apps tile (only the chosen apps and + belong there)" \
+  || pass "the bottom bar holds only the chosen apps and +"
 # How smoothly the home drew while the remote walked it (motion on): for the record (an emulator's GPU isn't a TV's).
 adb shell dumpsys gfxinfo "$PKG" | grep -E 'Total frames rendered|Janky frames|90th percentile|99th percentile' | sed 's/^/frames: /'
 

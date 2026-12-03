@@ -4683,30 +4683,15 @@ class MainActivity : Activity() {
     /** The dock: All apps, Films, Series, the pinned apps (Settings → Menu apps), and Add. */
     private fun dashDock() {
         val dock = findViewById<LinearLayout>(R.id.dashDock) ?: return
-        val pinned = railApps().mapNotNull { pkg -> apps.firstOrNull { it.pkg == pkg } }.filter { !it.pkg.startsWith(HDMI) }.take(6)
+        // only the apps the viewer picked that are installed on this TV (as on the design), then +
+        val pinned = railApps().mapNotNull { pkg -> apps.firstOrNull { it.pkg == pkg } }.filter { !it.pkg.startsWith(HDMI) }.take(10)
         val key = pinned.joinToString(",") { it.pkg } + apps.size
         if (key == dockKey) return
         dockKey = key
         val hadFocus = dock.hasFocus()
         dock.removeAllViews()
-        fun tile(name: String, icon: Drawable?, fill: IntArray, iconDp: Int = 26, small: Boolean = false, action: () -> Unit) = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, fill).apply { cornerRadius = dp(12).toFloat(); setStroke(dp(1), 0x80E8C26A.toInt()) }
-            clip(this, 12)
-            if (icon != null) addView(ImageView(context).apply { setImageDrawable(icon); scaleType = ImageView.ScaleType.FIT_CENTER }, LinearLayout.LayoutParams(dp(iconDp), dp(iconDp)))
-            addView(txt(name, if (small) 8f else 8.5f, bold = true).apply { gravity = Gravity.CENTER; setPadding(dp(2), dp(1), dp(2), 0) })
-            contentDescription = name
-            glow(this, 12, 1.12f)
-            setOnClickListener { action() }
-        }
-        // the design's dock: dark glass tiles with a gold rim, gold symbols; the apps' own pictures fill theirs
         val violet = intArrayOf(0xE6223563.toInt(), 0xE6121F40.toInt())
-        fun white(res: Int) = getDrawable(res)!!.mutate().apply { setTint(0xFFE8C26A.toInt()) }
         val tiles = ArrayList<View>()
-        tiles += tile(getString(R.string.row_apps), white(R.drawable.rail_apps), violet, iconDp = 20) { openAllApps() }
-        tiles += tile(getString(R.string.dash_movies), white(R.drawable.ic_s_play), violet, iconDp = 20) { setTab("movies") }
-        tiles += tile(getString(R.string.dash_series), white(R.drawable.ic_s_tv), violet, iconDp = 20) { setTab("series") }
         // The pinned apps: the app's own picture (its TV banner, else its icon) fills the whole tile, the size of
         // Films and Series beside it, with its name over a dark shade at the bottom.
         pinned.forEach { a ->
