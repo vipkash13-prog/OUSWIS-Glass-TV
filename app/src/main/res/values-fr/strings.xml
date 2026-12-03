@@ -350,6 +350,9 @@
     <string name="prayer_next">Suivante</string>
     <string name="prayer_in_hm">dans %1$d h %2$02d</string>
     <string name="prayer_in_m">dans %1$d min</string>
+    <string name="wx_hum_wind">Humidité %1$d %% · Vent %2$d km/h</string>
+    <string name="prayer_named">Prière %1$s %2$s</string>
+    <string name="matches_today">Matchs du jour</string>
     <string name="prayer_method">Méthode Umm al-Qura, calculée sur ce téléviseur pour son emplacement (celui de la météo).</string>
     <string name="tomorrow">Demain</string>
     <string name="match_live">En direct</string>

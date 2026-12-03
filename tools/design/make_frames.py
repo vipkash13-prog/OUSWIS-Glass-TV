@@ -1,5 +1,5 @@
 """The design's glass frame (a 2800x2000 picture) as nine-patches: the corners and the gold edge keep their size, the
-middle stretches. card: 16 dp corners at xhdpi; small: 10 dp; *_ring: the same with a clear middle (over pictures)."""
+middle stretches. card: 11 dp corners at xhdpi; small: 10 dp; *_ring: the same with a clear middle (over pictures)."""
 import sys
 from PIL import Image, ImageDraw
 src, out = sys.argv[1], sys.argv[2]
@@ -35,7 +35,7 @@ def ninepatch(img, f, name):
     out_img.save(f"{out}/{name}.9.png", optimize=True)
     print(name, out_img.size, "fixed", fixed)
 
-for name, corner_px in (("frame_card", 32), ("frame_small", 20)):
+for name, corner_px in (("frame_card", 22), ("frame_small", 20)):  # 11 dp and 10 dp corners
     f = corner_px / RADIUS
     sized = crop.resize((int(crop.width * f), int(crop.height * f)), Image.LANCZOS)
     ninepatch(sized, f, name)

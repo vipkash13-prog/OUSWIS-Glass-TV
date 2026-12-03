@@ -34,4 +34,5 @@
     <item name="dashMatch3" type="id" />
     <item name="dashFirst" type="id" />
     <item name="dashMenu" type="id" />
+    <item name="dashMatchWatch" type="id" />
 </resources>

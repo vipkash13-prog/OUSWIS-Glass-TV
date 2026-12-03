@@ -361,6 +361,9 @@
     <string name="prayer_next">القادمة</string>
     <string name="prayer_in_hm">بعد %1$d:%2$02d</string>
     <string name="prayer_in_m">بعد %1$d دقيقة</string>
+    <string name="wx_hum_wind">الرطوبة %1$d٪ · الرياح %2$d كم/س</string>
+    <string name="prayer_named">صلاة %1$s %2$s</string>
+    <string name="matches_today">مباريات اليوم</string>
     <string name="prayer_method">بطريقة أم القرى، محسوبة على هذا التلفاز لموقعه (موقع الطقس نفسه).</string>
     <string name="tomorrow">غداً</string>
     <string name="match_live">مباشر</string>
