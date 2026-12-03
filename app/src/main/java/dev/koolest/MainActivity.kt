@@ -3632,7 +3632,7 @@ class MainActivity : Activity() {
     }
 
     /** The design's glass: a dark blue pane with a thin golden rim. */
-    private fun goldGlass(radius: Int) = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(0xB31A2A52.toInt(), 0xCC0E1A38.toInt())).apply {
+    private fun goldGlass(radius: Int) = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(0xBF101A33.toInt(), 0xD90A1226.toInt())).apply {
         cornerRadius = dp(radius).toFloat()
         setStroke(dp(1), 0x80E8C26A.toInt())
     }
@@ -3700,8 +3700,14 @@ class MainActivity : Activity() {
         content.addView(dash, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         // Koolest's full-screen art layer stays off here: posters (with their own lettering) showed behind the top bar.
         hero.visibility = View.GONE
-        // The approved design: silk waves of blue, gold and red over a navy night, behind everything.
-        dash.addView(WavesView(this), 0, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        // The viewer's chosen picture, fixed behind the whole home (silk waves of blue, gold and red): kept as it was
+        // given (1376 × 768, almost exactly the screen's 16:9), scaled to fill the screen without stretching; at most a
+        // few pixels at its sides fall outside. Nothing else (posters, changing pictures) is drawn behind the home.
+        dash.addView(ImageView(this).apply {
+            setImageResource(R.drawable.home_background)
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            setBackgroundColor(0xFF070F24.toInt())
+        }, 0, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
 
         // Top, centred: the logo, the date (Gregorian and Hijri), and a large clock.
         dash.addView(LinearLayout(this).apply {
