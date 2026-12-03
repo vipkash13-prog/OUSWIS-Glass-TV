@@ -3948,7 +3948,7 @@ class MainActivity : Activity() {
             addView(LinearLayout(context).apply {
                 gravity = Gravity.CENTER // the logo in the middle of the line (the line is the screen's width)
                 layoutDirection = View.LAYOUT_DIRECTION_LTR
-                addView(ImageView(context).apply { setImageResource(R.drawable.ic_logo) }, LinearLayout.LayoutParams(dp(18), dp(18)))
+                addView(ImageView(context).apply { setImageResource(R.drawable.ic_logo) }, LinearLayout.LayoutParams(dp(16), dp(16)))
                 addView(txt("", 12.5f, bold = true).apply {
                     text = android.text.SpannableString("OUSWIS Glass TV").apply {
                         setSpan(android.text.style.ForegroundColorSpan(0xCCFFFFFF.toInt()), 7, 15, 0)
@@ -3966,7 +3966,7 @@ class MainActivity : Activity() {
                 // the time as on the design: Latin digits, light and large
                 addView(TextView(context).apply {
                     tag = "clockTime"
-                    textSize = 29f; typeface = dashRegular; setTextColor(0xFFF6E7C1.toInt()); includeFontPadding = false
+                    textSize = 25f; typeface = dashRegular; setTextColor(0xFFF6E7C1.toInt()); includeFontPadding = false
                     setShadowLayer(dp(8).toFloat(), 0f, dp(2).toFloat(), 0x88000000.toInt())
                 })
                 addView(TextView(context).apply {
@@ -3975,7 +3975,7 @@ class MainActivity : Activity() {
                     setPadding(dp(5), 0, 0, dp(3))
                 })
             }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { topMargin = dp(1) })
-        }, FrameLayout.LayoutParams(MATCH_PARENT, px(150)).apply { gravity = Gravity.TOP }) // 0–150, in the middle // the whole width: nothing in it is cut
+        }, FrameLayout.LayoutParams(MATCH_PARENT, px(130)).apply { gravity = Gravity.TOP }) // 0–130, in the middle // the whole width: nothing in it is cut
 
         // The sections, small in the top corner (the design leaves the centre to the clock); the build under them.
         val nav = LinearLayout(this).apply {
@@ -4014,21 +4014,21 @@ class MainActivity : Activity() {
             clip(this, 11)
             glow(this, 11, 1.03f)
             setOnClickListener { unlock { showPanel(); pickCity() } }
-        }, atPx(45, 165, 590, 290))
+        }, atPx(450, 140, 320, 380))
         page.addView(FrameLayout(this).apply {
             id = R.id.dashPrayer
             background = cardGlass()
             clip(this, 11)
             glow(this, 11, 1.03f)
             setOnClickListener { prayerPage() }
-        }, atPx(665, 165, 590, 290))
+        }, atPx(800, 140, 320, 380))
         page.addView(LinearLayout(this).apply {
             id = R.id.dashMatches
             orientation = LinearLayout.VERTICAL
             background = cardGlass()
             clip(this, 11)
             setPadding(dp(6), 0, dp(6), dp(3))
-        }, atPx(1285, 165, 590, 290))
+        }, atPx(1150, 140, 320, 380))
 
         // The large featured spot: the newest films and series of the subscription, by their Arabic name.
         // as on the design, the titles before and after it peek in at its sides
@@ -4037,17 +4037,17 @@ class MainActivity : Activity() {
         page.addView(ImageView(this).apply {
             tag = "heroGlow"
             scaleType = ImageView.ScaleType.FIT_XY
-            setImageBitmap(softGlow(px(920) / 4, px(370) / 4, px(24) / 4f))
+            setImageBitmap(softGlow(px(840) / 4, px(340) / 4, px(24) / 4f))
             imageTintList = android.content.res.ColorStateList.valueOf(HERO_GOLD)
             alpha = 0.75f
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-        }, atPx(500, 455, 920, 370))
+        }, atPx(540, 515, 840, 340))
         page.addView(FrameLayout(this).apply {
             id = R.id.dashHero
             background = getDrawable(R.drawable.hero_frame) // the viewer's wide glass frame, its gold edge glowing
             foreground = getDrawable(R.drawable.hero_frame_ring) // the same edge over the title's picture
             clipChildren = true
-        }, atPx(520, 475, 880, 330))
+        }, atPx(560, 535, 800, 300))
 
         // The posters: the one in focus grows and shows «مشاهدة الآن».
         page.addView(txt("", 11.5f, bold = true).apply { id = R.id.dashRowTitle; visibility = View.GONE }, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
@@ -4057,12 +4057,12 @@ class MainActivity : Activity() {
             isHorizontalScrollBarEnabled = false
             clipToPadding = false
             clipChildren = false
-            setPadding(px(60), px(6), px(60), px(6))
+            setPadding(px(10), px(4), px(10), px(4))
             // from the right in Arabic, under the featured spot's text
             layoutDirection = View.LAYOUT_DIRECTION_LOCALE
             addView(LinearLayout(context).apply { id = R.id.dashRow; clipChildren = false; clipToPadding = false; gravity = Gravity.CENTER_VERTICAL })
-        }, atPx(0, 820, 1920, 165))
-        page.addView(txt("", 13f, alpha = 0.8f, lines = 2).apply { id = R.id.dashRowEmpty; gravity = Gravity.CENTER; visibility = View.GONE }, atPx(80, 860, 1760, 80))
+        }, atPx(450, 850, 1020, 150))
+        page.addView(txt("", 13f, alpha = 0.8f, lines = 2).apply { id = R.id.dashRowEmpty; gravity = Gravity.CENTER; visibility = View.GONE }, atPx(450, 885, 1020, 80))
 
         // Bottom: the favourite apps, large icons, and Add.
         page.addView(LinearLayout(this).apply {
@@ -4071,7 +4071,7 @@ class MainActivity : Activity() {
             background = goldGlass(20)
             setPadding(dp(8), 0, dp(8), 0)
             clipChildren = false
-        }, FrameLayout.LayoutParams(WRAP_CONTENT, px(75)).apply { gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL; topMargin = px(995) })
+        }, FrameLayout.LayoutParams(WRAP_CONTENT, px(65)).apply { gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL; topMargin = px(1005) })
 
         setTab("home", focus = false)
         ui.removeCallbacks(clockTick); ui.post(clockTick)
@@ -4212,23 +4212,15 @@ class MainActivity : Activity() {
         card.contentDescription = weatherWord(this, code)
         // as on the design, one column: the city, the sky's picture large, the temperature large, the sky in words
         card.addView(txt(cityName(prefs), 12f, alpha = 0.95f).apply { gravity = Gravity.CENTER; setTextColor(0xFFF3D9A4.toInt()) })
-        // the card is shorter so all fits one screen: the sky's picture beside the temperature and the sky in words
-        card.addView(LinearLayout(this).apply {
-            gravity = Gravity.CENTER_VERTICAL
-            layoutDirection = View.LAYOUT_DIRECTION_LTR
-            addView(ImageView(context).apply { setImageResource(weatherPicture(code)); bob(this) }, LinearLayout.LayoutParams(dp(70), dp(66)))
-            addView(LinearLayout(context).apply {
-                orientation = LinearLayout.VERTICAL
-                gravity = Gravity.CENTER_HORIZONTAL
-                addView(txt(String.format(Locale.US, "%d°C", Math.round(prefs.getFloat("wx_temp", 0f))), 27f).apply {
-                    gravity = Gravity.CENTER; textDirection = View.TEXT_DIRECTION_LTR; setTextColor(0xFFF6E7C1.toInt()); includeFontPadding = false
-                })
-                addView(txt(weatherWord(this@MainActivity, code), 12.5f, bold = true).apply { gravity = Gravity.CENTER; setPadding(0, dp(3), 0, 0) })
-            }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-        }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { setMargins(dp(10), dp(2), dp(10), 0) })
+        // upright, as the design: the sky's picture on top, the temperature and the sky in words under it
+        card.addView(ImageView(this).apply { setImageResource(weatherPicture(code)); bob(this) }, LinearLayout.LayoutParams(dp(76), dp(70)).apply { topMargin = dp(1) })
+        card.addView(txt(String.format(Locale.US, "%d°C", Math.round(prefs.getFloat("wx_temp", 0f))), 23f).apply {
+            gravity = Gravity.CENTER; textDirection = View.TEXT_DIRECTION_LTR; setTextColor(0xFFF6E7C1.toInt()); includeFontPadding = false
+        })
+        card.addView(txt(weatherWord(this, code), 12f, bold = true).apply { gravity = Gravity.CENTER; setPadding(0, dp(2), 0, 0) })
         // humidity and wind, from the same reading (left out when the service didn't give them)
         val hum = prefs.getInt("wx_hum", -1); val wind = prefs.getFloat("wx_wind", -1f)
-        if (hum >= 0 && wind >= 0) card.addView(txt(String.format(Locale.US, getString(R.string.wx_hum_wind), hum, Math.round(wind)), 10f).apply {
+        if (hum >= 0 && wind >= 0) card.addView(txt(String.format(Locale.US, getString(R.string.wx_hum_wind), hum, Math.round(wind)), 9f).apply {
             gravity = Gravity.CENTER; setTextColor(0xFFF3D9A4.toInt()); setPadding(0, dp(2), 0, 0)
         })
     }
@@ -4300,32 +4292,31 @@ class MainActivity : Activity() {
         val now = java.time.ZonedDateTime.now()
         val left = times[next] + (if (date.isAfter(now.toLocalDate())) 1440 else 0) - (now.hour * 60 + now.minute)
         val near = left in 0..10
-        // Shorter so all fits one screen, as the design's first card: the silver mosque on the left; on the right the
-        // coming prayer and its time in gold, the time left, a line, the day's times (the coming one in a gold frame).
-        card.addView(ImageView(this).apply { setImageResource(R.drawable.prayer_mosque); scaleType = ImageView.ScaleType.FIT_CENTER },
-            FrameLayout.LayoutParams(dp(92), dp(104), Gravity.BOTTOM or Gravity.START).apply { leftMargin = dp(10); bottomMargin = dp(6) })
+        // Upright, as the design: the silver mosque on top, the coming prayer and its time in gold, the time left, a
+        // line, then the day's times (the coming one in a gold frame).
         card.addView(LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            addView(txt(getString(R.string.prayer_named, prayerNames[next], clock(times[next])), 11.5f, bold = true).apply {
+            gravity = Gravity.CENTER_HORIZONTAL
+            addView(ImageView(context).apply { setImageResource(R.drawable.prayer_mosque); scaleType = ImageView.ScaleType.FIT_CENTER }, LinearLayout.LayoutParams(MATCH_PARENT, dp(50)))
+            addView(txt(getString(R.string.prayer_named, prayerNames[next], clock(times[next])), 11f, bold = true).apply {
                 gravity = Gravity.CENTER; setTextColor(0xFFF6D58E.toInt())
             }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
             val leftText = if (left >= 60) String.format(Locale.US, getString(R.string.prayer_in_hm), left / 60, left % 60) else String.format(Locale.US, getString(R.string.prayer_in_m), maxOf(left, 0))
-            addView(txt("$leftText  ›", 9.5f).apply { tag = "prayerLeft"; gravity = Gravity.CENTER; setTextColor(0xFFF3D9A4.toInt()); setPadding(0, dp(1), 0, 0) },
-                LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-            addView(View(context).apply { setBackgroundColor(0x55E8C26A) }, LinearLayout.LayoutParams(MATCH_PARENT, dp(1)).apply { setMargins(dp(8), dp(3), dp(8), dp(2)) })
+            addView(txt("$leftText  ›", 9f).apply { tag = "prayerLeft"; gravity = Gravity.CENTER; setTextColor(0xFFF3D9A4.toInt()) }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+            addView(View(context).apply { setBackgroundColor(0x55E8C26A) }, LinearLayout.LayoutParams(MATCH_PARENT, dp(1)).apply { setMargins(dp(12), dp(2), dp(12), dp(1)) })
             for (i in listOf(0, 2, 3, 4, 5)) { // الفجر، الظهر، العصر، المغرب، العشاء
                 val on = i == next
                 addView(LinearLayout(context).apply {
                     gravity = Gravity.CENTER_VERTICAL
                     layoutDirection = View.LAYOUT_DIRECTION_LOCALE // the name first as the language reads, the time after it
                     setPadding(dp(6), 0, dp(6), 0)
-                    if (on) background = GradientDrawable().apply { cornerRadius = dp(8).toFloat(); setColor(if (near) 0x55E8C26A else 0x33E8C26A); setStroke(dp(1), 0xCCE8C26A.toInt()) }
+                    if (on) background = GradientDrawable().apply { cornerRadius = dp(7).toFloat(); setColor(if (near) 0x55E8C26A else 0x33E8C26A); setStroke(dp(1), 0xCCE8C26A.toInt()) }
                     if (on && near) { tag = "prayerNear"; pulse(this) }
-                    addView(txt(prayerNames[i], 10f, bold = on).apply { if (on) setTextColor(0xFFF6D58E.toInt()) }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-                    addView(txt(clock(times[i]), 10f, bold = on).apply { textDirection = View.TEXT_DIRECTION_RTL; if (on) setTextColor(0xFFF6D58E.toInt()) })
-                }, LinearLayout.LayoutParams(MATCH_PARENT, dp(15)))
+                    addView(txt(prayerNames[i], 9.5f, bold = on).apply { if (on) setTextColor(0xFFF6D58E.toInt()) }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+                    addView(txt(clock(times[i]), 9.5f, bold = on).apply { textDirection = View.TEXT_DIRECTION_RTL; if (on) setTextColor(0xFFF6D58E.toInt()) })
+                }, LinearLayout.LayoutParams(MATCH_PARENT, dp(14)).apply { setMargins(dp(8), 0, dp(8), 0) })
             }
-        }, FrameLayout.LayoutParams(dp(176), WRAP_CONTENT, Gravity.TOP or Gravity.END).apply { rightMargin = dp(10); topMargin = dp(29) })
+        }, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.TOP).apply { topMargin = dp(27) })
     }
 
     /** All of today's times, in the settings panel. */
@@ -4454,7 +4445,7 @@ class MainActivity : Activity() {
                     gravity = Gravity.CENTER; setTextColor(0xFFF6E7C1.toInt()); background = frame(9); setPadding(dp(12), 0, dp(12), 0)
                 }, LinearLayout.LayoutParams(WRAP_CONTENT, dp(22)).apply { marginStart = dp(12) })
             }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { topMargin = dp(5) })
-        }, FrameLayout.LayoutParams(px(520), WRAP_CONTENT, Gravity.END or Gravity.CENTER_VERTICAL).apply { rightMargin = px(36) })
+        }, FrameLayout.LayoutParams(px(460), WRAP_CONTENT, Gravity.END or Gravity.CENTER_VERTICAL).apply { rightMargin = px(32) })
         // The whole card is the button: OK plays the title; Right slides in the next title, Left the one before.
         hero.addView(FrameLayout(this).apply {
             id = R.id.dashPlay
@@ -4700,45 +4691,43 @@ class MainActivity : Activity() {
             val live = SiteMatches.liveNow(m, nowMs) // «مباشر» and the score only for a match on now; the others their time
             list.addView(LinearLayout(this).apply {
                 when (i) { 0 -> id = R.id.dashMatch1; 1 -> id = R.id.dashMatch2; 2 -> id = R.id.dashMatch3 }
-                gravity = Gravity.CENTER_VERTICAL
-                layoutDirection = View.LAYOUT_DIRECTION_LTR
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_HORIZONTAL
                 contentDescription = "${m.home} × ${m.away}"
                 tag = m.key
-                setPadding(dp(4), dp(1), dp(4), dp(1)) // the gold frame goes round the text, never over it
+                setPadding(dp(4), dp(2), dp(4), dp(2)) // the gold frame goes round the text, never over it
                 glow(this, 10, 1f)
                 setOnClickListener { openMatch(m) }
+                // upright card: the state (red «مباشر» or gold «قادمة») and the channel on a line of their own, then
+                // the two teams (logo and name) with the time or score large between them
+                addView(txt("", 8.5f, bold = true).apply {
+                    gravity = Gravity.CENTER
+                    textDirection = View.TEXT_DIRECTION_RTL
+                    val status = getString(if (live) R.string.match_live else R.string.match_upcoming)
+                    val ch = channelLabel(m)
+                    text = android.text.SpannableString(if (ch.isEmpty()) status else "$status · $ch").apply {
+                        setSpan(android.text.style.ForegroundColorSpan(if (live) 0xFFFF5A6E.toInt() else 0xFFF3D9A4.toInt()), 0, status.length, 0)
+                        if (ch.isNotEmpty()) setSpan(android.text.style.ForegroundColorSpan(0xFFD8C8FF.toInt()), status.length, length, 0)
+                    }
+                }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
                 fun side(name: String, logo: String) = LinearLayout(context).apply {
                     gravity = Gravity.CENTER
                     orientation = LinearLayout.VERTICAL
-                    addView(ImageView(context).apply { loadArgb(this, logo, dp(48)) }, LinearLayout.LayoutParams(dp(23), dp(23)))
-                    addView(txt(name, 9f, bold = true).apply { gravity = Gravity.CENTER; setPadding(dp(1), dp(2), dp(1), 0) })
+                    addView(ImageView(context).apply { loadArgb(this, logo, dp(48)) }, LinearLayout.LayoutParams(dp(22), dp(22)))
+                    addView(txt(name, 8.5f, bold = true).apply { gravity = Gravity.CENTER; setPadding(dp(1), dp(2), dp(1), 0) })
                 }
-                addView(side(m.home, m.homeLogo), LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
                 addView(LinearLayout(context).apply {
-                    orientation = LinearLayout.VERTICAL
-                    gravity = Gravity.CENTER_HORIZONTAL
-                    // as on the design: the state small above (red «مباشر», or «قادمة»), the score (or the time) large
-                    // under it, and the channel under that (the card is narrow and tall now: a line each)
-                    // the state (red «مباشر» or gold «قادمة») and the channel on one line, the time or score large under it
-                    addView(txt("", 9f, bold = true).apply {
-                        gravity = Gravity.CENTER
-                        textDirection = View.TEXT_DIRECTION_RTL
-                        val status = getString(if (live) R.string.match_live else R.string.match_upcoming)
-                        val ch = channelLabel(m)
-                        text = android.text.SpannableString(if (ch.isEmpty()) status else "$status · $ch").apply {
-                            setSpan(android.text.style.ForegroundColorSpan(if (live) 0xFFFF5A6E.toInt() else 0xFFF3D9A4.toInt()), 0, status.length, 0)
-                            if (ch.isNotEmpty()) setSpan(android.text.style.ForegroundColorSpan(0xFFD8C8FF.toInt()), status.length, length, 0)
-                        }
-                    }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+                    gravity = Gravity.CENTER_VERTICAL
+                    layoutDirection = View.LAYOUT_DIRECTION_LTR
+                    addView(side(m.home, m.homeLogo), LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
                     addView(txt(if (live) "${m.homeScore} - ${m.awayScore}" else (if (at.toLocalDate() == today) "" else dayLabel(at) + " ") + clock(at.hour * 60 + at.minute),
-                        if (live) 14.5f else 13.5f, bold = true).apply {
-                        gravity = Gravity.CENTER // in the middle under the state, as on the design
-                        setTextColor(0xFFF6E7C1.toInt()); textDirection = View.TEXT_DIRECTION_RTL; setPadding(0, dp(1), 0, 0)
-                        if (live) textDirection = View.TEXT_DIRECTION_LTR
-                    }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-                }, LinearLayout.LayoutParams(dp(150), WRAP_CONTENT))
-                addView(side(m.away, m.awayLogo), LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-            }, LinearLayout.LayoutParams(MATCH_PARENT, dp(43)))
+                        if (live) 14f else 12.5f, bold = true).apply {
+                        gravity = Gravity.CENTER
+                        setTextColor(0xFFF6E7C1.toInt()); textDirection = if (live) View.TEXT_DIRECTION_LTR else View.TEXT_DIRECTION_RTL
+                    }, LinearLayout.LayoutParams(dp(62), WRAP_CONTENT))
+                    addView(side(m.away, m.awayLogo), LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+                }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(2) })
+            }, LinearLayout.LayoutParams(MATCH_PARENT, dp(56)))
         }
         // two matches show whole; the focused one is always scrolled into view
         card.addView(object : android.widget.ScrollView(this) {
@@ -4808,7 +4797,7 @@ class MainActivity : Activity() {
         items.forEachIndexed { i, item ->
             val card = if (item is XItem) posterCard(item) else matchCard(item as Match)
             if (i == 0) card.id = R.id.dashFirst // Down from the featured spot lands here, not on the dock
-            row.addView(card, LinearLayout.LayoutParams(if (item is XItem) px(84) else px(250), px(152)).apply { if (i > 0) leftMargin = px(24) })
+            row.addView(card, LinearLayout.LayoutParams(if (item is XItem) px(80) else px(240), px(142)).apply { if (i > 0) leftMargin = px(24) })
         }
         if (hadFocus) firstDashItem()?.requestFocus()
     }
@@ -4884,8 +4873,8 @@ class MainActivity : Activity() {
                 cornerRadius = dp(11).toFloat(); setStroke(dp(2), 0xFFE8C26A.toInt())
             }
             clip(this, 11)
-            addView(ImageView(context).apply { setImageResource(R.drawable.ic_logo) }, LinearLayout.LayoutParams(px(22), px(22)))
-            addView(txt("OUSWIS", 5.5f, bold = true).apply { gravity = Gravity.CENTER; setPadding(0, dp(1), 0, 0); textDirection = View.TEXT_DIRECTION_LTR })
+            addView(ImageView(context).apply { setImageResource(R.drawable.ic_logo) }, LinearLayout.LayoutParams(px(20), px(20)))
+            addView(txt("OUSWIS", 5f, bold = true).apply { gravity = Gravity.CENTER; setPadding(0, dp(1), 0, 0); textDirection = View.TEXT_DIRECTION_LTR })
             contentDescription = "OUSWIS"
             glow(this, 11, 1.12f, rise = 1)
             if (Build.VERSION.SDK_INT >= 28) { outlineSpotShadowColor = 0xFFE8C26A.toInt(); outlineAmbientShadowColor = 0xFFE8C26A.toInt() }
@@ -4914,13 +4903,13 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER
             background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(0x66FFFFFF, 0x33FFFFFF)).apply { cornerRadius = dp(12).toFloat(); setStroke(dp(1), 0x80E8C26A.toInt()) }
             clip(this, 12)
-            addView(txt("+", 17f, bold = true).apply { gravity = Gravity.CENTER; setTextColor(0xFFF6E7C1.toInt()) })
+            addView(txt("+", 15f, bold = true).apply { gravity = Gravity.CENTER; setTextColor(0xFFF6E7C1.toInt()) })
             contentDescription = getString(R.string.dash_add)
             glow(this, 12, 1.12f, rise = 1)
             if (Build.VERSION.SDK_INT >= 28) { outlineSpotShadowColor = 0xFFE8C26A.toInt(); outlineAmbientShadowColor = 0xFFE8C26A.toInt() }
             setOnClickListener { unlock { showPanel(); pickRailApps() } }
         }
-        tiles.forEach { dock.addView(it, LinearLayout.LayoutParams(px(58), px(58)).apply { setMargins(px(8), 0, px(8), 0) }) }
+        tiles.forEach { dock.addView(it, LinearLayout.LayoutParams(px(50), px(50)).apply { setMargins(px(7), 0, px(7), 0) }) }
         if (hadFocus) dock.getChildAt(0)?.requestFocus()
     }
 
