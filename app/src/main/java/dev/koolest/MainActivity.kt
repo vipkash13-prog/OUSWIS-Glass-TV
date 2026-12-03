@@ -3542,6 +3542,7 @@ class MainActivity : Activity() {
     private var heroAt = 0
     private var dockKey: String? = null
     private var rowShown: String? = null
+    @Volatile private var xFetching = false // this screen's own films-and-series fetch is running
     private val navPills = LinkedHashMap<String, TextView>()
 
     private fun xtream(): XtreamAccount? {
@@ -3594,9 +3595,13 @@ class MainActivity : Activity() {
         if (acc == null) {
             OUSWIS_MOVIES = emptyList(); OUSWIS_SERIES = emptyList(); OUSWIS_X_STATE = "none"
             dashHero(); dashRow()
-        } else if (force || now - OUSWIS_X_AT > 6 * 3600_000L) {
+        } else if (force || now - OUSWIS_X_AT > 6 * 3600_000L || (OUSWIS_X_STATE == "loading" && !xFetching)) {
+            // "loading" with no fetch of this screen's own: the screen that started it was closed (the TV going off
+            // and on, or the box changing its display mode, rebuilds the home), its fetch was stopped or its result
+            // went to the old screen, and the state stayed "loading" for six hours. Fetch again.
             OUSWIS_X_AT = now
             OUSWIS_X_STATE = "loading"
+            xFetching = true
             dashHero(); dashRow()
             ouswisIo.execute {
                 var error: Throwable? = null
@@ -3610,10 +3615,13 @@ class MainActivity : Activity() {
                 android.util.Log.i("OUSWIS", "xtream: ${OUSWIS_MOVIES.size} films, ${OUSWIS_SERIES.size} series, $OUSWIS_X_STATE $OUSWIS_X_ERROR")
                 // Show the films and series now: the live channels below can take minutes (or wait on the
                 // matches' lock), and the featured spot and the row stayed on "loading" all that time.
+                xFetching = false
                 ui.post { dashHero(); dashRow() }
                 // The live sports channels and their guides, so a match opens its channel at once.
                 if (OUSWIS_X_STATE == "ok") try { LiveTv.load(acc); resolveMatchChannels() } catch (e: Throwable) { android.util.Log.w("OUSWIS", "live: $e") }
             }
+        } else {
+            dashHero(); dashRow() // a fetch that ended while another screen was showing: show its result here (both skip unchanged rebuilds)
         }
         // The weather (and prayer times) need a place: the IP's, or the city picked in settings.
         if (!prefs.contains("weather")) prefs.edit().putString("weather", "c").apply()
