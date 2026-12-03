@@ -4060,7 +4060,7 @@ class MainActivity : Activity() {
             setPadding(0, 0, 0, 0)
             // from the right in Arabic, under the featured spot's text
             layoutDirection = View.LAYOUT_DIRECTION_LOCALE
-            addView(LinearLayout(context).apply { id = R.id.dashRow; clipChildren = false; clipToPadding = false; gravity = Gravity.CENTER_VERTICAL })
+            addView(LinearLayout(context).apply { id = R.id.dashRow; clipChildren = false; clipToPadding = false; gravity = Gravity.CENTER_VERTICAL; setPadding(px(22), 0, px(22), 0) }) // room for the one in focus to grow inside the screen
         }, atPx(36, 650, 1848, 237))
         page.addView(txt("", 13f, alpha = 0.8f, lines = 2).apply { id = R.id.dashRowEmpty; gravity = Gravity.CENTER; visibility = View.GONE }, atPx(36, 728, 1848, 80))
 
@@ -4213,15 +4213,15 @@ class MainActivity : Activity() {
         // as on the design, one column: the city, the sky's picture large, the temperature large, the sky in words
         card.addView(txt(cityName(prefs), 11f, alpha = 0.95f).apply { gravity = Gravity.CENTER; setTextColor(0xFFF3D9A4.toInt()) })
         // upright, as the design: the sky's picture on top, the temperature and the sky in words under it
-        card.addView(ImageView(this).apply { setImageResource(weatherPicture(code)); bob(this) }, LinearLayout.LayoutParams(dp(54), dp(50)))
+        card.addView(ImageView(this).apply { setImageResource(weatherPicture(code)); bob(this) }, LinearLayout.LayoutParams(dp(50), dp(42)))
         card.addView(txt(String.format(Locale.US, "%d°C", Math.round(prefs.getFloat("wx_temp", 0f))), 19f).apply {
             gravity = Gravity.CENTER; textDirection = View.TEXT_DIRECTION_LTR; setTextColor(0xFFF6E7C1.toInt()); includeFontPadding = false
         })
-        card.addView(txt(weatherWord(this, code), 11f, bold = true).apply { gravity = Gravity.CENTER; setPadding(0, dp(1), 0, 0) })
+        card.addView(txt(weatherWord(this, code), 11f, bold = true).apply { gravity = Gravity.CENTER })
         // humidity and wind, from the same reading (left out when the service didn't give them)
         val hum = prefs.getInt("wx_hum", -1); val wind = prefs.getFloat("wx_wind", -1f)
         if (hum >= 0 && wind >= 0) card.addView(txt(String.format(Locale.US, getString(R.string.wx_hum_wind), hum, Math.round(wind)), 9f).apply {
-            gravity = Gravity.CENTER; setTextColor(0xFFF3D9A4.toInt()); setPadding(0, dp(2), 0, 0)
+            gravity = Gravity.CENTER; setTextColor(0xFFF3D9A4.toInt())
         })
     }
 
@@ -4297,7 +4297,7 @@ class MainActivity : Activity() {
         card.addView(LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
-            addView(ImageView(context).apply { setImageResource(R.drawable.prayer_mosque); scaleType = ImageView.ScaleType.FIT_CENTER }, LinearLayout.LayoutParams(MATCH_PARENT, dp(38)))
+            addView(ImageView(context).apply { setImageResource(R.drawable.prayer_mosque); scaleType = ImageView.ScaleType.FIT_CENTER }, LinearLayout.LayoutParams(MATCH_PARENT, dp(32)))
             addView(txt(getString(R.string.prayer_named, prayerNames[next], clock(times[next])), 10.5f, bold = true).apply {
                 gravity = Gravity.CENTER; setTextColor(0xFFF6D58E.toInt())
             }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
@@ -4733,7 +4733,7 @@ class MainActivity : Activity() {
                     }, LinearLayout.LayoutParams(dp(66), WRAP_CONTENT))
                     addView(side(m.away, m.awayLogo), LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
                 }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(2) })
-            }, LinearLayout.LayoutParams(MATCH_PARENT, dp(51)))
+            }, LinearLayout.LayoutParams(MATCH_PARENT, dp(48)))
         }
         // two matches show whole; the focused one is always scrolled into view
         card.addView(object : android.widget.ScrollView(this) {
@@ -4803,7 +4803,7 @@ class MainActivity : Activity() {
         items.forEachIndexed { i, item ->
             val card = if (item is XItem) posterCard(item) else matchCard(item as Match)
             if (i == 0) card.id = R.id.dashFirst // Down from the featured spot lands here, not on the dock
-            row.addView(card, LinearLayout.LayoutParams(if (item is XItem) px(158) else px(356), px(237)).apply { if (i > 0) leftMargin = px(53) })
+            row.addView(card, LinearLayout.LayoutParams(if (item is XItem) px(158) else px(356), px(237)).apply { if (i > 0) leftMargin = px(47) })
         }
         if (hadFocus) firstDashItem()?.requestFocus()
     }
