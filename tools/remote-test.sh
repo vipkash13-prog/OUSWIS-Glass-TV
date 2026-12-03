@@ -382,8 +382,9 @@ if [ -f test-media.mp4 ]; then
     case " $seen " in *" $(( ev % 4 == 1 ? 0 : ev % 4 )) "*) ;; *) seen="$seen $(( ev % 4 == 1 ? 0 : ev % 4 ))" ;; esac
     [ "$quality" = done ] && [ $(echo $seen | wc -w) -ge 3 ] && break
     # the next match in the row
-    r0=$(rect); adb shell input keyevent KEYCODE_DPAD_RIGHT; sleep 1
-    [ "$(rect)" = "$r0" ] && { adb shell input keyevent KEYCODE_DPAD_LEFT; sleep 1; }
+    # along the row: RIGHT, or LEFT for good once RIGHT goes nowhere (the row runs from the right in Arabic)
+    r0=$(rect); adb shell input keyevent KEYCODE_DPAD_${rowdir:-RIGHT}; sleep 1
+    if [ "$(rect)" = "$r0" ] && [ "${rowdir:-RIGHT}" = RIGHT ]; then rowdir=LEFT; adb shell input keyevent KEYCODE_DPAD_LEFT; sleep 1; fi
     [ "$(rect)" = "$r0" ] && break
     inrow || break
   done
