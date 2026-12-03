@@ -3608,7 +3608,7 @@ class MainActivity : Activity() {
             val inHero = currentFocus?.let { f -> generateSequence(f) { it.parent as? View }.any { it.id == R.id.dashHero } } == true
             // Turns only once the spot shows the current list (a list just arrived starts at its first title).
             val items = heroItems()
-            if (!inHero && items.size > 1 && heroIds == items.joinToString(",") { it.id + it.series }) { heroAt = (heroAt + 1) % items.size; dashHero() }
+            if (!inHero && items.size > 1 && heroIds == items.joinToString(",") { it.id + it.series }) heroTurn(1, items.size)
             ui.postDelayed(this, 9_000L)
         }
     }
@@ -4382,9 +4382,12 @@ class MainActivity : Activity() {
         android.util.Log.i("OUSWIS", "hero: ${x.name} (${heroAt + 1}/${items.size})")
         // The title's picture fills the whole card: its wide backdrop (the list's, else the one its own page in the
         // panel gives), else its poster; never an empty card.
-        // inside the frame's gold edge only (the edge and its glow stay clear of the picture)
-        val bg = ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP; clip(this, 10) }
-        hero.addView(bg, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT).apply { setMargins(dp(7), dp(7), dp(7), dp(7)) })
+        // The title (its picture, its name, Watch now) in one box inside the frame's gold edge, clipped to it: Left and
+        // Right slide it out and the next title in, inside the same frame, which stays still.
+        val box = FrameLayout(this).apply { tag = "heroSlide"; clip(this, 10) }
+        hero.addView(box, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT).apply { setMargins(dp(7), dp(7), dp(7), dp(7)) })
+        val bg = ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
+        box.addView(bg, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         val acc = xtream()
         posterIo.execute {
             val wide = x.backdrop.ifEmpty { heroWide.getOrPut(x.id + x.series) { acc?.let { a -> try { Xtream.backdrop(a, x.id, x.series) } catch (e: Exception) { "" } }.orEmpty() } }
@@ -4401,22 +4404,25 @@ class MainActivity : Activity() {
             }
         }
         // Dark only behind the text (the right, as Arabic reads), so the picture shows across the rest.
-        hero.addView(View(this).apply {
-            background = GradientDrawable(GradientDrawable.Orientation.RIGHT_LEFT, intArrayOf(0xF00B1834.toInt(), 0xB30B1834.toInt(), 0x000B1834, 0x000B1834)).apply { cornerRadius = dp(10).toFloat() }
-        }, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT).apply { setMargins(dp(7), dp(7), dp(7), dp(7)) })
-        hero.addView(LinearLayout(this).apply {
+        box.addView(View(this).apply {
+            background = GradientDrawable(GradientDrawable.Orientation.RIGHT_LEFT, intArrayOf(0xF00B1834.toInt(), 0xB30B1834.toInt(), 0x000B1834, 0x000B1834))
+        }, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        box.addView(LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.RIGHT // the right edge, whatever the text's direction (the meta line sat in the middle)
             val shownName = shownName(x)
-            addView(txt(shownName, if (shownName.length > 28) 17f else 21f, bold = true, lines = 2).apply {
+            addView(txt(shownName, if (shownName.length > 28) 17f else 20f, bold = true).apply {
                 gravity = Gravity.RIGHT; setTextColor(Color.WHITE); setShadowLayer(dp(6).toFloat(), 0f, dp(2).toFloat(), 0xAA000000.toInt())
             })
             val meta = listOfNotNull(getString(if (x.series) R.string.dash_series_one else R.string.dash_movie_one), x.year.takeIf { it.isNotEmpty() },
                 x.rating.takeIf { it.isNotEmpty() }?.let { "★ $it" }).joinToString(getString(R.string.sep))
-            addView(txt(meta, 13f).apply { gravity = Gravity.RIGHT; setTextColor(0xFFF3D9A4.toInt()); setPadding(0, dp(4), 0, 0) }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-        }, FrameLayout.LayoutParams(dp(460), WRAP_CONTENT, Gravity.END or Gravity.CENTER_VERTICAL).apply { rightMargin = dp(26) })
-        // As on the design, the whole card is the button (no separate button, arrow or dots): OK plays the title, and
-        // Left and Right turn to the one before or after it (they peek in at the sides).
+            addView(txt(meta, 12f).apply { gravity = Gravity.RIGHT; setTextColor(0xFFF3D9A4.toInt()); setPadding(0, dp(2), 0, 0) }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+            // the design's Watch now (OK anywhere on the card plays the title)
+            addView(txt(getString(R.string.dash_watch), 11f, bold = true).apply {
+                gravity = Gravity.CENTER; setTextColor(0xFFF6E7C1.toInt()); background = frame(9); setPadding(dp(14), 0, dp(14), 0)
+            }, LinearLayout.LayoutParams(WRAP_CONTENT, dp(24)).apply { topMargin = dp(5) })
+        }, FrameLayout.LayoutParams(dp(460), WRAP_CONTENT, Gravity.END or Gravity.CENTER_VERTICAL).apply { rightMargin = dp(20) })
+        // The whole card is the button: OK plays the title; Right slides in the next title, Left the one before.
         hero.addView(FrameLayout(this).apply {
             id = R.id.dashPlay
             nextFocusDownId = R.id.dashFirst
@@ -4426,13 +4432,38 @@ class MainActivity : Activity() {
             setOnKeyListener { _, code, e ->
                 val step = when (code) { KeyEvent.KEYCODE_DPAD_LEFT -> -1; KeyEvent.KEYCODE_DPAD_RIGHT -> 1; else -> 0 }
                 if (step == 0 || items.size < 2) return@setOnKeyListener false
-                if (e.action == KeyEvent.ACTION_DOWN) { heroAt = (heroAt + step + items.size) % items.size; dashHero() }
+                if (e.action == KeyEvent.ACTION_DOWN) heroTurn(step, items.size)
                 true
             }
         }, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
     }
 
     private fun shownName(x: XItem) = Titles.arabicName(x.name)
+
+    /**
+     * The next (+1) or the previous (-1) title in the same frame: the shown one slides out, the new one slides in
+     * from the other side (a fifth of a second each way); keys pressed meanwhile wait for it.
+     */
+    private fun heroTurn(step: Int, size: Int) {
+        if (heroSliding) return
+        val hero = findViewById<FrameLayout>(R.id.dashHero) ?: return
+        val old = hero.findViewWithTag<View>("heroSlide")
+        heroAt = (heroAt + step + size) % size
+        if (old == null || old.width == 0) { dashHero(); return }
+        // Right: the shown title leaves to the left and the next comes in from the right; Left: the other way
+        val dir = -step
+        val w = old.width * 0.6f
+        heroSliding = true
+        ui.postDelayed({ heroSliding = false }, 700) // never stuck, whatever happens to the animation
+        old.animate().translationX(dir * w).alpha(0f).setDuration(170).setInterpolator(android.view.animation.AccelerateInterpolator()).withEndAction {
+            dashHero()
+            val now = hero.findViewWithTag<View>("heroSlide")
+            if (now == null) { heroSliding = false; return@withEndAction }
+            now.translationX = -dir * w; now.alpha = 0f
+            now.animate().translationX(0f).alpha(1f).setDuration(220).setInterpolator(EMPH).withEndAction { heroSliding = false }.start()
+        }.start()
+    }
+    private var heroSliding = false
 
     /**
      * A match: the channel the Arabic sites (Yallakora, then Filgoal) say carries it, found in the viewer's Xtream

@@ -303,6 +303,15 @@ if [ -f test-media.mp4 ]; then
   # Watch now: our player opens at once (no "Open with"), Arabic sound by default.
   start; sleep 3
   case "$(focus)" in dashPlay*) ;; *) fail "the featured spot's Watch now has no focus ($(focus))" ;; esac
+  # Right slides the next title into the same frame, Left brings the first back; the focus stays on the card
+  n0=$(adb logcat -d -s OUSWIS:I | grep -c 'hero: ')
+  adb shell input keyevent KEYCODE_DPAD_RIGHT; sleep 1.5
+  h2=$(adb logcat -d -s OUSWIS:I | grep -o 'hero: .*' | tail -1)
+  case "$h2" in *"(2/"*) ;; *) fail "Right on the featured spot did not bring the next title ($h2)" ;; esac
+  case "$(focus)" in dashPlay*) ;; *) fail "after Right the focus left the featured spot ($(focus))" ;; esac
+  adb shell input keyevent KEYCODE_DPAD_LEFT; sleep 1.5
+  h1=$(adb logcat -d -s OUSWIS:I | grep -o 'hero: .*' | tail -1)
+  case "$h1" in *"(1/"*) pass "Right and Left turn the featured titles in the same frame ($h2 → $h1)" ;; *) fail "Left did not bring the first title back ($h1)" ;; esac
   r1=$(rect)
   adb shell input keyevent KEYCODE_DPAD_CENTER; sleep 5
   win=$(adb shell dumpsys window | grep -m1 'mCurrentFocus'); echo "after OK: $win"
