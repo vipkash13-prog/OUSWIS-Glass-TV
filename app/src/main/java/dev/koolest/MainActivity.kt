@@ -3664,7 +3664,16 @@ class MainActivity : Activity() {
     }
 
     /** The design's glass: a dark blue pane with a thin golden rim. */
-    private fun goldGlass(radius: Int): android.graphics.drawable.Drawable = HomeGlass(dp(radius).toFloat(), resources.displayMetrics.density)
+    private fun goldGlass(radius: Int): android.graphics.drawable.Drawable = frame(radius)
+
+    /**
+     * The design's own glass frame (the picture the viewer gave, as a nine-patch: its corners and gold edge keep their
+     * size, the middle stretches): its glass filled, or with a clear middle (ring) over a picture. Small corners for
+     * small things (posters, the Watch now pill).
+     */
+    private fun frame(radius: Int, ring: Boolean = false): android.graphics.drawable.Drawable = getDrawable(
+        if (radius >= 14) (if (ring) R.drawable.frame_card_ring else R.drawable.frame_card)
+        else (if (ring) R.drawable.frame_small_ring else R.drawable.frame_small))!!.mutate()
 
     private fun pillBg(radius: Int, on: Boolean) = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
         if (on) intArrayOf(0xFF7C3AED.toInt(), 0xFF4F46E5.toInt()) else intArrayOf(0x00000000, 0x00000000)).apply {
@@ -3816,7 +3825,6 @@ class MainActivity : Activity() {
         }
         content.addView(dash, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         HomeBackdrop.home = dash
-        HomeBackdrop.load(resources, R.drawable.home_background) // its blurred copy, behind every glass pane
         // Koolest's full-screen art layer stays off here: posters (with their own lettering) showed behind the top bar.
         hero.visibility = View.GONE
         // The viewer's chosen picture, fixed behind the whole home (silk waves of blue, gold and red): kept as it was
@@ -3950,6 +3958,7 @@ class MainActivity : Activity() {
         dash.addView(FrameLayout(this).apply {
             id = R.id.dashHero
             background = goldGlass(18)
+            foreground = frame(18, ring = true) // the design's gold edge over the title's picture
             clip(this, 18)
             clipChildren = true
         }, at(50, 270, 860, 110))
@@ -4629,14 +4638,14 @@ class MainActivity : Activity() {
         clipChildren = false
         val picture = FrameLayout(context).apply {
             background = GradientDrawable().apply { cornerRadius = dp(10).toFloat(); setColor(0xFF101A33.toInt()) }
-            foreground = GradientDrawable().apply { cornerRadius = dp(10).toFloat(); setStroke(dp(1), 0xCCE8C26A.toInt()) } // the same thin gold frame on every poster
+            foreground = frame(10, ring = true) // the design's gold frame on every poster
             clip(this, 10)
             addView(ImageView(context).apply { scaleType = ImageView.ScaleType.CENTER_CROP; loadArgb(this, x.image, dp(120)) }, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         }
         val watch = txt(getString(R.string.dash_watch), 8f, bold = true).apply {
             gravity = Gravity.CENTER
-            background = goldPill(9)
-            setTextColor(0xFF1A1406.toInt())
+            background = frame(9) // the design's glass pill with its gold edge
+            setTextColor(0xFFF6E7C1.toInt())
             visibility = View.GONE
         }
         picture.addView(watch, FrameLayout.LayoutParams(MATCH_PARENT, dp(18), Gravity.BOTTOM).apply { setMargins(dp(4), 0, dp(4), dp(4)) })
