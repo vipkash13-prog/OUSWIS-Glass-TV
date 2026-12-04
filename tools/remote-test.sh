@@ -468,7 +468,7 @@ if [ -f test-media.mp4 ]; then
   named=no
   for i in 1 2 3 4 5; do
     d=$(adb shell uiautomator dump /sdcard/ui.xml 2>&1 | tr -d '\r')
-    adb shell cat /sdcard/ui.xml | grep -q "text=\"[^\"]*$chname" && { named=yes; break; }
+    adb shell cat /sdcard/ui.xml | grep -q -e "text=\"[^\"]*$chname" -e "content-desc=\"[^\"]*$chname" && { named=yes; break; }
     sleep 2
   done
   [ $named = yes ] && pass "the match card names its channel ($chname)" || {
@@ -530,8 +530,9 @@ if [ -f test-media.mp4 ]; then
   # Not announced yet, in the Saudi league: its rights holder (ثمانية), marked as expected on the card, plays at once.
   sites 8003
   tomatch
-  for i in $(seq 1 20); do adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1; adb shell cat /sdcard/ui.xml | grep -q 'text="ثمانية 1"' && break; sleep 2; done
-  adb shell cat /sdcard/ui.xml | grep -q 'text="ثمانية 1"' && pass "the card names the rights holder, unmarked: «ثمانية 1»" || fail "the card does not name the rights holder as expected"
+  # (short, in Arabic: «ثمانية ١»; the whole name in its description)
+  for i in $(seq 1 20); do adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1; adb shell cat /sdcard/ui.xml | grep -q 'text="ثمانية ١"' && break; sleep 2; done
+  adb shell cat /sdcard/ui.xml | grep -q 'text="ثمانية ١"' && pass "the card names the rights holder, short and in Arabic: «ثمانية ١»" || fail "the card does not name the rights holder as expected"
   tomid
   openmatch
   case "$mo" in *"source=rights site=ثمانية 1 names=SA| THMANYAH 1 HD") ;; *) fail "the Saudi league's rights holder was not used: $mo" ;; esac

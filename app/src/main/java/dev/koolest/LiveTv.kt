@@ -404,6 +404,24 @@ internal object LiveTv {
     private val EXTRAS = listOf("extra" to Regex("\\bx?tra\\b|\\bextra\\b|اكسترا"), "max" to Regex("\\bmax\\b|ماكس"),
         "premium" to Regex("premium|بريميوم"), "news" to Regex("\\bnews\\b|اخباري"), "plus" to Regex("\\bplus\\b|بلس"))
 
+    private val FAMILY_AR = mapOf("thmanyah" to "ثمانية", "ssc" to "إس إس سي", "bein" to "بي إن سبورت", "adsports" to "أبوظبي الرياضية",
+        "alkass" to "الكأس", "dubaisports" to "دبي الرياضية", "shahid" to "شاهد", "starzplay" to "ستارز بلاي", "stctv" to "إس تي سي")
+    private val EXTRA_AR = mapOf("extra" to "إكسترا", "max" to "ماكس", "premium" to "بريميوم", "news" to "الإخبارية", "plus" to "بلس")
+
+    /**
+     * A channel's short Arabic name for the match card: "STC: STC TV SPORTS 1 ᴴᴰ" is «إس تي سي ١», "beIN SPORTS 1"
+     * «بي إن سبورت ١», "SA| THMANYAH 1 HD" «ثمانية ١»; a channel of no known network keeps its own (clean) name.
+     */
+    fun shortArabic(name: String): String {
+        val key = aliasKey(name)
+        val fam = FAMILY_AR.keys.firstOrNull { key.startsWith(it) } ?: return LiveMatch.shown(name)
+        var rest = key.removePrefix(fam)
+        val words = arrayListOf(FAMILY_AR.getValue(fam))
+        for ((e, ar) in EXTRA_AR) if (rest.startsWith(e)) { words += ar; rest = rest.removePrefix(e) }
+        if (rest.isNotEmpty() && rest.all { it.isDigit() }) words += rest.map { '٠' + (it - '0') }.joinToString("")
+        return words.joinToString(" ")
+    }
+
     private val NUMBER_WORD_LIST = listOf("one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten")
     private val NUMBER_WORDS = Regex("\\b(" + NUMBER_WORD_LIST.joinToString("|") + ")\\b")
 

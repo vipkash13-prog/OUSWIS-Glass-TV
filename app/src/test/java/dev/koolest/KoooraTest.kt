@@ -79,6 +79,23 @@ class KoooraTest {
         assertEquals(listOf("61"), LiveTv.options(bein, listOf(LiveChannel("61", "◉: beIN Sp⚽rts 3", "")), emptyMap(), 0L).channels.map { it.id })
     }
 
+    @Test fun theCardsShortArabicNamesAndKooorasCrests() {
+        assertEquals("ثمانية ١", LiveTv.shortArabic("SA| THMANYAH 1 HD"))
+        assertEquals("ثمانية ١", LiveTv.shortArabic("ثمانية 1"))
+        assertEquals("بي إن سبورت ١", LiveTv.shortArabic("beIN SPORTS 1"))
+        assertEquals("بي إن سبورت ماكس ٢", LiveTv.shortArabic("beIN SPORTS MAX 2"))
+        assertEquals("إس تي سي ١", LiveTv.shortArabic("STC: STC TV SPORTS 1 ᴴᴰ"))
+        assertEquals("ستارز بلاي ١", LiveTv.shortArabic("STARZPLAY SPORTS 1"))
+        assertEquals("أبوظبي الرياضية ٧", LiveTv.shortArabic("AD Sports 7"))
+        assertEquals("Some Channel", LiveTv.shortArabic("Some Channel"))
+        // Kooora's crests, in the match's own order (Kooora writes «بولونيا ضد روما», Yallakora «روما × بولونيا»)
+        ChannelHints.setRowsForTest(rows)
+        val r = rows.first { it.home == "بولونيا" && it.away == "روما" }
+        assertTrue(r.homeLogo, r.homeLogo.startsWith("https://cdn.sportfeeds.io/") && r.homeLogo.endsWith(".png"))
+        val logos = ChannelHints.koooraLogos(match("روما", "بولونيا", "الدوري الإيطالي", "2026-12-04T19:45:00Z"))!!
+        assertEquals(listOf(r.awayLogo, r.homeLogo), logos.toList())
+    }
+
     @Test fun aNumberedPlatformIsThatChannel() {
         ChannelHints.setRowsForTest(rows)
         val o = LiveTv.options(match("عجمان", "يونايتد", "الدوري الإماراتي", "2026-12-04T12:45:00Z"), panel, emptyMap(), 0L)

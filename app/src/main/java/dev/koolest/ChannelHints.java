@@ -405,11 +405,38 @@ final class ChannelHints {
                     r.time = start;
                     JSONObject comp = e.optJSONObject("competition");
                     if (comp != null) r.competition = comp.optString("name");
+                    // the two crests, in the name's order (transparent PNGs from the site's image service)
+                    JSONArray who = e.optJSONArray("contestants");
+                    if (who != null && who.length() == 2) {
+                        r.homeLogo = crest(who.optJSONObject(0));
+                        r.awayLogo = crest(who.optJSONObject(1));
+                    }
                     out.add(r);
                 }
             }
         } catch (Exception ignored) { }
         return out;
+    }
+
+    private static String crest(JSONObject c) {
+        JSONObject img = c == null ? null : c.optJSONObject("image");
+        String u = img == null ? "" : img.optString("url", "");
+        return u.startsWith("https://") ? u : "";
+    }
+
+    /** Kooora's crests for this match's two teams, in the match's order ({home, away}); null when it doesn't list it. */
+    static String[] koooraLogos(Match m) {
+        if (m == null) return null;
+        for (Row r : rows) {
+            if (!r.site.equals(KOOORA) || r.homeLogo.isEmpty() || r.awayLogo.isEmpty() || !sameMatch(r, m)) continue;
+            try {
+                long at = java.time.Instant.parse(r.time).toEpochMilli();
+                if (m.getKickoff() > 0 && Math.abs(at - m.getKickoff()) > 3 * 3600_000L) continue;
+            } catch (Exception e) { continue; }
+            boolean turned = same(r.home, m.getAway()) || same(r.away, m.getHome());
+            return turned ? new String[] {r.awayLogo, r.homeLogo} : new String[] {r.homeLogo, r.awayLogo};
+        }
+        return null;
     }
 
     private static final Pattern YALLA_CHANNEL = Pattern.compile("<div class=\"channel[^\"]*\">([^<]*)</div>");

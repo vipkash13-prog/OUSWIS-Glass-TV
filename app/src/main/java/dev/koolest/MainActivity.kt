@@ -4803,7 +4803,7 @@ class MainActivity : Activity() {
             OUSWIS_MATCHES.filter { !SiteMatches.liveNow(it, nowMs) && it.state != "post" && it.kickoff > nowMs - 15 * 60_000L }.sortedBy { it.kickoff }).take(12)
         // The live scores come again every 2 minutes: the card is built again only when something on it changed, and
         // the match in focus keeps the focus.
-        val key = (if (shown.isEmpty()) matchNote() else "") + today + shown.joinToString("|") { it.key + SiteMatches.liveNow(it, nowMs) + it.homeScore + it.awayScore + it.home + it.away + channelLabel(it) }
+        val key = (if (shown.isEmpty()) matchNote() else "") + today + shown.joinToString("|") { it.key + SiteMatches.liveNow(it, nowMs) + it.homeScore + it.awayScore + it.home + it.away + channelLabel(it) + ChannelHints.koooraLogos(it)?.joinToString() }
         if (key == matchesShown && card.childCount > 0) return
         matchesShown = key
         val hadFocus = card.hasFocus()
@@ -4830,17 +4830,28 @@ class MainActivity : Activity() {
                 setPadding(dp(2), dp(1), dp(2), dp(1)) // the gold frame goes round the text, never over it
                 glow(this, 10, 1f)
                 setOnClickListener { openMatch(m) }
+                // Every crest in the same round glass with a thin gold edge, whole in its middle; one on a white square
+                // gets a soft white round instead (its white corners melt into it).
                 fun side(name: String, logo: String) = LinearLayout(context).apply {
                     orientation = LinearLayout.VERTICAL
                     gravity = Gravity.CENTER_HORIZONTAL
-                    addView(ImageView(context).apply { loadArgb(this, logo, dp(72)) }, LinearLayout.LayoutParams(dp(34), dp(34)))
+                    val round = FrameLayout(context).apply { background = crestRound(false) }
+                    round.addView(object : ImageView(context) {
+                        override fun setImageDrawable(d: android.graphics.drawable.Drawable?) {
+                            super.setImageDrawable(d)
+                            if (d != null) round.background = crestRound(whiteSquare(d))
+                        }
+                    }.apply { scaleType = ImageView.ScaleType.FIT_CENTER; loadArgb(this, logo, dp(72)) }, FrameLayout.LayoutParams(dp(23), dp(23), Gravity.CENTER))
+                    addView(round, LinearLayout.LayoutParams(dp(34), dp(34)))
                     // the whole name: smaller when long, never cut
                     addView(txt(name, 9f, bold = true).apply {
                         gravity = Gravity.CENTER; ellipsize = null; includeFontPadding = false
                         setAutoSizeTextTypeUniformWithConfiguration(5, 9, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
                     }, LinearLayout.LayoutParams(MATCH_PARENT, dp(11)).apply { topMargin = dp(1) })
                 }
-                addView(side(m.home, m.homeLogo), LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+                // (Kooora's crests, transparent, when it lists the match; else Yallakora's)
+                val crests = ChannelHints.koooraLogos(m)
+                addView(side(m.home, crests?.get(0) ?: m.homeLogo), LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
                 addView(LinearLayout(context).apply {
                     orientation = LinearLayout.VERTICAL
                     gravity = Gravity.CENTER_HORIZONTAL
@@ -4855,11 +4866,14 @@ class MainActivity : Activity() {
                         setAutoSizeTextTypeUniformWithConfiguration(7, if (live) 14 else 12, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
                     }, LinearLayout.LayoutParams(MATCH_PARENT, dp(17)))
                     // the channel on one small line («beIN SPORTS 1»)
-                    addView(txt(channelLabel(m), 7f).apply {
+                    // short and in Arabic («ثمانية ١», «بي إن سبورت ١», «إس تي سي ١»); the whole name is read aloud
+                    val channel = channelLabel(m)
+                    addView(txt(if (arabicUi()) LiveTv.shortArabic(channel) else channel, 7f).apply {
+                        contentDescription = channel.ifEmpty { null }
                         gravity = Gravity.CENTER; includeFontPadding = false; textDirection = View.TEXT_DIRECTION_RTL; setTextColor(0xFFD8C8FF.toInt())
                     }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
                 }, LinearLayout.LayoutParams(dp(92), WRAP_CONTENT))
-                addView(side(m.away, m.awayLogo), LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+                addView(side(m.away, crests?.get(1) ?: m.awayLogo), LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
             }, LinearLayout.LayoutParams(MATCH_PARENT, dp(48)))
             // Watch now under the first match, between the two (it plays the first one)
             if (i == 0) list.addView(txt(getString(R.string.dash_watch), 10f, bold = true).apply {
@@ -4890,6 +4904,25 @@ class MainActivity : Activity() {
         if (hadFocus) (focusedKey?.let { card.findViewWithTag<View>(it) } ?: card.findViewById<View>(R.id.dashMatch1) ?: dashHome())?.requestFocus()
     }
     private var matchesShown = ""
+
+    private fun arabicUi() = resources.configuration.locales[0].language == "ar"
+
+    /** The round behind a crest: dark glass, or soft white for a crest drawn on a white square; a thin gold edge. */
+    private fun crestRound(white: Boolean) = GradientDrawable().apply {
+        shape = GradientDrawable.OVAL
+        if (white) setColor(0xF2FFFFFF.toInt()) else colors = intArrayOf(0x40FFFFFF, 0x14FFFFFF)
+        setStroke(dp(1), 0xCCE8C26A.toInt())
+    }
+
+    /** A crest drawn on a white square (its four corners white and opaque). */
+    private fun whiteSquare(d: android.graphics.drawable.Drawable?): Boolean {
+        val b = (d as? android.graphics.drawable.BitmapDrawable)?.bitmap ?: return false
+        if (b.width < 8 || b.height < 8) return false
+        val i = 2
+        return listOf(b.getPixel(i, i), b.getPixel(b.width - 1 - i, i), b.getPixel(i, b.height - 1 - i), b.getPixel(b.width - 1 - i, b.height - 1 - i)).all { c ->
+            android.graphics.Color.alpha(c) > 200 && android.graphics.Color.red(c) > 225 && android.graphics.Color.green(c) > 225 && android.graphics.Color.blue(c) > 225
+        }
+    }
 
     private fun matchNote(): String = when (OUSWIS_MATCH_STATE) {
         "loading" -> getString(R.string.dash_loading)
