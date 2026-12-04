@@ -100,11 +100,14 @@ class SiteMatchesTest {
         assertNull(SiteMatches.rightsChannel("كأس العالم للأندية"))
     }
 
-    @Test fun italysCompetitionsAreOnAbuDhabiSports() {
+    @Test fun italysCompetitionsAreOnStcTvSports() {
         for (c in listOf("الدوري الإيطالي", "كأس إيطاليا", "كأس السوبر الإيطالي", "Italian Serie A", "Coppa Italia"))
-            assertEquals(c, "أبوظبي الرياضية 1", SiteMatches.rightsChannel(c))
-        assertEquals("adsports1", LiveTv.aliasKey("أبوظبي الرياضية 1"))
-        assertEquals("adsports1", LiveTv.aliasKey("AR| AD SPORTS 1 HD"))
+            assertEquals(c, listOf("STC TV SPORTS 1", "STARZPLAY SPORTS 1"), SiteMatches.rightsChannels(c))
         assertEquals("beIN SPORTS 1", SiteMatches.rightsChannel("الدوري الإسباني"))
+        // the viewer's panel writes them "STC: STC TV SPORTS 1 ʰᵉᵛᶜ" and "STC: STARZPLAY SPORTS 1 ʰᵉᵛᶜ"
+        val stc = LiveChannel("71", "STC: STC TV SPORTS 1 ʰᵉᵛᶜ", "")
+        val starz = LiveChannel("72", "STC: STARZPLAY SPORTS 1 ʰᵉᵛᶜ", "")
+        assertEquals(listOf("71"), LiveTv.carrier(SiteMatches.rightsChannels("الدوري الإيطالي"), listOf(starz, stc)).map { it.id })
+        assertEquals(listOf("72"), LiveTv.carrier(SiteMatches.rightsChannels("الدوري الإيطالي"), listOf(starz)).map { it.id })
     }
 }

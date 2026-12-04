@@ -3749,17 +3749,17 @@ class MainActivity : Activity() {
      * The focus frame on every OUSWIS item, gold as on the design: a 5 dp gold ring with a 2 dp white line inside, and
      * a lift. The white line reads on any picture, and the remote test looks for it on screen.
      */
-    private fun glow(v: View, radius: Int, lift: Float = 1.08f, rise: Int = 0, onFocus: ((Boolean) -> Unit)? = null) {
+    private fun glow(v: View, radius: Int, lift: Float = 1.08f, rise: Int = 0, ring: Int = 0xFFE8C26A.toInt(), onFocus: ((Boolean) -> Unit)? = null) {
         v.isFocusable = true
         val r = dp(radius).toFloat()
-        val ring = LayerDrawable(arrayOf(
-            GradientDrawable().apply { cornerRadius = r; setStroke(dp(5), 0xFFE8C26A.toInt()) }, // the design's gold frame
+        val frameRing = LayerDrawable(arrayOf(
+            GradientDrawable().apply { cornerRadius = r; setStroke(dp(5), ring) }, // the design's gold frame
             GradientDrawable().apply { cornerRadius = (r - dp(3)).coerceAtLeast(0f); setStroke(dp(2), Color.WHITE) },
         )).apply { setLayerInset(1, dp(3), dp(3), dp(3), dp(3)); alpha = 0 }
-        v.foreground = ring
+        v.foreground = frameRing
         v.setOnFocusChangeListener { _, f ->
             onFocus?.invoke(f)
-            ring.alpha = if (f) 255 else 0
+            frameRing.alpha = if (f) 255 else 0
             v.invalidate()
             v.animate().scaleX(if (f) lift else 1f).scaleY(if (f) lift else 1f).translationZ(if (f) dp(if (rise > 0) 14 else 8).toFloat() else 0f)
                 .translationY(if (f) -dp(rise).toFloat() else 0f)
@@ -4074,8 +4074,8 @@ class MainActivity : Activity() {
             // from the right in Arabic, under the featured spot's text
             layoutDirection = View.LAYOUT_DIRECTION_LOCALE
             addView(LinearLayout(context).apply { id = R.id.dashRow; clipChildren = false; clipToPadding = false; gravity = Gravity.CENTER_VERTICAL })
-        }, atPx(155, 700, 1610, 225)) // the posters 735–890, the one in focus 700–925
-        page.addView(txt("", 13f, alpha = 0.8f, lines = 2).apply { id = R.id.dashRowEmpty; gravity = Gravity.CENTER; visibility = View.GONE }, atPx(155, 772, 1610, 80))
+        }, atPx(155, 695, 1610, 240)) // the posters 729–901, the one in focus 696–934 (clear of the bar at 945)
+        page.addView(txt("", 13f, alpha = 0.8f, lines = 2).apply { id = R.id.dashRowEmpty; gravity = Gravity.CENTER; visibility = View.GONE }, atPx(155, 775, 1610, 80))
 
         // Bottom: the favourite apps, large icons, and Add.
         page.addView(LinearLayout(this).apply {
@@ -4435,9 +4435,9 @@ class MainActivity : Activity() {
         // Right slide it out and the next title in, inside the same frame, which stays still.
         val box = FrameLayout(this).apply { tag = "heroSlide"; clip(this, 10) }
         hero.addView(box, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT).apply { setMargins(dp(7), dp(7), dp(7), dp(7)) })
-        // the picture on the right (as the design), fading into the card's dark glass towards the name on the left
+        // the title's picture across the whole banner, faded dark towards the name on the left
         val bg = ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
-        box.addView(bg, FrameLayout.LayoutParams(px(960), MATCH_PARENT, Gravity.RIGHT))
+        box.addView(bg, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT)) // across the whole banner
         val acc = xtream()
         posterIo.execute {
             val wide = x.backdrop.ifEmpty { heroWide.getOrPut(x.id + x.series) { acc?.let { a -> try { Xtream.backdrop(a, x.id, x.series) } catch (e: Exception) { "" } }.orEmpty() } }
@@ -4453,10 +4453,11 @@ class MainActivity : Activity() {
                 if (bg.isAttachedToWindow) heroGlowTo(if (motionOn) tone ?: HERO_GOLD else HERO_GOLD)
             }
         }
-        // Dark where the picture meets the name (its left), so the picture shows across the rest.
+        // A fixed, soft dark fade from the name (left) into the picture, which shows clear on the right.
         box.addView(View(this).apply {
-            background = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(0xFF0B1834.toInt(), 0x990B1834.toInt(), 0x000B1834, 0x000B1834, 0x660B1834))
-        }, FrameLayout.LayoutParams(px(960), MATCH_PARENT, Gravity.RIGHT))
+            background = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
+                intArrayOf(0xF2070F24.toInt(), 0xE6070F24.toInt(), 0xB3070F24.toInt(), 0x59070F24, 0x14070F24, 0x00070F24, 0x26070F24))
+        }, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         // the name large on the left, and under it the kind, the year and the rating
         box.addView(LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -4644,7 +4645,7 @@ class MainActivity : Activity() {
     private fun channelLabel(m: Match): String {
         val site = if (m.key.startsWith("yk:")) m.broadcasts.firstOrNull { it.isNotBlank() } else ChannelHints.channelsFor(m).firstOrNull()
         if (site != null) return site
-        return SiteMatches.rightsChannel(m.competition)?.let { getString(R.string.match_channel_expected, it) }.orEmpty()
+        return SiteMatches.rightsChannel(m.competition).orEmpty() // (the expected one, unmarked: the viewer's choice)
     }
 
     /** The teams as Yallakora writes them, on an Arabic screen (ESPN's English names otherwise stay). */
@@ -4732,12 +4733,12 @@ class MainActivity : Activity() {
                 fun side(name: String, logo: String) = LinearLayout(context).apply {
                     orientation = LinearLayout.VERTICAL
                     gravity = Gravity.CENTER_HORIZONTAL
-                    addView(ImageView(context).apply { loadArgb(this, logo, dp(56)) }, LinearLayout.LayoutParams(dp(25), dp(25)))
+                    addView(ImageView(context).apply { loadArgb(this, logo, dp(64)) }, LinearLayout.LayoutParams(dp(31), dp(31)))
                     // the whole name: smaller when long, never cut
                     addView(txt(name, 8f, bold = true).apply {
                         gravity = Gravity.CENTER; ellipsize = null; includeFontPadding = false
                         setAutoSizeTextTypeUniformWithConfiguration(5, 8, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
-                    }, LinearLayout.LayoutParams(MATCH_PARENT, dp(11)).apply { topMargin = dp(1) })
+                    }, LinearLayout.LayoutParams(MATCH_PARENT, dp(10)).apply { topMargin = dp(1) })
                 }
                 addView(side(m.home, m.homeLogo), LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
                 addView(LinearLayout(context).apply {
@@ -4753,13 +4754,13 @@ class MainActivity : Activity() {
                         setTextColor(0xFFF6E7C1.toInt()); textDirection = if (live) View.TEXT_DIRECTION_LTR else View.TEXT_DIRECTION_RTL
                         setAutoSizeTextTypeUniformWithConfiguration(7, if (live) 14 else 12, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
                     }, LinearLayout.LayoutParams(MATCH_PARENT, dp(17)))
-                    // the channel on one small line («beIN SPORTS 1»), with a small mark when it is only expected
+                    // the channel on one small line («beIN SPORTS 1»)
                     addView(txt(channelLabel(m), 7f).apply {
                         gravity = Gravity.CENTER; includeFontPadding = false; textDirection = View.TEXT_DIRECTION_RTL; setTextColor(0xFFD8C8FF.toInt())
                     }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
                 }, LinearLayout.LayoutParams(dp(92), WRAP_CONTENT))
                 addView(side(m.away, m.awayLogo), LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-            }, LinearLayout.LayoutParams(MATCH_PARENT, dp(42)))
+            }, LinearLayout.LayoutParams(MATCH_PARENT, dp(44)))
             // Watch now under the first match, between the two (it plays the first one)
             if (i == 0) list.addView(txt(getString(R.string.dash_watch), 10f, bold = true).apply {
                 id = R.id.dashMatchWatch
@@ -4769,7 +4770,7 @@ class MainActivity : Activity() {
                 contentDescription = getString(R.string.dash_watch) + " · " + m.home + " × " + m.away
                 glow(this, 10, 1.05f)
                 setOnClickListener { openMatch(m) }
-            }, LinearLayout.LayoutParams(dp(104), dp(17)).apply { gravity = Gravity.CENTER_HORIZONTAL; setMargins(0, dp(1), 0, dp(3)) })
+            }, LinearLayout.LayoutParams(dp(104), dp(17)).apply { gravity = Gravity.CENTER_HORIZONTAL; setMargins(0, dp(1), 0, dp(1)) })
         }
         // two matches show whole; the focused one is always scrolled into view
         card.addView(object : android.widget.ScrollView(this) {
@@ -4830,13 +4831,13 @@ class MainActivity : Activity() {
         items.forEachIndexed { i, item ->
             val card = if (item is XItem) posterCard(item) else matchCard(item as Match)
             if (i == 0) card.id = R.id.dashFirst // Down from the featured spot lands here, not on the dock
-            row.addView(card, LinearLayout.LayoutParams(if (item is XItem) px(105) else px(236), px(155)).apply { if (i > 0) leftMargin = px(18) })
+            row.addView(card, LinearLayout.LayoutParams(if (item is XItem) px(115) else px(258), px(172)).apply { if (i > 0) leftMargin = px(9) })
         }
         if (hadFocus) firstDashItem()?.requestFocus()
     }
 
     /**
-     * A poster (2:3) with its name inside at the bottom; in focus it grows (105 × 155 → 150 × 225 px), in a glowing gold
+     * A poster (2:3) with its name inside at the bottom; in focus it grows (115 × 172 → 159 × 237 px), in a glowing gold
      * frame, with «مشاهدة الآن» under its name, as the design.
      */
     private fun posterCard(x: XItem): View = FrameLayout(this).apply {
@@ -4858,7 +4859,7 @@ class MainActivity : Activity() {
         addView(View(context).apply { background = frame(7, ring = true) }, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT)) // the gold frame on every poster
         contentDescription = x.name
         if (Build.VERSION.SDK_INT >= 28) { outlineSpotShadowColor = 0xFFFFC25A.toInt(); outlineAmbientShadowColor = 0xFFE8C26A.toInt() }
-        glow(this, 7, 1.44f) { f -> watch.visibility = if (f) View.VISIBLE else View.GONE }
+        glow(this, 7, 1.38f, ring = 0xFFFFDA6E.toInt()) { f -> watch.visibility = if (f) View.VISIBLE else View.GONE } // 115 × 172 → 159 × 237, a brighter gold
         setOnClickListener { openItem(x) }
     }
 

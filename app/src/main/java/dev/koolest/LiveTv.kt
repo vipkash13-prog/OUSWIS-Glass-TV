@@ -266,15 +266,18 @@ internal object LiveTv {
             return Options(copies, if (copies.isEmpty()) "none" else "site", copies.isNotEmpty(), named)
         }
         // not announced yet: the competition's rights holder
-        val rights = SiteMatches.rightsChannel(m.competition) ?: return Options(emptyList(), "none", false, emptyList())
-        val copies = carrier(listOf(rights), all)
-        return if (copies.isEmpty()) Options(emptyList(), "none-rights", false, listOf(rights)) else Options(copies, "rights", true, listOf(rights))
+        val rights = SiteMatches.rightsChannels(m.competition).ifEmpty { return Options(emptyList(), "none", false, emptyList()) }
+        for (r in rights) { // the first of them the subscription has
+            val copies = carrier(listOf(r), all)
+            if (copies.isNotEmpty()) return Options(copies, "rights", true, listOf(r))
+        }
+        return Options(emptyList(), "none-rights", false, rights)
     }
 
     /** The channel of the named network whose guide names both teams around the kickoff, when another than the site's. */
     fun byGuide(m: Match, all: List<LiveChannel>, named: List<String>, g: Map<String, List<Programme>>, now: Long): Options? {
         if (g.isEmpty()) return null
-        val families = (named.ifEmpty { listOfNotNull(SiteMatches.rightsChannel(m.competition)) }).map { aliasKey(it).trimEnd { c -> c.isDigit() } }.filter { it.isNotEmpty() }.toSet()
+        val families = (named.ifEmpty { SiteMatches.rightsChannels(m.competition) }).map { aliasKey(it).trimEnd { c -> c.isDigit() } }.filter { it.isNotEmpty() }.toSet()
         if (families.isEmpty()) return null
         val hit = all.firstOrNull { ch ->
             aliasKey(ch.name).trimEnd { c -> c.isDigit() } in families &&

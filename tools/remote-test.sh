@@ -312,7 +312,7 @@ if [ -f test-media.mp4 ]; then
   sleep 2; adb exec-out screencap -p > "$OUT/home2.png" 2>/dev/null || true
   # The home at the viewer's pixel positions on 1920 × 1080 (x y right bottom, a pixel either way)
   near() { python3 -c "import sys; a=list(map(int,'$2'.split())); b=list(map(int,'$3'.split())); sys.exit(0 if len(a)==4 and all(abs(x-y)<=2 for x,y in zip(a,b)) else 1)"; }
-  for want in "dashWeather|185 155 680 435" "dashPrayer|725 155 1220 435" "dashMatches|1265 155 1760 435" "dashHero|185 465 1760 690" "dashRowScroll|155 700 1765 925"; do
+  for want in "dashWeather|185 155 680 435" "dashPrayer|725 155 1220 435" "dashMatches|1265 155 1760 435" "dashHero|185 465 1760 690" "dashRowScroll|155 695 1765 935"; do
     id=${want%%|*}; r=$(rect "$id")
     near "$id" "$r" "${want#*|}" && pass "$id at ${want#*|}" || fail "$id is at $r, not ${want#*|}"
   done
