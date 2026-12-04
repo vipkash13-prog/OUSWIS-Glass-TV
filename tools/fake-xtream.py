@@ -38,6 +38,41 @@ SERIES_INFO = {"info": {"name": "Series Test"}, "episodes": {"1": [
 # GET /slow/on makes the live channels' list answer 25 s late (a big panel), /slow/off as before
 SLOW = {"on": False}
 
+# GET /big/on: a panel the size of the viewer's (thousands of channels, films and series, a guide for every channel),
+# with its STC sections, PPV channels and decorated names; /big/off as before.
+BIG = {"on": False}
+def big_panel():
+    cats = [{"category_id": "200", "category_name": "STC EXCLUSIVE ᴴᴰ"}, {"category_id": "201", "category_name": "STC EXCLUSIVE ʰᵉᵛᶜ"},
+            {"category_id": "202", "category_name": "AR | beIN SPORTS"}, {"category_id": "203", "category_name": "AR | EVENTS PPV"}]
+    cats += [{"category_id": str(300 + i), "category_name": "AR | Group %d" % i} for i in range(60)]
+    live = []
+    sid = 20000
+    for tag, cat in (("ᴴᴰ", "200"), ("ʰᵉᵛᶜ", "201")):
+        for n in ("STC TV SPORTS 1", "STC TV SPORTS 2", "STC TV THMANYAH", "THMANYAH.1", "THMANYAH.2", "THMANYAH.3", "STARZPLAY SPORTS 1", "STARZPLAY SPORTS 2"):
+            sid += 1; live.append({"stream_id": sid, "name": "STC: %s %s" % (n, tag), "category_id": cat})
+    for i in range(1, 10):
+        for q in ("HD", "FHD", "SD", "4K"):
+            sid += 1; live.append({"stream_id": sid, "name": "AR| beIN SPORTS %d %s" % (i, q), "category_id": "202"})
+    for i in range(1, 60):
+        sid += 1; live.append({"stream_id": sid, "name": "◉: THMANYAH MINASA PPV %d" % i, "category_id": "203"})
+    for i in range(6000):
+        sid += 1; live.append({"stream_id": sid, "name": "AR| Channel %d HD" % i, "category_id": str(300 + i % 60)})
+    vod = [{"stream_id": 100000 + i, "name": ("AR - فيلم رقم %d (2024)" % i) if i % 3 else ("EN - Film %d (2023)" % i),
+            "stream_icon": "http://10.0.2.2:%d/img/p%d.png" % (PORT, 100000 + i), "added": str(1700000000 + i), "container_extension": "mp4",
+            "category_id": "1"} for i in range(20000)]
+    series = [{"series_id": 200000 + i, "name": ("AR - مسلسل رقم %d" % i) if i % 2 else ("EN - Series %d" % i),
+               "cover": "http://10.0.2.2:%d/img/p%d.png" % (PORT, 200000 + i), "last_modified": str(1700000000 + i), "category_id": "1"} for i in range(5000)]
+    return cats, live, vod, series
+BIG_DATA = {}
+
+def big_guide(sid):
+    now = int(time.time())
+    items = []
+    for k in range(12):
+        t = base64.b64encode(("Al Ahli vs Al Faisaly" if k == 3 else "Programme %d on %d" % (k, sid)).encode()).decode()
+        items.append({"title": t, "start_timestamp": str(now - 3600 + k * 1800), "stop_timestamp": str(now - 1800 + k * 1800)})
+    return {"epg_listings": items}
+
 LIVE_CATS = [{"category_id": "10", "category_name": "AR | Sports"}, {"category_id": "11", "category_name": "Adult XXX"},
              {"category_id": "12", "category_name": "AR | General"}]
 LIVE = [
@@ -215,6 +250,11 @@ class H(http.server.BaseHTTPRequestHandler):
             return self.send_png(picture(u.path[5:]))
         if u.path.startswith("/yallakora/"):
             return self.send_html(yalla_page(parse_qs(u.query).get("date", [""])[0], self.server.server_port - PORT))
+        if u.path in ("/big/on", "/big/off"):
+            BIG["on"] = u.path.endswith("on")
+            if BIG["on"] and not BIG_DATA:
+                BIG_DATA["d"] = big_panel()
+            return self.send_json({"big": BIG["on"]})
         if u.path in ("/slow/on", "/slow/off"):
             SLOW["on"] = u.path.endswith("on")
             return self.send_json({"slow": SLOW["on"]})
@@ -225,6 +265,18 @@ class H(http.server.BaseHTTPRequestHandler):
         if u.path.endswith("player_api.php"):
             q = parse_qs(u.query)
             action = q.get("action", [""])[0]
+            if BIG["on"]:
+                cats, live, vod, series = BIG_DATA["d"]
+                if action == "get_short_epg":
+                    return self.send_json(big_guide(int(q.get("stream_id", ["0"])[0])))
+                if action == "get_series_info":
+                    return self.send_json(SERIES_INFO)
+                return self.send_json({
+                    "get_live_categories": cats, "get_live_streams": live,
+                    "": {"user_info": {"auth": 1}, "server_info": {}},
+                    "get_vod_categories": CATS, "get_vod_streams": vod,
+                    "get_series_categories": [], "get_series": series,
+                }.get(action, []))
             if action == "get_short_epg":
                 sid = int(q.get("stream_id", ["0"])[0])
                 return self.send_json(guide(sid) if sid in (101, 102, 103, 104, 105, 106, 107, 108) else {"epg_listings": []})

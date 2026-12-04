@@ -442,4 +442,7 @@
     <string name="match_sports_read">%1$d شبکه ورزشی در اشتراک · نزدیک‌ترین</string>
     <string name="match_src_kooora">کوورا</string>
     <string name="series_timeout">سرور Xtream در ۱۵ ثانیه پاسخ نداد</string>
+    <string name="crash_log">گزارش خطاها</string>
+    <string name="crash_none">برنامه به خاطر خطا بسته نشده</string>
+    <string name="crash_note">برنامه دفعه قبل بسته شد: تنظیمات ← OUSWIS ← گزارش خطاها</string>
 </resources>

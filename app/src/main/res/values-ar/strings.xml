@@ -452,4 +452,7 @@
     <string name="match_sports_read">%1$d قناة رياضية في اشتراكك · الأقرب</string>
     <string name="match_src_kooora">كووورة</string>
     <string name="series_timeout">لم يُجب خادم Xtream خلال ١٥ ثانية</string>
+    <string name="crash_log">سجل الأعطال</string>
+    <string name="crash_none">لم يتوقف التطبيق بسبب عطل</string>
+    <string name="crash_note">توقف التطبيق في المرة السابقة: الإعدادات ← OUSWIS ← سجل الأعطال</string>
 </resources>

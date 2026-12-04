@@ -441,4 +441,7 @@
     <string name="match_sports_read">%1$d sports channels read · nearest</string>
     <string name="match_src_kooora">Kooora</string>
     <string name="series_timeout">The Xtream server didn\'t answer within 15 seconds</string>
+    <string name="crash_log">Crash log</string>
+    <string name="crash_none">Nothing ended the app</string>
+    <string name="crash_note">The app closed last time: Settings → OUSWIS → Crash log</string>
 </resources>

@@ -565,6 +565,32 @@ if [ -f test-media.mp4 ]; then
   [ $got = yes ] && [ $took -le 10 ] && pass "a series opened while the sports channels load shows its episodes in ${took} s" \
     || fail "a series opened while the sports channels load showed no episodes within 10 s (${took} s; $(adb shell cat /sdcard/ui.xml | grep -o 'text="[^"]\+"' | head -12 | tr '\n' ' '); $(adb logcat -d -s OUSWIS:I | grep 'series ' | tail -2))"
   adb shell input keyevent KEYCODE_BACK; sleep 2
+
+  # A panel the size of the viewer's (6,000 channels with STC's sections and PPV ones, 20,000 films, 5,000 series, a
+  # guide for every channel): for two minutes after a fresh start the app stays up, never freezes, the remote moves
+  # the focus, and the posters come.
+  curl -s "http://127.0.0.1:8000/big/on" > /dev/null
+  adb shell am force-stop $PKG; adb logcat -c; start
+  alive=yes; moved=0; tries=0
+  for i in $(seq 1 12); do
+    sleep 9
+    [ -n "$(adb shell pidof $PKG | tr -d '\r')" ] || { alive=no; break; }
+    tries=$((tries + 1))
+    f1=$(focus); adb shell input keyevent KEYCODE_DPAD_DOWN; sleep 1; f2=$(focus); adb shell input keyevent KEYCODE_DPAD_UP
+    [ "$f1" != "$f2" ] && moved=$((moved + 1))
+  done
+  anr=$(adb logcat -d | grep -c "ANR in $PKG")
+  adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
+  posters=$(adb shell cat /sdcard/ui.xml | grep -o 'content-desc="[^"]*رقم [0-9]*[^"]*"' | wc -l)
+  echo "big panel: alive=$alive, the remote moved the focus $moved of $tries times, ANR $anr, posters $posters"
+  adb logcat -d -s OUSWIS:I | grep -E 'xtream:|live:|match channels|hero:' | tail -6
+  echo "mem: $(adb shell dumpsys meminfo $PKG 2>/dev/null | grep -m1 'TOTAL PSS' | tr -s ' ')"
+  echo "crash file: $(adb shell run-as $PKG cat files/crash-last.txt 2>/dev/null | head -12)"
+  curl -s "http://127.0.0.1:8000/big/off" > /dev/null
+  [ $alive = yes ] && [ "$anr" = 0 ] && [ $moved -ge $(( tries - 1 )) ] && [ "$posters" -gt 0 ] \
+    && pass "a panel the size of the viewer's: up for two minutes, no freeze, the remote answers, the posters come" \
+    || fail "with a panel the size of the viewer's: alive=$alive, ANR $anr, remote $moved of $tries, posters $posters"
+  adb shell am force-stop $PKG; start; sleep 5
   kill $FAKE 2>/dev/null
 else
   echo "no test-media.mp4: player test skipped"

@@ -324,6 +324,9 @@ class MainActivity : Activity() {
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
+        CrashLog.install(this) // a crash's text kept on the TV (Settings → OUSWIS → the crash log)
+        // Something ended the app last time: say where to read it
+        io.execute { if (CrashLog.news(this)) ui.post { android.widget.Toast.makeText(this, R.string.crash_note, android.widget.Toast.LENGTH_LONG).show() } }
         // Some TVs (the TCL) don't take the direction from a language set in-app: give it to the window outright.
         window.decorView.layoutDirection = resources.configuration.layoutDirection
         setContentView(R.layout.activity_main)
@@ -1439,6 +1442,8 @@ class MainActivity : Activity() {
             },
             // 41: the last presses on a match and what each found
             Triple(s(R.string.match_log), "") { matchLogPage() },
+            // 42: what ended the app the last times
+            Triple(s(R.string.crash_log), "") { crashLogPage() },
         )
         val (name, _, picks) = SETTINGS_GROUPS.first { focus in it.third }
         showPage(s(name), picks.map { rows[it] }, picks.indexOf(focus), back = { settingsHome(SETTINGS_GROUPS.indexOfFirst { it.first == name }) })
@@ -4663,6 +4668,18 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun crashLogPage() {
+        io.execute {
+            val lines = CrashLog.lines(this)
+            CrashLog.seen(this)
+            ui.post {
+                if (settingsScrim.visibility != View.VISIBLE) return@post
+                showPage(getString(R.string.crash_log), if (lines.isEmpty()) listOf(page(getString(R.string.crash_none)) {})
+                    else lines.take(60).map { l -> page(l.take(90), l.drop(90).take(90)) {} }, back = { renderSettings(CRASH_LOG_ROW) })
+            }
+        }
+    }
+
     private fun matchLogPage() {
         io.execute {
             val lines = try { if (matchLogFile.exists()) matchLogFile.readLines().filter { it.isNotBlank() }.takeLast(10).reversed() else emptyList() } catch (e: Exception) { emptyList() }
@@ -6124,7 +6141,7 @@ class MainActivity : Activity() {
         const val CITY_ROW = 14 // positions in the settings list (see renderSettings), not where they show
         /** Settings groups: name, a hint of what's in it, and its settings (positions in renderSettings' list) in show order. */
         val SETTINGS_GROUPS = listOf(
-            Triple(R.string.ouswis_group, R.string.ouswis_hint, listOf(VERSION_ROW, XTREAM_ROW, OUSWIS_REFRESH_ROW, KEYS_ROW, MATCH_LOG_ROW)),
+            Triple(R.string.ouswis_group, R.string.ouswis_hint, listOf(VERSION_ROW, XTREAM_ROW, OUSWIS_REFRESH_ROW, KEYS_ROW, MATCH_LOG_ROW, CRASH_LOG_ROW)),
             Triple(R.string.look, R.string.look_hint, listOf(LANG_ROW, MOTION_ROW, 1, 2, 3, 4, 5)),
             Triple(R.string.home_screen, R.string.home_screen_hint, listOf(ROWS_ROW, 0, 22, HOME_MUSIC_ROW, BAR_DATES_ROW, 6, 7, 8, 9)),
             Triple(R.string.row_continue, R.string.continue_hint, listOf(PER_APP_ROW, 11, 10)),
@@ -6142,6 +6159,7 @@ class MainActivity : Activity() {
         const val VERSION_ROW = 39
         const val MOTION_ROW = 40
         const val MATCH_LOG_ROW = 41
+        const val CRASH_LOG_ROW = 42
         const val PAGE_H = 800 // dp: the home's page (the screen is 540)
         const val HERO_GOLD = 0xFFE8C26A.toInt()
         /** The "package" of OUSWIS's own cards (films, series, matches, prayer times). */
