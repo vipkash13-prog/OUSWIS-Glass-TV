@@ -117,7 +117,9 @@ opening() {
   [ "$(visible settingsScrim)" = no ] || fail "$what: the settings panel opened by itself"
   [ "$(visible allApps)" = no ] || fail "$what: All apps opened by itself"
   a=$(focus); [ "$a" != NONE ] || fail "$what: nothing has focus"
-  adb shell input keyevent KEYCODE_DPAD_DOWN; sleep 1.5; alive "$what: first press"
+  # Down, or Up when the focus already stands on the bottom bar (Down has nowhere to go from there)
+  case "$a" in dashMenu*) adb shell input keyevent KEYCODE_DPAD_UP ;; *) adb shell input keyevent KEYCODE_DPAD_DOWN ;; esac
+  sleep 1.5; alive "$what: first press"
   b=$(focus)
   [ "$b" != NONE ] && [ "$b" != "$a" ] || fail "$what: the first arrow press did not move the focus ($a -> $b)"
   frame "$what: after the first press ($b)"
