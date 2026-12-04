@@ -1249,7 +1249,9 @@ class MainActivity : Activity() {
     }
 
     private fun showPanel() {
-        panelFrom = currentFocus
+        // where it opened from (a second page shown in the open panel, as a match's answer after its waiting page,
+        // keeps that: Back still returns to the match)
+        if (settingsScrim.visibility != View.VISIBLE || panelFrom == null) panelFrom = currentFocus
         // A floating glass card. On Android 12+ the home screen under it is blurred, so the glass is truly frosted
         // and the screen recedes, as iOS does under a sheet; before that, the dimming alone separates them.
         val frost = Build.VERSION.SDK_INT >= 31
