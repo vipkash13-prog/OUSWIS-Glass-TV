@@ -24,6 +24,8 @@ evidence() { # (each with a limit: with the emulator gone they would wait for ev
   echo "--- settings panel shown: $(python3 "$HERE/focus.py" visible settingsScrim < "$OUT/activity-top.txt"), all apps shown: $(python3 "$HERE/focus.py" visible allApps < "$OUT/activity-top.txt")"
   echo "--- OUSWIS log lines and crashes ---"
   grep -E 'OUSWIS|Koolest|FATAL EXCEPTION|AndroidRuntime|^\\s+at ' "$OUT/logcat.txt" | head -80
+  echo "--- the app's own lines (no keys), the last 40 ---"
+  grep -E ' OUSWIS +:|FATAL EXCEPTION' "$OUT/logcat.txt" | tail -40
 }
 fail() { echo "FAIL: $*"; evidence; exit 1; }
 pass() { echo "ok: $*"; }

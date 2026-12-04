@@ -4426,6 +4426,7 @@ class MainActivity : Activity() {
         if (ids != heroIds) { heroIds = ids; heroAt = 0 } // a new list: from its first (Arabic first) title
         val key = "${xtream()?.server}|$OUSWIS_X_STATE|$OUSWIS_X_ERROR|$heroAt|$ids"
         if (key == heroShown && hero.childCount > 0) return
+        if (heroShown.isNotEmpty() && !heroShown.endsWith(ids)) android.util.Log.i("OUSWIS", "hero list: $heroShown -> $key")
         heroShown = key
         val hadFocus = hero.hasFocus()
         hero.removeAllViews()
@@ -4507,7 +4508,7 @@ class MainActivity : Activity() {
             setOnKeyListener { _, code, e ->
                 val step = when (code) { KeyEvent.KEYCODE_DPAD_LEFT -> -1; KeyEvent.KEYCODE_DPAD_RIGHT -> 1; else -> 0 }
                 if (step == 0 || items.size < 2) return@setOnKeyListener false
-                if (e.action == KeyEvent.ACTION_DOWN) heroTurn(step, items.size)
+                if (e.action == KeyEvent.ACTION_DOWN) { android.util.Log.i("OUSWIS", "hero key: step=$step of ${items.size} at=$heroAt sliding=$heroSliding"); heroTurn(step, items.size) }
                 true
             }
         }, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
@@ -4525,6 +4526,7 @@ class MainActivity : Activity() {
         if (heroSliding) { hero.findViewWithTag<View>("heroSlide")?.animate()?.cancel(); heroSliding = false }
         val old = hero.findViewWithTag<View>("heroSlide")
         heroAt = (heroAt + step + size) % size
+        android.util.Log.i("OUSWIS", "hero turn: to ${heroAt + 1}/$size box=${old?.width}")
         if (old == null || old.width == 0) { dashHero(); return }
         // Right: the shown title leaves to the left and the next comes in from the right; Left: the other way
         val dir = -step
