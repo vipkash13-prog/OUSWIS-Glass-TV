@@ -336,6 +336,10 @@ if [ -f test-media.mp4 ]; then
   adb shell input keyevent KEYCODE_DPAD_LEFT; sleep 1.5
   h1=$(adb logcat -d -s OUSWIS:I | grep -o 'hero: .*' | tail -1)
   case "$h1" in *"($k/$n)"*) pass "Right and Left turn the featured titles in the same frame ($h0 → $h2 → $h1)" ;; *) fail "Left did not bring the title before back ($h1, not $k/$n)" ;; esac
+  # OK on a series opens its episodes, not the player: turn to a film first
+  for i in 1 2 3; do
+    case "$(adb logcat -d -s OUSWIS:I | grep -o 'hero: .*' | tail -1)" in *"Series Test"*) adb shell input keyevent KEYCODE_DPAD_RIGHT; sleep 1.5 ;; *) break ;; esac
+  done
   r1=$(rect)
   adb shell input keyevent KEYCODE_DPAD_CENTER; sleep 5
   win=$(adb shell dumpsys window | grep -m1 'mCurrentFocus'); echo "after OK: $win"
