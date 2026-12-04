@@ -4714,8 +4714,8 @@ class MainActivity : Activity() {
                 fun side(name: String, logo: String) = LinearLayout(context).apply {
                     gravity = Gravity.CENTER
                     orientation = LinearLayout.VERTICAL
-                    addView(ImageView(context).apply { loadArgb(this, logo, dp(44)) }, LinearLayout.LayoutParams(dp(20), dp(20)))
-                    addView(txt(name, 8.5f, bold = true).apply { gravity = Gravity.CENTER; setPadding(dp(1), dp(2), dp(1), 0) })
+                    addView(ImageView(context).apply { loadArgb(this, logo, dp(44)) }, LinearLayout.LayoutParams(dp(18), dp(18)))
+                    addView(txt(name, 8.5f, bold = true).apply { gravity = Gravity.CENTER; setPadding(dp(1), 0, dp(1), 0) })
                 }
                 addView(LinearLayout(context).apply {
                     gravity = Gravity.CENTER_VERTICAL
@@ -4732,7 +4732,7 @@ class MainActivity : Activity() {
                         })
                     }, LinearLayout.LayoutParams(dp(66), WRAP_CONTENT))
                     addView(side(m.away, m.awayLogo), LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-                }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(2) })
+                }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
             }, LinearLayout.LayoutParams(MATCH_PARENT, dp(48)))
         }
         // two matches show whole; the focused one is always scrolled into view
