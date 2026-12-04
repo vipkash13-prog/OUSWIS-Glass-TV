@@ -109,7 +109,7 @@ class KoooraTest {
         assertEquals(Triple("kooora", listOf("71"), true), Triple(o.source, o.channels.map { it.id }, o.guessed))
         // the two at the same time never on one number
         val out = hashMapOf(ahli.key to o, qadsiah.key to LiveTv.options(qadsiah, panel, emptyMap(), 0L))
-        LiveTv.spread(listOf(ahli, qadsiah), out)
+        LiveTv.spread(listOf(ahli, qadsiah), out, panel)
         assertEquals(setOf("71", "72"), out.values.map { it.channels[0].id }.toSet())
         assertTrue(out.values.all { it.guessed })
         // the guide names the match on THMANYAH 2 («Al Ahli vs Al Faisaly»): that one, confirmed
