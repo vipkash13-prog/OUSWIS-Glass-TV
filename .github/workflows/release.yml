@@ -131,7 +131,8 @@ jobs:
           ram-size: 4096M
           cores: 4
           disable-animations: true
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          # (its renderer crashed with swiftshader: "RenderThread: segfault" in the machine's kernel log)
+          emulator-options: -no-window -gpu swangle_indirect -noaudio -no-boot-anim -camera-back none
           script: bash tools/remote-test.sh OUSWIS-Glass-TV.apk remote-test-ar prev.apk ar-SA
       - name: The machine's memory and kernel messages, when the emulator dropped off
         if: failure() || cancelled()
