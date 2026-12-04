@@ -197,12 +197,11 @@ f=$(focus); echo "bottom: $f"
 frame "the bottom bar ($f)"
 for i in $(seq 1 20); do case "$(focus)" in dashPlay*) break ;; esac; key KEYCODE_DPAD_UP; alive UP; done
 
-# The bottom bar: every tile (OUSWIS, the apps, +) the same size.
-sizes=$(adb shell dumpsys activity top | python3 "$HERE/focus.py" kids dashDock)
+# The bottom bar: every tile (OUSWIS, the apps, +) the same height (the apps' tiles have their wide banners' shape).
+sizes=$(adb shell dumpsys activity top | python3 "$HERE/focus.py" kids dashDockRow)
 echo "bottom bar tiles:"; echo "$sizes"
-# (one pixel apart at most: the bar's width shared out in whole pixels)
-echo "$sizes" | awk '{split($2,d,"x"); if(NR==1){a=d[1];b=d[1];h=d[2]} if(d[1]<a)a=d[1]; if(d[1]>b)b=d[1]; if(d[2]!=h)bad=1} END{exit (bad||b-a>1)}' || fail "the bottom bar's tiles are not all the same size"
-pass "the bottom bar's $(echo "$sizes" | wc -l) tiles are all the same size"
+echo "$sizes" | awk '{split($2,d,"x"); if(NR==1){h=d[2]} if(d[2]!=h)bad=1} END{exit (bad||NR<2)}' || fail "the bottom bar's tiles are not all the same height"
+pass "the bottom bar's $(echo "$sizes" | wc -l) tiles are all the same height"
 adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
 adb shell cat /sdcard/ui.xml | grep -q -e 'content-desc="الأفلام"' -e 'content-desc="المسلسلات"' -e 'content-desc="التطبيقات"' -e 'content-desc="Films"' -e 'content-desc="Series"' \
   && fail "the bottom bar still has the Films, Series or Apps tile (only OUSWIS, the chosen apps and + belong there)" \

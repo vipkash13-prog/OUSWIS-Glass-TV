@@ -431,4 +431,12 @@
     <string name="match_rights_channel">شبکه دارای حق پخش: %1$s</string>
     <string name="row_matches_card">مسابقه‌ها</string>
     <string name="match_upcoming">پیش رو</string>
+    <string name="match_opening">در حال باز کردن شبکه مسابقه…</string>
+    <string name="match_src_site">سایت</string>
+    <string name="match_src_guide">راهنمای برنامه</string>
+    <string name="match_src_rights">دارنده حق پخش</string>
+    <string name="match_src_none">بدون منبع</string>
+    <string name="match_src_failed">بارگیری نشد</string>
+    <string name="match_log">گزارش مسابقه‌ها</string>
+    <string name="match_log_none">هنوز مسابقه‌ای باز نشده</string>
 </resources>

@@ -334,6 +334,9 @@ class MainActivity : Activity() {
             dashMatches(); if (dashTab == "sport") dashRow(); resolveMatchChannels()
         } }
         ouswisIo.execute { restoreMatchChannels() }
+        // the subscription's sports channels right away (beside the films' fetch, not after it), and every listed
+        // match's channel from them, so the first press on a match plays at once
+        xtream()?.let { acc -> Thread { try { LiveTv.load(acc); ui.post { resolveMatchChannels() } } catch (e: Throwable) { android.util.Log.w("OUSWIS", "live at start: $e") } }.start() }
         if (Build.VERSION.SDK_INT >= 29) {
             // Drawn into its own quarter-size layer, scaled back up smoothly by the glass: the softening. One GPU pass;
             // a blur effect took four or five on the TCL, each a render-target switch its tiled GPU pays dearly for.
@@ -1427,6 +1430,8 @@ class MainActivity : Activity() {
                 heroShown = ""; dashWeather(); dashPrayer(); dashHero()
                 renderSettings(MOTION_ROW)
             },
+            // 41: the last presses on a match and what each found
+            Triple(s(R.string.match_log), "") { matchLogPage() },
         )
         val (name, _, picks) = SETTINGS_GROUPS.first { focus in it.third }
         showPage(s(name), picks.map { rows[it] }, picks.indexOf(focus), back = { settingsHome(SETTINGS_GROUPS.indexOfFirst { it.first == name }) })
@@ -4078,12 +4083,25 @@ class MainActivity : Activity() {
         page.addView(txt("", 13f, alpha = 0.8f, lines = 2).apply { id = R.id.dashRowEmpty; gravity = Gravity.CENTER; visibility = View.GONE }, atPx(155, 775, 1610, 80))
 
         // Bottom: the favourite apps, large icons, and Add.
-        page.addView(LinearLayout(this).apply {
+        page.addView(FrameLayout(this).apply {
             id = R.id.dashDock
-            gravity = Gravity.CENTER
             background = goldGlass(20)
             setPadding(dp(8), 0, dp(8), 0)
             clipChildren = false
+            // the tiles in a row that slides when the apps' wide banners don't all fit, centred when they do
+            addView(android.widget.HorizontalScrollView(context).apply {
+                isHorizontalScrollBarEnabled = false
+                isFillViewport = true
+                clipChildren = false; clipToPadding = false
+                isFocusable = false
+                layoutDirection = View.LAYOUT_DIRECTION_LTR
+                addView(LinearLayout(context).apply {
+                    id = R.id.dashDockRow
+                    gravity = Gravity.CENTER
+                    clipChildren = false; clipToPadding = false
+                    layoutDirection = View.LAYOUT_DIRECTION_LTR
+                }, FrameLayout.LayoutParams(WRAP_CONTENT, MATCH_PARENT))
+            }, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         }, FrameLayout.LayoutParams(px(1130), px(110)).apply { gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL; topMargin = px(945) }) // 395–1525 × 945–1055
 
         setTab("home", focus = false)
@@ -4251,11 +4269,11 @@ class MainActivity : Activity() {
     }
 
     /** A card's title, as on the design: centred, light gold, a thin line under it. */
-    private fun cardTitle(text: String) = LinearLayout(this).apply {
+    private fun cardTitle(text: String, compact: Boolean = false) = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
         gravity = Gravity.CENTER_HORIZONTAL
-        addView(txt(text, 13f, bold = true).apply { gravity = Gravity.CENTER; setTextColor(0xFFF3D9A4.toInt()); letterSpacing = 0.04f; setPadding(0, dp(6), 0, dp(3)) })
-        addView(View(context).apply { setBackgroundColor(0x40E8C26A) }, LinearLayout.LayoutParams(MATCH_PARENT, dp(1)).apply { setMargins(dp(14), 0, dp(14), dp(3)) })
+        addView(txt(text, 13f, bold = true).apply { gravity = Gravity.CENTER; setTextColor(0xFFF3D9A4.toInt()); letterSpacing = 0.04f; setPadding(0, dp(if (compact) 4 else 6), 0, dp(if (compact) 1 else 3)) })
+        addView(View(context).apply { setBackgroundColor(0x40E8C26A) }, LinearLayout.LayoutParams(MATCH_PARENT, dp(1)).apply { setMargins(dp(14), 0, dp(14), dp(if (compact) 1 else 3)) })
     }
 
     /**
@@ -4532,7 +4550,13 @@ class MainActivity : Activity() {
             logMatchOpen(m, o, asked)
             return playChannel(m, o.channels)
         }
-        // one look-up at a time; but one that never answered (a stalled read) no longer blocks every later press
+        // Never a press without an answer: at once a page with the match and its channel while the channel is found.
+        val title = "${m.home} × ${m.away}"
+        showPanel()
+        showPage(title, listOf(page(getString(R.string.match_opening), channelLabel(m)) {}), back = { matchWanted = null; closeLauncherSettings() })
+        matchWanted = m
+        // one look-up at a time (this press is answered when the one under way ends); one that never answered (a
+        // stalled read) no longer blocks every later press
         if (matchOpening && asked - matchOpeningAt < 25_000) return
         matchOpening = true; matchOpeningAt = asked
         ChannelHints.refreshIfStale(this)
@@ -4548,6 +4572,7 @@ class MainActivity : Activity() {
                 LiveTv.options(this, m)
             } catch (e: Throwable) {
                 android.util.Log.w("OUSWIS", "match channels: $e")
+                matchLogAdd(m, null, SystemClock.elapsedRealtime() - asked, e.javaClass.simpleName)
                 null
             }
             ui.post {
@@ -4555,9 +4580,14 @@ class MainActivity : Activity() {
                 if (isFinishing) return@post
                 resolveMatchChannels() // everything is loaded now: the other matches' channels too
                 if (result != null) logMatchOpen(m, result, asked)
-                val title = "${m.home} × ${m.away}"
+                // another match pressed meanwhile: that one now (everything is loaded: at once)
+                val want = matchWanted
+                if (want != null && want.key != m.key) { openMatch(want); return@post }
+                // the viewer went back from the waiting page: nothing opens behind their back
+                if (want == null || settingsScrim.visibility != View.VISIBLE || findViewById<TextView>(R.id.settingsTitle).text.toString() != title) return@post
+                matchWanted = null
                 when {
-                    result != null && result.channels.isNotEmpty() -> playChannel(m, result.channels)
+                    result != null && result.channels.isNotEmpty() -> { closeLauncherSettings(); playChannel(m, result.channels) }
                     // only when the channel is unknown: a panel that says why (the site named none, or the subscription lacks it)
                     result == null -> { showPanel(); showPage(title, listOf(page(getString(R.string.dash_x_error), getString(R.string.try_again)) { closeLauncherSettings(); openMatch(m) }), back = { closeLauncherSettings() }) }
                     result.source == "none-rights" -> { showPanel(); showPage(title, listOf(page(getString(R.string.match_rights_channel, result.names.joinToString(" / "))) { closeLauncherSettings() },
@@ -4573,9 +4603,52 @@ class MainActivity : Activity() {
 
     private var matchOpening = false
     private var matchOpeningAt = 0L
+    private var matchWanted: Match? = null
 
-    private fun logMatchOpen(m: Match, o: LiveTv.Options, asked: Long) =
+    private fun logMatchOpen(m: Match, o: LiveTv.Options, asked: Long) {
         android.util.Log.i("OUSWIS", "match open: ${SystemClock.elapsedRealtime() - asked} ms id=${m.key} source=${o.source} site=${o.names.joinToString(" / ")} names=${o.channels.joinToString(" / ") { it.name }}")
+        matchLogAdd(m, o, SystemClock.elapsedRealtime() - asked)
+    }
+
+    /**
+     * Settings → OUSWIS → the matches' log: the last 10 presses on a match, each with where its channel came from, the
+     * name expected and the channel found (or why none), so the viewer can see on the TV where a match went wrong.
+     */
+    private val matchLogFile by lazy { java.io.File(filesDir, "match-log.txt") }
+
+    private fun matchLogAdd(m: Match, o: LiveTv.Options?, ms: Long, error: String = "") {
+        val at = java.time.LocalTime.now().let { clock(it.hour * 60 + it.minute) }
+        val src = when (o?.source) {
+            "site" -> getString(R.string.match_src_site); "guide" -> getString(R.string.match_src_guide)
+            "rights", "none-rights" -> getString(R.string.match_src_rights); null -> getString(R.string.match_src_failed)
+            else -> getString(R.string.match_src_none)
+        }
+        val named = o?.names?.joinToString(" / ").orEmpty().ifEmpty { "—" }
+        val found = when {
+            o == null -> getString(R.string.dash_x_error) + if (error.isNotEmpty()) " ($error)" else ""
+            o.channels.isNotEmpty() -> LiveMatch.shown(o.channels[0].name)
+            o.names.isEmpty() -> getString(R.string.match_site_no_channel)
+            else -> getString(R.string.match_not_in_subscription)
+        }
+        val line = "$at  ${m.home} × ${m.away}\t$src · $named → $found · $ms ms"
+        io.execute {
+            try {
+                val old = if (matchLogFile.exists()) matchLogFile.readLines().filter { it.isNotBlank() } else emptyList()
+                matchLogFile.writeText((old + line.replace("\n", " ")).takeLast(10).joinToString("\n", postfix = "\n"))
+            } catch (e: Exception) { }
+        }
+    }
+
+    private fun matchLogPage() {
+        io.execute {
+            val lines = try { if (matchLogFile.exists()) matchLogFile.readLines().filter { it.isNotBlank() }.takeLast(10).reversed() else emptyList() } catch (e: Exception) { emptyList() }
+            ui.post {
+                if (settingsScrim.visibility != View.VISIBLE) return@post
+                showPage(getString(R.string.match_log), if (lines.isEmpty()) listOf(page(getString(R.string.match_log_none)) {})
+                    else lines.map { l -> page(l.substringBefore('\t'), l.substringAfter('\t', "")) {} }, back = { renderSettings(MATCH_LOG_ROW) })
+            }
+        }
+    }
 
     /**
      * Every listed match's channel, worked out in the background whenever the matches, the subscription's channels or
@@ -4709,7 +4782,7 @@ class MainActivity : Activity() {
         val hadFocus = card.hasFocus()
         val focusedKey = (currentFocus?.takeIf { hadFocus }?.tag as? String)
         card.removeAllViews()
-        card.addView(cardTitle(getString(R.string.matches_today)), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        card.addView(cardTitle(getString(R.string.matches_today), compact = true), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT)) // (room for larger logos)
         if (shown.isEmpty()) {
             card.addView(txt(matchNote(), 11f, alpha = 0.85f, lines = 5).apply { gravity = Gravity.CENTER }, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
             return
@@ -4733,12 +4806,12 @@ class MainActivity : Activity() {
                 fun side(name: String, logo: String) = LinearLayout(context).apply {
                     orientation = LinearLayout.VERTICAL
                     gravity = Gravity.CENTER_HORIZONTAL
-                    addView(ImageView(context).apply { loadArgb(this, logo, dp(64)) }, LinearLayout.LayoutParams(dp(31), dp(31)))
+                    addView(ImageView(context).apply { loadArgb(this, logo, dp(72)) }, LinearLayout.LayoutParams(dp(34), dp(34)))
                     // the whole name: smaller when long, never cut
-                    addView(txt(name, 8f, bold = true).apply {
+                    addView(txt(name, 9f, bold = true).apply {
                         gravity = Gravity.CENTER; ellipsize = null; includeFontPadding = false
-                        setAutoSizeTextTypeUniformWithConfiguration(5, 8, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
-                    }, LinearLayout.LayoutParams(MATCH_PARENT, dp(10)).apply { topMargin = dp(1) })
+                        setAutoSizeTextTypeUniformWithConfiguration(5, 9, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
+                    }, LinearLayout.LayoutParams(MATCH_PARENT, dp(11)).apply { topMargin = dp(1) })
                 }
                 addView(side(m.home, m.homeLogo), LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
                 addView(LinearLayout(context).apply {
@@ -4760,7 +4833,7 @@ class MainActivity : Activity() {
                     }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
                 }, LinearLayout.LayoutParams(dp(92), WRAP_CONTENT))
                 addView(side(m.away, m.awayLogo), LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-            }, LinearLayout.LayoutParams(MATCH_PARENT, dp(44)))
+            }, LinearLayout.LayoutParams(MATCH_PARENT, dp(48)))
             // Watch now under the first match, between the two (it plays the first one)
             if (i == 0) list.addView(txt(getString(R.string.dash_watch), 10f, bold = true).apply {
                 id = R.id.dashMatchWatch
@@ -4770,7 +4843,7 @@ class MainActivity : Activity() {
                 contentDescription = getString(R.string.dash_watch) + " · " + m.home + " × " + m.away
                 glow(this, 10, 1.05f)
                 setOnClickListener { openMatch(m) }
-            }, LinearLayout.LayoutParams(dp(104), dp(17)).apply { gravity = Gravity.CENTER_HORIZONTAL; setMargins(0, dp(1), 0, dp(1)) })
+            }, LinearLayout.LayoutParams(dp(104), dp(16)).apply { gravity = Gravity.CENTER_HORIZONTAL; setMargins(0, 0, 0, dp(1)) })
         }
         // two matches show whole; the focused one is always scrolled into view
         card.addView(object : android.widget.ScrollView(this) {
@@ -4885,7 +4958,7 @@ class MainActivity : Activity() {
 
     /** The dock: All apps, Films, Series, the pinned apps (Settings → Menu apps), and Add. */
     private fun dashDock() {
-        val dock = findViewById<LinearLayout>(R.id.dashDock) ?: return
+        val dock = findViewById<LinearLayout>(R.id.dashDockRow) ?: return
         // only the apps the viewer picked that are installed on this TV (as on the design), then +
         val pinned = railApps().mapNotNull { pkg -> apps.firstOrNull { it.pkg == pkg } }.filter { !it.pkg.startsWith(HDMI) }.take(9)
         val key = pinned.joinToString(",") { it.pkg } + apps.size
@@ -4910,17 +4983,21 @@ class MainActivity : Activity() {
             if (Build.VERSION.SDK_INT >= 28) { outlineSpotShadowColor = 0xFFE8C26A.toInt(); outlineAmbientShadowColor = 0xFFE8C26A.toInt() }
             setOnClickListener { sectionsMenu() }
         }
-        // The picked apps: each app's whole logo in its square (nothing cut), on its own colour, as on the design.
+        // The picked apps: each app's banner fills a tile of the banner's own shape (wide), nothing cut and no band of
+        // another colour under it; an app without a banner shows its whole icon in the middle, on its own colour.
+        val tileH = px(80)
         pinned.forEach { a ->
+            val banner = a.banner?.let { it.constantState?.newDrawable(resources) ?: it }
+            val shape = banner?.takeIf { it.intrinsicWidth > 0 && it.intrinsicHeight > 0 }?.let { it.intrinsicWidth.toFloat() / it.intrinsicHeight } ?: (16f / 9f)
             tiles += FrameLayout(this).apply {
-                val banner = a.banner
-                val pic = (banner ?: a.icon).let { it.constantState?.newDrawable(resources) ?: it }
-                background = GradientDrawable().apply { cornerRadius = dp(11).toFloat(); setColor(edgeColour(pic)) }
+                tag = Math.round(tileH * shape.coerceIn(1f, 2.4f)) // the tile's width
+                val pic = banner ?: (a.icon.constantState?.newDrawable(resources) ?: a.icon)
+                background = GradientDrawable().apply { cornerRadius = dp(11).toFloat(); setColor(if (banner != null) 0xFF101A33.toInt() else edgeColour(pic)) }
                 clip(this, 11)
                 addView(ImageView(context).apply {
                     setImageDrawable(pic)
-                    scaleType = ImageView.ScaleType.FIT_CENTER
-                    if (banner == null) setPadding(dp(5), dp(5), dp(5), dp(5))
+                    if (banner != null) scaleType = ImageView.ScaleType.FIT_XY // the tile has the banner's shape: whole, not stretched
+                    else { scaleType = ImageView.ScaleType.FIT_CENTER; setPadding(dp(6), dp(6), dp(6), dp(6)) }
                 }, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
                 contentDescription = a.label
                 // in focus it rises a little and glows in its own colour (its icon's), inside the gold frame
@@ -4939,7 +5016,7 @@ class MainActivity : Activity() {
             if (Build.VERSION.SDK_INT >= 28) { outlineSpotShadowColor = 0xFFE8C26A.toInt(); outlineAmbientShadowColor = 0xFFE8C26A.toInt() }
             setOnClickListener { unlock { showPanel(); pickRailApps() } }
         }
-        tiles.forEach { dock.addView(it, LinearLayout.LayoutParams(px(82), px(80)).apply { setMargins(px(8), 0, px(8), 0) }) } // up to 11 across the 1130 bar
+        tiles.forEach { dock.addView(it, LinearLayout.LayoutParams((it.tag as? Int) ?: px(82), tileH).apply { setMargins(px(8), 0, px(8), 0) }) } // OUSWIS and + square, the apps wide
         if (hadFocus) dock.getChildAt(0)?.requestFocus()
     }
 
@@ -5978,7 +6055,7 @@ class MainActivity : Activity() {
         const val CITY_ROW = 14 // positions in the settings list (see renderSettings), not where they show
         /** Settings groups: name, a hint of what's in it, and its settings (positions in renderSettings' list) in show order. */
         val SETTINGS_GROUPS = listOf(
-            Triple(R.string.ouswis_group, R.string.ouswis_hint, listOf(VERSION_ROW, XTREAM_ROW, OUSWIS_REFRESH_ROW, KEYS_ROW)),
+            Triple(R.string.ouswis_group, R.string.ouswis_hint, listOf(VERSION_ROW, XTREAM_ROW, OUSWIS_REFRESH_ROW, KEYS_ROW, MATCH_LOG_ROW)),
             Triple(R.string.look, R.string.look_hint, listOf(LANG_ROW, MOTION_ROW, 1, 2, 3, 4, 5)),
             Triple(R.string.home_screen, R.string.home_screen_hint, listOf(ROWS_ROW, 0, 22, HOME_MUSIC_ROW, BAR_DATES_ROW, 6, 7, 8, 9)),
             Triple(R.string.row_continue, R.string.continue_hint, listOf(PER_APP_ROW, 11, 10)),
@@ -5995,6 +6072,7 @@ class MainActivity : Activity() {
         const val KEYS_ROW = 38
         const val VERSION_ROW = 39
         const val MOTION_ROW = 40
+        const val MATCH_LOG_ROW = 41
         const val PAGE_H = 800 // dp: the home's page (the screen is 540)
         const val HERO_GOLD = 0xFFE8C26A.toInt()
         /** The "package" of OUSWIS's own cards (films, series, matches, prayer times). */

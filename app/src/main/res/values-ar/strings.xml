@@ -441,4 +441,12 @@
     <string name="match_rights_channel">القناة صاحبة الحقوق: %1$s</string>
     <string name="row_matches_card">المباريات</string>
     <string name="match_upcoming">قادمة</string>
+    <string name="match_opening">جارٍ فتح قناة المباراة…</string>
+    <string name="match_src_site">الموقع</string>
+    <string name="match_src_guide">دليل البرامج</string>
+    <string name="match_src_rights">صاحب الحقوق</string>
+    <string name="match_src_none">بلا مصدر</string>
+    <string name="match_src_failed">تعذّر التحميل</string>
+    <string name="match_log">سجل المباريات</string>
+    <string name="match_log_none">لم تُفتح أي مباراة بعد</string>
 </resources>

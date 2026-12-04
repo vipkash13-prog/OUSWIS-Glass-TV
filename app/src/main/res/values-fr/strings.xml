@@ -430,4 +430,12 @@
     <string name="match_rights_channel">Détenteur des droits : %1$s</string>
     <string name="row_matches_card">Matchs</string>
     <string name="match_upcoming">À venir</string>
+    <string name="match_opening">Ouverture de la chaîne du match…</string>
+    <string name="match_src_site">site</string>
+    <string name="match_src_guide">guide TV</string>
+    <string name="match_src_rights">détenteur des droits</string>
+    <string name="match_src_none">aucune source</string>
+    <string name="match_src_failed">non chargé</string>
+    <string name="match_log">Journal des matchs</string>
+    <string name="match_log_none">Aucun match ouvert</string>
 </resources>

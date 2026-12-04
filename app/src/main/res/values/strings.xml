@@ -430,4 +430,12 @@
     <string name="match_rights_channel">Rights holder: %1$s</string>
     <string name="row_matches_card">Matches</string>
     <string name="match_upcoming">Upcoming</string>
+    <string name="match_opening">Opening the match\'s channel…</string>
+    <string name="match_src_site">site</string>
+    <string name="match_src_guide">TV guide</string>
+    <string name="match_src_rights">rights holder</string>
+    <string name="match_src_none">no source</string>
+    <string name="match_src_failed">not loaded</string>
+    <string name="match_log">Matches\' log</string>
+    <string name="match_log_none">No match opened yet</string>
 </resources>
