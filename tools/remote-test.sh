@@ -312,12 +312,12 @@ if [ -f test-media.mp4 ]; then
   sleep 2; adb exec-out screencap -p > "$OUT/home2.png" 2>/dev/null || true
   # The home at the viewer's pixel positions on 1920 × 1080 (x y right bottom, a pixel either way)
   near() { python3 -c "import sys; a=list(map(int,'$2'.split())); b=list(map(int,'$3'.split())); sys.exit(0 if len(a)==4 and all(abs(x-y)<=2 for x,y in zip(a,b)) else 1)"; }
-  for want in "dashWeather|477 128 788 440" "dashPrayer|822 128 1133 440" "dashMatches|1167 128 1478 440" "dashHero|477 462 1477 612" "dashRowScroll|36 650 1884 887"; do
+  for want in "dashWeather|185 155 680 435" "dashPrayer|725 155 1220 435" "dashMatches|1265 155 1760 435" "dashHero|185 465 1760 690" "dashRowScroll|155 700 1765 925"; do
     id=${want%%|*}; r=$(rect "$id")
     near "$id" "$r" "${want#*|}" && pass "$id at ${want#*|}" || fail "$id is at $r, not ${want#*|}"
   done
   set -- $(rect dashDock)
-  [ "${2:-0}" -ge 922 ] && [ "${4:-0}" -le 1045 ] && pass "the bottom bar at ${2:-}–${4:-}" || fail "the bottom bar is at $*, not 924–1043"
+  near dashDock "$*" "395 945 1525 1055" && pass "the bottom bar at $*" || fail "the bottom bar is at $*, not 395 945 1525 1055"
 
   # Watch now: our player opens at once (no "Open with"), Arabic sound by default.
   start; sleep 3
