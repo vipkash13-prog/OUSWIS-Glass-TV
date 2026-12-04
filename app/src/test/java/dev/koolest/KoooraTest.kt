@@ -96,6 +96,32 @@ class KoooraTest {
         assertEquals(listOf(r.awayLogo, r.homeLogo), logos.toList())
     }
 
+    /** Al Ahli × Al Faisaly on THMANYAH 2 (4 December): Kooora writes «Thmanyah» alone, so the number came from nowhere. */
+    @Test fun aNetworkWithoutItsNumberIsGuessedAndNeverTwiceAtOnce() {
+        val panel = listOf(LiveChannel("71", "SA| THMANYAH 1 HD", ""), LiveChannel("72", "SA| THMANYAH 2 HD", ""), LiveChannel("73", "SA| THMANYAH 3 HD", ""))
+        val kick = Instant.parse("2026-12-04T15:15:00Z").toEpochMilli()
+        fun row(home: String, away: String) = ChannelHints.Row(ChannelHints.KOOORA, "2026-12-04", home, away, "Thmanyah").apply { time = "2026-12-04T15:15:00.000Z" }
+        ChannelHints.setRowsForTest(listOf(row("الأهلي", "الفيصلي"), row("القادسية", "الفيحاء")))
+        val ahli = Match("yk:a", "الدوري السعودي", "الأهلي", "الفيصلي", "", "", kick, "pre", "", "", "Al-Ahli Jeddah", "Al Faisaly")
+        val qadsiah = Match("yk:q", "الدوري السعودي", "القادسية", "الفيحاء", "", "", kick, "pre", "", "", "Al Qadsiah", "Al Fayha")
+        // no guide: number 1, guessed
+        val o = LiveTv.options(ahli, panel, emptyMap(), 0L)
+        assertEquals(Triple("kooora", listOf("71"), true), Triple(o.source, o.channels.map { it.id }, o.guessed))
+        // the two at the same time never on one number
+        val out = hashMapOf(ahli.key to o, qadsiah.key to LiveTv.options(qadsiah, panel, emptyMap(), 0L))
+        LiveTv.spread(listOf(ahli, qadsiah), out)
+        assertEquals(setOf("71", "72"), out.values.map { it.channels[0].id }.toSet())
+        assertTrue(out.values.all { it.guessed })
+        // the guide names the match on THMANYAH 2 («Al Ahli vs Al Faisaly»): that one, confirmed
+        val guide = mapOf("72" to listOf(Programme("Al Ahli vs Al Faisaly", kick - 15 * 60_000L, kick + 120 * 60_000L)))
+        val g = LiveTv.options(ahli, panel, guide, kick)
+        assertEquals(Triple(listOf("72"), false, true), Triple(g.channels.map { it.id }, g.guessed, g.sure))
+        // the guide's names: with or without the city, with or without the Arabic article
+        assertTrue(LiveMatch.sameMatch("Al Ahli vs Al Faisaly", "Al-Ahli Jeddah", "الأهلي", "Al Faisaly", "الفيصلي"))
+        assertTrue(LiveMatch.sameMatch("أهلي جدة × الفيصلي", "", "الأهلي", "", "الفيصلي"))
+        assertEquals(listOf("71", "72", "73"), LiveTv.familyChannels("thmanyah", panel).map { it.id })
+    }
+
     @Test fun aNumberedPlatformIsThatChannel() {
         ChannelHints.setRowsForTest(rows)
         val o = LiveTv.options(match("عجمان", "يونايتد", "الدوري الإماراتي", "2026-12-04T12:45:00Z"), panel, emptyMap(), 0L)

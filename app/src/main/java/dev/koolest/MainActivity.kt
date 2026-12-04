@@ -3611,6 +3611,14 @@ class MainActivity : Activity() {
             dashDate()
             dashPrayer()
             refreshOuswis(force = false)
+            // a kickoff within 2 hours: the sites every 10 minutes (they announce the number late), and the guides and
+            // every match's channel worked out again as often
+            val now = System.currentTimeMillis()
+            ChannelHints.soon = OUSWIS_MATCHES.any { it.state != "post" && it.kickoff in now..now + 2 * 3600_000L }
+            if (ChannelHints.soon && now - soonCheckAt > 10 * 60_000L) xtream()?.let { acc ->
+                soonCheckAt = now
+                ouswisIo.execute { try { LiveTv.scan(acc, 10 * 60_000L); resolveMatchChannels() } catch (e: Throwable) { } }
+            }
             ChannelHints.refreshIfStale(this@MainActivity) // returns at once unless due: every 2 minutes while a match is on
             ui.postDelayed(this, 60_000L)
         }
@@ -4624,6 +4632,7 @@ class MainActivity : Activity() {
         page(getString(R.string.match_sports_read, LiveTv.channels.size), near.joinToString(" / ").ifEmpty { "—" }) { closeLauncherSettings() }
     }
 
+    private var soonCheckAt = 0L
     private val liveFile by lazy { java.io.File(filesDir, "live-sports.tsv") }
     private var matchOpening = false
     private var matchOpeningAt = 0L
@@ -4654,7 +4663,13 @@ class MainActivity : Activity() {
             o.names.isEmpty() -> getString(R.string.match_site_no_channel)
             else -> getString(R.string.match_not_in_subscription)
         }
-        val line = "$at  ${m.home} × ${m.away}\t$src · $named → $found · $ms ms"
+        val number = when {
+            o == null || o.channels.isEmpty() -> ""
+            o.guessed -> " · " + getString(R.string.match_number_guessed)
+            o.source == "guide" -> " · " + getString(R.string.match_number_guide)
+            else -> " · " + getString(R.string.match_number_from, src)
+        }
+        val line = "$at  ${m.home} × ${m.away}\t$src · $named → $found$number · $ms ms"
         io.execute {
             try {
                 val old = if (matchLogFile.exists()) matchLogFile.readLines().filter { it.isNotBlank() } else emptyList()
@@ -4688,10 +4703,11 @@ class MainActivity : Activity() {
                 if (LiveTv.channels.isEmpty() || !ChannelHints.ready() || list.isEmpty()) return@execute
                 val out = HashMap(OUSWIS_MATCH_OPTS)
                 list.forEach { m -> out[m.key] = LiveTv.options(this, m) }
+                LiveTv.spread(list, out) // two matches at the same time never on one number
                 OUSWIS_MATCH_OPTS = out
                 val items = org.json.JSONObject()
                 out.forEach { (k, o) ->
-                    items.put(k, org.json.JSONObject().put("s", o.source).put("n", org.json.JSONArray(o.names))
+                    items.put(k, org.json.JSONObject().put("s", o.source).put("g", o.guessed).put("n", org.json.JSONArray(o.names))
                         .put("c", org.json.JSONArray().apply { o.channels.forEach { put(org.json.JSONArray().put(it.id).put(it.name)) } }))
                 }
                 java.io.File(filesDir, "match-channels.json").writeText(org.json.JSONObject().put("who", acc.server + "|" + acc.user).put("items", items).toString())
@@ -4718,7 +4734,7 @@ class MainActivity : Activity() {
                 val o = items.getJSONObject(k)
                 val n = o.getJSONArray("n").let { a -> (0 until a.length()).map { a.getString(it) } }
                 val c = o.getJSONArray("c").let { a -> (0 until a.length()).map { a.getJSONArray(it).let { r -> LiveChannel(r.getString(0), r.getString(1), "") } } }
-                out[k] = LiveTv.Options(c, o.optString("s", if (c.isEmpty()) "none" else "site"), c.isNotEmpty(), n)
+                out[k] = LiveTv.Options(c, o.optString("s", if (c.isEmpty()) "none" else "site"), c.isNotEmpty(), n, o.optBoolean("g"))
             }
             OUSWIS_MATCH_OPTS = out
         } catch (e: Exception) { }
@@ -4729,8 +4745,12 @@ class MainActivity : Activity() {
         val acc = xtream() ?: return
         val ch = copies[0]
         android.util.Log.i("OUSWIS", "match play: ${ch.name}")
+        // a number not confirmed: Up and Down in the player go through the network's channels (1 → 2 → 3), named
+        val siblings = if (OUSWIS_MATCH_OPTS[m.key]?.guessed == true) LiveTv.familyChannels(LiveTv.family(ch.name)).takeIf { it.size > 1 }.orEmpty() else emptyList()
         startActivity(PlayerActivity.intent(this, acc.liveUrl(ch.id), "${m.home} × ${m.away} · ${LiveMatch.shown(ch.name)}", live = true,
-            qualities = if (copies.size > 1) copies.map { LiveTv.qualityLabel(it.name).ifEmpty { getString(R.string.player_quality_plain) } to acc.liveUrl(it.id) } else emptyList()))
+            qualities = if (copies.size > 1) copies.map { LiveTv.qualityLabel(it.name).ifEmpty { getString(R.string.player_quality_plain) } to acc.liveUrl(it.id) } else emptyList(),
+            channels = siblings.map { (if (arabicUi()) LiveTv.shortArabic(it.name) else LiveMatch.shown(it.name)) to acc.liveUrl(it.id) },
+            channelAt = siblings.indexOfFirst { LiveTv.aliasKey(it.name) == LiveTv.aliasKey(ch.name) }, base = "${m.home} × ${m.away}"))
     }
 
     /** The match list: Yallakora's own (Arabic names, channel and time from one card); ESPN's only when the site gave none. */
@@ -4741,10 +4761,13 @@ class MainActivity : Activity() {
      * competition's rights holder, marked as expected. ESPN's American broadcasters never.
      */
     private fun channelLabel(m: Match): String {
+        val opts = OUSWIS_MATCH_OPTS[m.key]
+        // a number not confirmed (a network named without it, no guide naming the match): the network alone, «ثمانية»
+        if (opts != null && opts.guessed && opts.channels.isNotEmpty()) return opts.names.firstOrNull { LiveTv.family(it).isNotEmpty() } ?: LiveTv.family(opts.channels[0].name)
         val site = if (m.key.startsWith("yk:")) m.broadcasts.firstOrNull { it.isNotBlank() } else ChannelHints.channelsFor(m).firstOrNull()
         if (site != null) return site
         // not announced by the site: the channel Kooora's «where to watch» led to in the subscription, when worked out
-        OUSWIS_MATCH_OPTS[m.key]?.takeIf { it.source == "kooora" && it.channels.isNotEmpty() }?.let { return LiveMatch.shown(it.channels[0].name) }
+        opts?.takeIf { it.source == "kooora" && it.channels.isNotEmpty() }?.let { return LiveMatch.shown(it.channels[0].name) }
         return SiteMatches.rightsChannel(m.competition).orEmpty() // (the expected one, unmarked: the viewer's choice)
     }
 

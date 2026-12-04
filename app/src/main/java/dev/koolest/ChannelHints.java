@@ -34,6 +34,9 @@ final class ChannelHints {
     static final String YALLA = "يلا كورة", FILGOAL = "فيل جول", KOOORA = "كووورة";
     private static final long TTL = 30 * 60_000L;       // one address, once in 30 minutes at most (failures too)
     static final long LIVE_TTL = 2 * 60_000L;            // Yallakora's page of a day with a match on: its score every 2 minutes
+    static final long SOON_TTL = 10 * 60_000L;           // a kickoff within 2 hours: Yallakora's and Kooora's pages every 10 minutes
+    /** A match kicks off within the next 2 hours (the app says so): the channels are often announced late. */
+    static volatile boolean soon;
     private static final int DAYS = 3, MAX_BYTES = 2_000_000;
     private static final String FILE = "channel-hints2.json"; // 2: with the whole match card
 
@@ -296,7 +299,8 @@ final class ChannelHints {
                 Long at = fetched.get(key);
                 boolean on = site.equals(YALLA) && liveOn(all, day, now);
                 live |= on;
-                if (at != null && now - at < (on ? LIVE_TTL : TTL)) continue;
+                long ttl = on ? LIVE_TTL : soon && !site.equals(FILGOAL) ? SOON_TTL : TTL;
+                if (at != null && now - at < ttl) continue;
                 if (asked && testBase == null) { try { Thread.sleep(1000); } catch (InterruptedException e) { return; } }   // one request a second at most
                 asked = true;
                 fetched.put(key, System.currentTimeMillis());   // a failure waits 30 minutes too
@@ -315,7 +319,7 @@ final class ChannelHints {
             }
         }
         if (!java.util.Objects.equals(base, testBase)) { dueAt = 0; return; }
-        dueAt = System.currentTimeMillis() + (live ? LIVE_TTL : TTL);
+        dueAt = System.currentTimeMillis() + (live ? LIVE_TTL : soon ? SOON_TTL : TTL);
         if (!asked) { loaded = true; return; }   // everything was fresh: nothing was asked
         rows = all;
         loaded = true;
