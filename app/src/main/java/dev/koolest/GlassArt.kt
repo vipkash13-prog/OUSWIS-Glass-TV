@@ -108,7 +108,7 @@ internal object GlassArt {
     }
 
     private fun game(cv: Canvas, s: ArtSpec.Game, w: Int, h: Int, picture: (String) -> Bitmap?) {
-        ground(cv, w, h, s.live)
+        // No ground: the card's own glass (MainActivity.matchGlass) shows through, and the home's waves behind it.
         val comp = text(h * .095f, 0xCCFFFFFF.toInt(), regular)
         cv.drawText(fit(s.competition, comp, w * .9f), w / 2f, h * .16f, comp)
         val logo = h * .36f

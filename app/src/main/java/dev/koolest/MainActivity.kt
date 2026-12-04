@@ -4980,6 +4980,19 @@ class MainActivity : Activity() {
         setOnClickListener { openItem(x) }
     }
 
+    /**
+     * The match row's glass: dark and see-through (the home's waves show behind it; no live blur, for the box's
+     * speed), a faint diagonal gold sheen and a thin gold edge, as the cards above.
+     */
+    private fun matchGlass(live: Boolean): Drawable {
+        val r = dp(12).toFloat()
+        return LayerDrawable(arrayOf(
+            GradientDrawable().apply { cornerRadius = r; setColor(if (live) 0x9E101A3A.toInt() else 0x8C0B1430.toInt()) },
+            GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(0x00E8C26A, 0x1FE8C26A, 0x00E8C26A)).apply { cornerRadius = r },
+            GradientDrawable().apply { cornerRadius = r; setStroke(maxOf(1, dp(1)), 0xB3E8C26A.toInt()) },
+        ))
+    }
+
     private fun matchCard(m: Match): View = ImageView(this).apply {
         val zone = java.time.ZoneId.systemDefault()
         val at = java.time.Instant.ofEpochMilli(m.kickoff).atZone(zone)
@@ -4989,9 +5002,10 @@ class MainActivity : Activity() {
         val uri = "ouswis:game:${m.key}:$centre:$under"
         OUSWIS_ARTS[uri] = ArtSpec.Game(m.competition, m.home, m.away, m.homeLogo, m.awayLogo, centre, under, live)
         clip(this, 12)
+        background = matchGlass(live)
         scaleType = ImageView.ScaleType.FIT_XY
         contentDescription = "${m.home} × ${m.away}"
-        glow(this, 12, 1.08f)
+        glow(this, 12, 1.08f, ring = 0xFFFFD97A.toInt()) // brighter gold than the thin edge it stands on
         setOnClickListener { openMatch(m) }
         tag = uri
         posterIo.execute {
@@ -5096,6 +5110,7 @@ class MainActivity : Activity() {
     private fun ouswisArt(uri: String, w: Int = dp(200), h: Int = w * 9 / 16): Bitmap? {
         val spec = OUSWIS_ARTS[uri] ?: return null
         val art = GlassArt.render(this, spec, w, h, rtl) { url -> try { decode(url, dp(120), Bitmap.Config.ARGB_8888) } catch (e: Exception) { null } }
+        if (spec is ArtSpec.Game) return art // see-through over the card's glass, so it keeps its alpha
         return art.copy(Bitmap.Config.RGB_565, false).also { art.recycle() }
     }
 
