@@ -532,6 +532,32 @@ if [ -f test-media.mp4 ]; then
   sleep 5
   case "$(adb shell dumpsys window | grep -m1 'mCurrentFocus')" in *PlayerActivity*) pass "channel not announced: the rights holder (ثمانية 1) plays at once" ;; *) fail "the rights holder's channel did not open in the player" ;; esac
   adb shell input keyevent KEYCODE_BACK; sleep 3
+
+  # A series opened while the subscription's sports channels are still loading (a slow panel: its live list answers
+  # 25 s late) shows its episodes within 10 seconds: they're read on their own threads, never queued behind that.
+  curl -s "http://127.0.0.1:8000/slow/on" > /dev/null
+  adb shell am force-stop $PKG; start
+  b=""
+  for i in $(seq 1 20); do
+    adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
+    b=$(adb shell cat /sdcard/ui.xml | grep -o 'content-desc="Series Test"[^>]*bounds="[^"]*"' | grep -o 'bounds="[^"]*"' | head -1)
+    [ -n "$b" ] && break; sleep 1
+  done
+  [ -n "$b" ] || { curl -s "http://127.0.0.1:8000/slow/off" > /dev/null; fail "the series is not on the home"; }
+  set -- $(echo "$b" | grep -o '[0-9]\+')
+  t0=$(date +%s); adb shell input tap $(( ($1 + $3) / 2 )) $(( ($2 + $4) / 2 ))
+  got=no
+  for i in $(seq 1 20); do
+    adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
+    adb shell cat /sdcard/ui.xml | grep -q 'text="الحلقة 1"\|text="Episode 1"' && { got=yes; break; }
+    [ $(( $(date +%s) - t0 )) -ge 10 ] && break
+    sleep 1
+  done
+  took=$(( $(date +%s) - t0 ))
+  curl -s "http://127.0.0.1:8000/slow/off" > /dev/null
+  [ $got = yes ] && [ $took -le 10 ] && pass "a series opened while the sports channels load shows its episodes in ${took} s" \
+    || fail "a series opened while the sports channels load showed no episodes within 10 s (${took} s; $(adb shell cat /sdcard/ui.xml | grep -o 'text="[^"]*"' | head -6 | tr '\n' ' '))"
+  adb shell input keyevent KEYCODE_BACK; sleep 2
   kill $FAKE 2>/dev/null
 else
   echo "no test-media.mp4: player test skipped"

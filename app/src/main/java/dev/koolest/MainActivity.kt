@@ -520,6 +520,7 @@ class MainActivity : Activity() {
         io.shutdownNow()
         posterIo.shutdownNow()
         ouswisIo.shutdownNow()
+        watchIo.shutdownNow()
         super.onDestroy()
     }
 
@@ -3543,6 +3544,8 @@ class MainActivity : Activity() {
     // buttons, Home button service, screensaver and updates are all still there, opened from here.
 
     private val ouswisIo = Executors.newFixedThreadPool(2)
+    /** What the viewer opens (a series' episodes): its own threads, never queued behind the long background work. */
+    private val watchIo = Executors.newFixedThreadPool(2)
     private lateinit var dash: FrameLayout
     private var motion: HomeMotion? = null
     private var homePage: FrameLayout? = null
@@ -4632,7 +4635,7 @@ class MainActivity : Activity() {
     private fun matchLogAdd(m: Match, o: LiveTv.Options?, ms: Long, error: String = "") {
         val at = java.time.LocalTime.now().let { clock(it.hour * 60 + it.minute) }
         val src = when (o?.source) {
-            "site" -> getString(R.string.match_src_site); "guide" -> getString(R.string.match_src_guide)
+            "site" -> getString(R.string.match_src_site); "guide" -> getString(R.string.match_src_guide); "kooora" -> getString(R.string.match_src_kooora)
             "rights", "none-rights" -> getString(R.string.match_src_rights); null -> getString(R.string.match_src_failed)
             else -> getString(R.string.match_src_none)
         }
@@ -4685,6 +4688,7 @@ class MainActivity : Activity() {
                 }
                 java.io.File(filesDir, "match-channels.json").writeText(org.json.JSONObject().put("who", acc.server + "|" + acc.user).put("items", items).toString())
                 android.util.Log.i("OUSWIS", "match channels: ${out.values.count { it.channels.isNotEmpty() }} of ${list.size} matches known ahead")
+                ui.post { dashMatches() } // a channel found through Kooora is written on the card
             } catch (e: Throwable) {
                 android.util.Log.w("OUSWIS", "match channels: $e")
             }
@@ -4731,6 +4735,8 @@ class MainActivity : Activity() {
     private fun channelLabel(m: Match): String {
         val site = if (m.key.startsWith("yk:")) m.broadcasts.firstOrNull { it.isNotBlank() } else ChannelHints.channelsFor(m).firstOrNull()
         if (site != null) return site
+        // not announced by the site: the channel Kooora's «where to watch» led to in the subscription, when worked out
+        OUSWIS_MATCH_OPTS[m.key]?.takeIf { it.source == "kooora" && it.channels.isNotEmpty() }?.let { return LiveMatch.shown(it.channels[0].name) }
         return SiteMatches.rightsChannel(m.competition).orEmpty() // (the expected one, unmarked: the viewer's choice)
     }
 
@@ -5068,30 +5074,70 @@ class MainActivity : Activity() {
         return art.copy(Bitmap.Config.RGB_565, false).also { art.recycle() }
     }
 
-    /** A series' episodes in the settings panel, season by season; OK plays one in the TV's video player. */
+    /**
+     * A series' episodes in the settings panel, season by season; OK plays one in the TV's video player. Read on
+     * [watchIo] (never behind the background work), kept on disk after the first reading (shown at once next time,
+     * read again quietly), and after 15 seconds without an answer the page says what went wrong, with Try again.
+     */
     private fun openSeries(id: String, title: String) {
         val acc = xtream() ?: return
         showPanel()
-        showPage(title, listOf(page(getString(R.string.downloading)) {}), back = { closeLauncherSettings() })
-        ouswisIo.execute {
-            val eps = try { Xtream.episodes(acc, id) } catch (e: Exception) { null }
+        val cached = loadEpisodes(acc, id)
+        if (cached != null) showEpisodes(acc, title, cached)
+        else showPage(title, listOf(page(getString(R.string.dash_loading)) {}), back = { closeLauncherSettings() })
+        val asked = Any()
+        seriesAsked = asked
+        fun stillWaiting() = seriesAsked === asked && cached == null && settingsScrim.visibility == View.VISIBLE &&
+            findViewById<TextView>(R.id.settingsTitle).text.toString() == title
+        fun failed(why: String) = showPage(title, listOf(page(getString(R.string.dash_x_error), why) {},
+            page(getString(R.string.try_again)) { openSeries(id, title) }), back = { closeLauncherSettings() })
+        ui.postDelayed({ if (stillWaiting()) failed(getString(R.string.series_timeout)) }, 15_000)
+        watchIo.execute {
+            var error = ""
+            val eps = try { Xtream.episodes(acc, id) } catch (e: Exception) { error = e.javaClass.simpleName + (e.message?.let { ": " + it.take(80) } ?: ""); null }
+            if (!eps.isNullOrEmpty()) saveEpisodes(acc, id, eps)
             ui.post {
-                if (settingsScrim.visibility != View.VISIBLE || findViewById<TextView>(R.id.settingsTitle).text.toString() != title) return@post
-                if (eps.isNullOrEmpty()) return@post showPage(title, listOf(page(getString(if (eps == null) R.string.update_check_failed else R.string.no_episodes)) { closeLauncherSettings() }), back = { closeLauncherSettings() })
-                val seasons = eps.groupBy { it.season }
-                fun episodes(season: Int, focus: Int = 0) {
-                    val list = seasons[season].orEmpty()
-                    showPage("$title · ${getString(R.string.season_n, season)}", list.map { e ->
-                        page(getString(R.string.episode_n, e.number), e.title.takeIf { it.isNotEmpty() && !it.contains(title) }.orEmpty()) {
-                            closeLauncherSettings()
-                            startActivity(PlayerActivity.intent(this, acc.episodeUrl(e.id, e.ext), "$title · ${getString(R.string.season_n, e.season)} · ${getString(R.string.episode_n, e.number)}"))
-                        }
-                    }, focus, back = if (seasons.size > 1) ({ seasonsPage(title, seasons.keys.toList()) { episodes(it) } }) else ({ closeLauncherSettings() }))
+                if (seriesAsked !== asked || settingsScrim.visibility != View.VISIBLE) return@post
+                val shown = findViewById<TextView>(R.id.settingsTitle).text.toString()
+                if (cached != null) return@post // the kept list is on screen: the fresh one is for next time
+                if (shown != title) return@post
+                when {
+                    eps == null -> failed(error)
+                    eps.isEmpty() -> showPage(title, listOf(page(getString(R.string.no_episodes)) { closeLauncherSettings() }), back = { closeLauncherSettings() })
+                    else -> showEpisodes(acc, title, eps)
                 }
-                if (seasons.size == 1) episodes(seasons.keys.first()) else seasonsPage(title, seasons.keys.toList()) { episodes(it) }
             }
         }
     }
+    private var seriesAsked: Any? = null
+
+    private fun showEpisodes(acc: XtreamAccount, title: String, eps: List<XEpisode>) {
+        val seasons = eps.groupBy { it.season }.toSortedMap()
+        fun episodes(season: Int, focus: Int = 0) {
+            val list = seasons[season].orEmpty()
+            showPage("$title · ${getString(R.string.season_n, season)}", list.map { e ->
+                page(getString(R.string.episode_n, e.number), e.title.takeIf { it.isNotEmpty() && !it.contains(title) }.orEmpty()) {
+                    closeLauncherSettings()
+                    startActivity(PlayerActivity.intent(this, acc.episodeUrl(e.id, e.ext), "$title · ${getString(R.string.season_n, e.season)} · ${getString(R.string.episode_n, e.number)}"))
+                }
+            }, focus, back = if (seasons.size > 1) ({ seasonsPage(title, seasons.keys.toList()) { episodes(it) } }) else ({ closeLauncherSettings() }))
+        }
+        if (seasons.size == 1) episodes(seasons.keys.first()) else seasonsPage(title, seasons.keys.toList()) { episodes(it) }
+    }
+
+    /** A series' episodes as last read, one file per account and series (id, season, number, extension, title). */
+    private fun episodesFile(acc: XtreamAccount, id: String) =
+        java.io.File(java.io.File(filesDir, "episodes").apply { mkdirs() }, Integer.toHexString((acc.server + "|" + acc.user).hashCode()) + "-" + id.filter { it.isLetterOrDigit() } + ".tsv")
+
+    private fun saveEpisodes(acc: XtreamAccount, id: String, eps: List<XEpisode>) = try {
+        episodesFile(acc, id).writeText(eps.joinToString("\n") { e -> listOf(e.id, e.season, e.number, e.ext, e.title.replace('\t', ' ').replace('\n', ' ')).joinToString("\t") })
+    } catch (e: Exception) { }
+
+    private fun loadEpisodes(acc: XtreamAccount, id: String): List<XEpisode>? = try {
+        episodesFile(acc, id).takeIf { it.exists() }?.readLines()?.mapNotNull { l ->
+            val f = l.split('\t'); if (f.size < 5) null else XEpisode(f[0], f[1].toIntOrNull() ?: 0, f[2].toIntOrNull() ?: 0, f[4], f[3])
+        }?.takeIf { it.isNotEmpty() }
+    } catch (e: Exception) { null }
 
     private fun seasonsPage(title: String, seasons: List<Int>, pick: (Int) -> Unit) =
         showPage(title, seasons.map { s -> page(getString(R.string.season_n, s)) { pick(s) } }, back = { closeLauncherSettings() })

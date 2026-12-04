@@ -439,4 +439,6 @@
     <string name="match_log">Matches\' log</string>
     <string name="match_log_none">No match opened yet</string>
     <string name="match_sports_read">%1$d sports channels read · nearest</string>
+    <string name="match_src_kooora">Kooora</string>
+    <string name="series_timeout">The Xtream server didn\'t answer within 15 seconds</string>
 </resources>

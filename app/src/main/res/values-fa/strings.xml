@@ -440,4 +440,6 @@
     <string name="match_log">گزارش مسابقه‌ها</string>
     <string name="match_log_none">هنوز مسابقه‌ای باز نشده</string>
     <string name="match_sports_read">%1$d شبکه ورزشی در اشتراک · نزدیک‌ترین</string>
+    <string name="match_src_kooora">کوورا</string>
+    <string name="series_timeout">سرور Xtream در ۱۵ ثانیه پاسخ نداد</string>
 </resources>

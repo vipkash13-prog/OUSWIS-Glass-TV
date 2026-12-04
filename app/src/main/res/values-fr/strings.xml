@@ -439,4 +439,6 @@
     <string name="match_log">Journal des matchs</string>
     <string name="match_log_none">Aucun match ouvert</string>
     <string name="match_sports_read">%1$d chaînes sportives lues · les plus proches</string>
+    <string name="match_src_kooora">Kooora</string>
+    <string name="series_timeout">Le serveur Xtream n\'a pas répondu en 15 secondes</string>
 </resources>

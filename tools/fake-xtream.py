@@ -1,4 +1,4 @@
-"""A tiny Xtream Codes panel for the emulator test: two films (French tagged, Arabic tagged), no series, live channels
+"""A tiny Xtream Codes panel for the emulator test: two films (French tagged, Arabic tagged), one series, live channels
 (two copies of beIN SPORTS 1, beIN SPORTS 2, two American Peacock channels, an American ESPN channel, an adult channel, a general channel) whose guides carry the real
 matches of the coming days (read from the same public feed the app uses): every match on beIN SPORTS 1 (both copies)
 (except event ids divisible by 3, which no guide names),
@@ -29,6 +29,14 @@ FILMS = [
     # named only in Persian, as some panels do: the home leaves it out
     {"stream_id": 13, "name": "حلزون سفید (2025)", "stream_icon": "http://10.0.2.2:%d/img/p13.png" % PORT, "added": "150", "container_extension": "mp4", "category_id": "2"},
 ]
+
+# one series (a Latin name, so the Arabic film stays first on the home), one season of two episodes
+SERIES = [{"series_id": 501, "name": "Series Test", "cover": "http://10.0.2.2:%d/img/p501.png" % PORT, "last_modified": "120", "category_id": "1"}]
+SERIES_INFO = {"info": {"name": "Series Test"}, "episodes": {"1": [
+    {"id": "9001", "episode_num": "1", "title": "Series Test S01E01", "container_extension": "mp4", "season": "1"},
+    {"id": "9002", "episode_num": "2", "title": "Series Test S01E02", "container_extension": "mp4", "season": "1"}]}}
+# GET /slow/on makes the live channels' list answer 25 s late (a big panel), /slow/off as before
+SLOW = {"on": False}
 
 LIVE_CATS = [{"category_id": "10", "category_name": "AR | Sports"}, {"category_id": "11", "category_name": "Adult XXX"},
              {"category_id": "12", "category_name": "AR | General"}]
@@ -207,6 +215,11 @@ class H(http.server.BaseHTTPRequestHandler):
             return self.send_png(picture(u.path[5:]))
         if u.path.startswith("/yallakora/"):
             return self.send_html(yalla_page(parse_qs(u.query).get("date", [""])[0], self.server.server_port - PORT))
+        if u.path in ("/slow/on", "/slow/off"):
+            SLOW["on"] = u.path.endswith("on")
+            return self.send_json({"slow": SLOW["on"]})
+        if u.path.startswith("/kooora/"):
+            return self.send_html("<html><body></body></html>")
         if u.path.startswith("/filgoal/"):
             return self.send_html("<html><body></body></html>")
         if u.path.endswith("player_api.php"):
@@ -215,11 +228,15 @@ class H(http.server.BaseHTTPRequestHandler):
             if action == "get_short_epg":
                 sid = int(q.get("stream_id", ["0"])[0])
                 return self.send_json(guide(sid) if sid in (101, 102, 103, 104, 105, 106, 107, 108) else {"epg_listings": []})
+            if action == "get_live_streams" and SLOW["on"]:
+                time.sleep(25)
+            if action == "get_series_info":
+                return self.send_json(SERIES_INFO)
             return self.send_json({
                 "get_live_categories": LIVE_CATS, "get_live_streams": LIVE,
                 "": {"user_info": {"auth": 1}, "server_info": {}},
                 "get_vod_categories": CATS, "get_vod_streams": FILMS,
-                "get_series_categories": [], "get_series": [],
+                "get_series_categories": [], "get_series": SERIES,
             }.get(action, []))
         if u.path.startswith("/movie/") or u.path.startswith("/live/"):
             size = os.path.getsize(VIDEO)

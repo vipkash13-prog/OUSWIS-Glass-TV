@@ -260,8 +260,11 @@ internal object LiveTv {
 
     /** [options] on a given channel list (the rules alone, for the tests too). */
     fun options(m: Match, all: List<LiveChannel>, g: Map<String, List<Programme>> = guides, now: Long = System.currentTimeMillis()): Options {
-        // the site's own card first (the match list comes from it), then the sites' rows by the teams' names
-        val named = m.broadcasts.filter { m.key.startsWith("yk:") && it.isNotBlank() }.ifEmpty { ChannelHints.channelsFor(m) }
+        // Yallakora's channel first (its own card, else its row by the teams' names); not announced there, Kooora's
+        // «where to watch»; then Filgoal's; then the competition's rights holder.
+        val yalla = m.broadcasts.filter { m.key.startsWith("yk:") && it.isNotBlank() }.ifEmpty { ChannelHints.channelsFor(m, ChannelHints.YALLA) }
+        if (yalla.isEmpty()) kooora(m, all, g, now)?.let { return it }
+        val named = yalla.ifEmpty { ChannelHints.channelsFor(m, ChannelHints.FILGOAL) }
         // The subscription's own guide outranks the site's number within the same network: a site once named ثمانية 3
         // for a match the panel's ثمانية 2 was showing (its guide says which match each channel plays now).
         byGuide(m, all, named, g, now)?.let { return it }
@@ -276,6 +279,30 @@ internal object LiveTv {
             if (copies.isNotEmpty()) return Options(copies, "rights", true, listOf(r))
         }
         return Options(emptyList(), "none-rights", false, rights)
+    }
+
+    /** Kooora's platforms for the match, in its order: the first the subscription carries, as [platform] picks it. */
+    fun kooora(m: Match, all: List<LiveChannel>, g: Map<String, List<Programme>>, now: Long): Options? {
+        for (p in ChannelHints.koooraFor(m)) platform(p, m, all, g, now)?.let { return Options(it, "kooora", true, listOf(p)) }
+        return null
+    }
+
+    /**
+     * A platform's channel in the subscription: a numbered one ("Abu Dhabi Sports 1", "beIN Sports Mena 2") that very
+     * channel; a whole network ("stc tv", "Thmanyah") its channel whose guide names the match, else its number 1.
+     */
+    fun platform(p: String, m: Match, all: List<LiveChannel>, g: Map<String, List<Programme>>, now: Long): List<LiveChannel>? {
+        val key = aliasKey(p)
+        val fam = key.trimEnd { it.isDigit() }
+        if (fam.isNotEmpty() && key == fam) {
+            val members = all.filter { aliasKey(it.name).let { k -> k != fam && k.trimEnd { c -> c.isDigit() } == fam } }
+            if (members.isNotEmpty()) {
+                val hit = members.firstOrNull { ch -> g[ch.id].orEmpty().any { LiveMatch.carries(it, m.kickoff, now, m.homeEn, m.home, m.awayEn, m.away) } }
+                val k = hit?.let { aliasKey(it.name) } ?: (fam + "1").takeIf { one -> members.any { aliasKey(it.name) == one } }
+                if (k != null) return all.filter { aliasKey(it.name) == k }.distinctBy { it.id }.sortedBy { copyRank(it.name) }
+            }
+        }
+        return carrier(listOf(p), all).ifEmpty { null }
     }
 
     /** The channel of the named network whose guide names both teams around the kickoff, when another than the site's. */
@@ -337,12 +364,16 @@ internal object LiveTv {
     private val EXTRAS = listOf("extra" to Regex("\\bx?tra\\b|\\bextra\\b|اكسترا"), "max" to Regex("\\bmax\\b|ماكس"),
         "premium" to Regex("premium|بريميوم"), "news" to Regex("\\bnews\\b|اخباري"), "plus" to Regex("\\bplus\\b|بلس"))
 
+    private val NUMBER_WORD_LIST = listOf("one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten")
+    private val NUMBER_WORDS = Regex("\\b(" + NUMBER_WORD_LIST.joinToString("|") + ")\\b")
+
     /** "THMANYAH 1 HD", "SA| Thmanyah Sports 1" and "ثمانية ١" are all "thmanyah1"; "" for a channel of no known network. */
     fun aliasKey(name: String): String {
         var n = MatchTitles.channelName(java.text.Normalizer.normalize(name, java.text.Normalizer.Form.NFKC)).lowercase(Locale.ROOT)
         n = n.replace(Regex("[\\u064b-\\u065f\\u0640]"), "").replace('أ', 'ا').replace('إ', 'ا').replace('آ', 'ا')
             .replace('ة', 'ه').replace('ى', 'ي')
         n = buildString { for (ch in n) append(if (ch in '٠'..'٩') ('0' + (ch - '٠')) else if (ch in '۰'..'۹') ('0' + (ch - '۰')) else ch) }
+        n = NUMBER_WORDS.replace(n) { w -> (NUMBER_WORD_LIST.indexOf(w.value) + 1).toString() } // "ALKASS Five" is AL KASS 5
         val family = FAMILIES.firstOrNull { it.second.containsMatchIn(n) }?.first ?: return ""
         val extras = EXTRAS.filter { it.second.containsMatchIn(n) }.joinToString("") { it.first }
         // the channel's number: the first short one ("1080p" or a year is no channel number)

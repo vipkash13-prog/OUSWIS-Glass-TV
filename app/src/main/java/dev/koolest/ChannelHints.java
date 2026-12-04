@@ -31,7 +31,7 @@ import org.json.JSONObject;
 final class ChannelHints {
     private ChannelHints() {}
 
-    static final String YALLA = "يلا كورة", FILGOAL = "فيل جول";
+    static final String YALLA = "يلا كورة", FILGOAL = "فيل جول", KOOORA = "كووورة";
     private static final long TTL = 30 * 60_000L;       // one address, once in 30 minutes at most (failures too)
     static final long LIVE_TTL = 2 * 60_000L;            // Yallakora's page of a day with a match on: its score every 2 minutes
     private static final int DAYS = 3, MAX_BYTES = 2_000_000;
@@ -87,6 +87,40 @@ final class ChannelHints {
                     if (!clean.isEmpty() && seen.add(MatchTitles.channelKey(clean))) out.add(clean);
                 }
             }
+        }
+        return out;
+    }
+
+    /** The channels one site gives for this match ([YALLA] or [FILGOAL]), as [channelsFor]. */
+    static List<String> channelsFor(Match m, String site) {
+        List<String> out = new ArrayList<>();
+        if (m == null) return out;
+        java.util.Set<String> seen = new java.util.HashSet<>();
+        for (Row r : rows) {
+            if (!r.site.equals(site) || r.channel.isEmpty() || !sameMatch(r, m)) continue;
+            for (String part : r.channel.split("\\s*(?:/|،|,|\\+|&| و )\\s*")) {
+                String clean = clean(part);
+                if (!clean.isEmpty() && seen.add(MatchTitles.channelKey(clean))) out.add(clean);
+            }
+        }
+        return out;
+    }
+
+    /**
+     * Kooora's «where to watch» for this match: the platforms its broadcast schedule lists, in its order ("stc tv",
+     * "starzplay", "Abu Dhabi Sports 1"…); the same teams within 3 hours of the kickoff. Empty when it doesn't list it.
+     */
+    static List<String> koooraFor(Match m) {
+        List<String> out = new ArrayList<>();
+        if (m == null) return out;
+        for (Row r : rows) {
+            if (!r.site.equals(KOOORA) || r.channel.isEmpty() || !sameMatch(r, m)) continue;
+            try {
+                long at = java.time.Instant.parse(r.time).toEpochMilli();
+                if (m.getKickoff() > 0 && Math.abs(at - m.getKickoff()) > 3 * 3600_000L) continue;
+            } catch (Exception e) { continue; }
+            for (String part : r.channel.split(" / ")) if (!part.trim().isEmpty() && !out.contains(part.trim())) out.add(part.trim());
+            break;
         }
         return out;
     }
@@ -172,6 +206,9 @@ final class ChannelHints {
         return prev[b.length()];
     }
 
+    /** Only for the offline test: these rows as they are. */
+    static void setRowsForTest(List<Row> list) { rows = new ArrayList<>(list); }
+
     /** Only for the offline test: the rows as ("site","day","home","away","channel"). */
     static void setRowsForTest(String[][] data) {
         List<Row> list = new ArrayList<>();
@@ -252,8 +289,9 @@ final class ChannelHints {
         boolean changed = false, asked = false, live = false;
         List<Row> all = new ArrayList<>();
         for (Row r : rows) if (days.contains(r.day)) all.add(r);   // yesterday's rows are dropped
-        for (String site : new String[] {YALLA, FILGOAL}) {
-            for (String day : days) {
+        for (String site : new String[] {YALLA, FILGOAL, KOOORA}) {
+            // (Kooora's broadcast schedule is one page, the coming matches of every day it lists: asked once)
+            for (String day : site.equals(KOOORA) ? days.subList(0, 1) : days) {
                 String key = site + "|" + day;
                 Long at = fetched.get(key);
                 boolean on = site.equals(YALLA) && liveOn(all, day, now);
@@ -264,9 +302,10 @@ final class ChannelHints {
                 fetched.put(key, System.currentTimeMillis());   // a failure waits 30 minutes too
                 try {
                     String html = get(url(site, day, base));
-                    List<Row> parsed = site.equals(YALLA) ? parseYalla(html, day) : parseFilgoal(html, day);
-                    if (parsed.isEmpty() && html.contains(site.equals(YALLA) ? "liveScoreMatchId=" : "cin_cntnr")) { errors.add(site + " " + day + ": page not understood"); continue; }
-                    all.removeIf(r -> r.site.equals(site) && r.day.equals(day));
+                    List<Row> parsed = site.equals(YALLA) ? parseYalla(html, day) : site.equals(FILGOAL) ? parseFilgoal(html, day) : parseKooora(html);
+                    if (parsed.isEmpty() && html.contains(site.equals(YALLA) ? "liveScoreMatchId=" : site.equals(FILGOAL) ? "cin_cntnr" : "scheduleGroups")) { errors.add(site + " " + day + ": page not understood"); continue; }
+                    all.removeIf(r -> r.site.equals(site) && (site.equals(KOOORA) || r.day.equals(day)));
+                    if (site.equals(KOOORA)) parsed.removeIf(r -> !days.contains(r.day));
                     all.addAll(parsed);
                     changed = true;
                     if (site.equals(YALLA) && liveOn(all, day, System.currentTimeMillis())) live = true;
@@ -303,6 +342,8 @@ final class ChannelHints {
     private static String url(String site, String day, String base) {
         String yalla = "https://www.yallakora.com/match-center", fil = "https://www.filgoal.com/matches/";
         if (base != null) { yalla = base + "/yallakora/match-center"; fil = base + "/filgoal/matches/"; }
+        if (site.equals(KOOORA)) return base != null ? base + "/kooora/schedule"
+            : "https://www.kooora.com/%D8%A3%D8%AD%D8%AF%D8%A7%D8%AB-%D8%B1%D9%8A%D8%A7%D8%B6%D9%8A%D8%A9/%D9%83%D8%B1%D8%A9-%D8%A7%D9%84%D9%82%D8%AF%D9%85"; // «جدول البث»
         if (site.equals(YALLA)) return yalla + "?date=" + day.substring(5, 7) + "/" + day.substring(8, 10) + "/" + day.substring(0, 4);
         return fil + "?date=" + day;
     }
@@ -329,6 +370,46 @@ final class ChannelHints {
         } finally {
             c.disconnect();
         }
+    }
+
+    /**
+     * Kooora's broadcast schedule («جدول البث»): the page's own data (Next.js, in its __NEXT_DATA__ script) lists every
+     * coming match as "A ضد B", its start (UTC) and the platforms that show it. Each becomes a row: its day in Riyadh,
+     * the platforms joined by " / ", the start in [Row#time].
+     */
+    private static final Pattern NEXT_DATA = Pattern.compile("<script id=\"__NEXT_DATA__\"[^>]*>(.*?)</script>", Pattern.DOTALL);
+    static List<Row> parseKooora(String html) {
+        List<Row> out = new ArrayList<>();
+        Matcher m = NEXT_DATA.matcher(html == null ? "" : html);
+        if (!m.find()) return out;
+        try {
+            JSONObject data = new JSONObject(m.group(1)).getJSONObject("props").getJSONObject("pageProps").getJSONObject("data");
+            JSONArray groups = data.optJSONArray("scheduleGroups");
+            java.time.ZoneId riyadh = java.time.ZoneId.of("Asia/Riyadh");
+            for (int g = 0; groups != null && g < groups.length(); g++) {
+                JSONArray events = groups.getJSONObject(g).optJSONArray("events");
+                for (int i = 0; events != null && i < events.length(); i++) {
+                    JSONObject e = events.getJSONObject(i);
+                    String[] teams = e.optString("name").split(" ضد ");
+                    String start = e.optString("startDate");
+                    JSONArray sch = e.optJSONArray("schedule");
+                    if (teams.length != 2 || start.isEmpty() || sch == null) continue;
+                    List<String> names = new ArrayList<>();
+                    for (int k = 0; k < sch.length(); k++) {
+                        String n = sch.getJSONObject(k).optString("name").trim();
+                        if (!n.isEmpty() && !names.contains(n)) names.add(n);
+                    }
+                    if (names.isEmpty()) continue;
+                    String day = java.time.Instant.parse(start).atZone(riyadh).toLocalDate().toString();
+                    Row r = new Row(KOOORA, day, teams[0].trim(), teams[1].trim(), String.join(" / ", names));
+                    r.time = start;
+                    JSONObject comp = e.optJSONObject("competition");
+                    if (comp != null) r.competition = comp.optString("name");
+                    out.add(r);
+                }
+            }
+        } catch (Exception ignored) { }
+        return out;
     }
 
     private static final Pattern YALLA_CHANNEL = Pattern.compile("<div class=\"channel[^\"]*\">([^<]*)</div>");
