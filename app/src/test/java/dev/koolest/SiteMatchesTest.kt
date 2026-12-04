@@ -110,4 +110,23 @@ class SiteMatchesTest {
         assertEquals(listOf("71"), LiveTv.carrier(SiteMatches.rightsChannels("الدوري الإيطالي"), listOf(starz, stc)).map { it.id })
         assertEquals(listOf("72"), LiveTv.carrier(SiteMatches.rightsChannels("الدوري الإيطالي"), listOf(starz)).map { it.id })
     }
+
+    /** Roma × Bologna, not announced, on the viewer's panel as its channels are written there (superscript "hevc"). */
+    @Test fun anItalianMatchOpensOnTheViewersStcChannels() {
+        val roma = Match("yk:1", "الدوري الإيطالي", "روما", "بولونيا", "", "", 0L, "pre", "", "")
+        val names = listOf("### STC EXCLUSIVE ʰᵉᵛᶜ ###", "STC: STC TV SPORTS 2 ʰᵉᵛᶜ", "STC: STC TV THMANYAH ʰᵉᵛᶜ", "STC: THMANYAH.1 ʰᵉᵛᶜ",
+            "STC: STARZPLAY SPORTS 1 ʰᵉᵛᶜ", "STC: STARZPLAY SPORTS 2 ʰᵉᵛᶜ", "STC: STC TV SPORTS 1 ʰᵉᵛᶜ")
+        val panel = names.mapIndexed { i, n -> LiveChannel("${i + 1}", n, "") }
+        val o = LiveTv.options(roma, panel, emptyMap(), 0L)
+        assertEquals("rights" to listOf("7"), o.source to o.channels.map { it.id })
+        // without STC TV SPORTS 1: STARZPLAY SPORTS 1
+        val o2 = LiveTv.options(roma, panel.filter { it.id != "7" }, emptyMap(), 0L)
+        assertEquals("rights" to listOf("5"), o2.source to o2.channels.map { it.id })
+        // the two networks under every spelling
+        for (n in listOf("STC: STC TV SPORTS 1 ʰᵉᵛᶜ", "STC TV SPORTS 1", "stc tv sports 1 HD", "STC SPORTS 1", "إس تي سي 1", "ꜱᴛᴄ ᴛᴠ ꜱᴘᴏʀᴛꜱ 1"))
+            assertEquals(n, "stctv1", LiveTv.aliasKey(n))
+        for (n in listOf("STC: STARZPLAY SPORTS 1 ʰᵉᵛᶜ", "STARZPLAY SPORTS 1", "Starz Play Sports 1", "ستارز بلاي 1", "ستارزبلاي سبورت 1"))
+            assertEquals(n, "starzplay1", LiveTv.aliasKey(n))
+        assertEquals("thmanyah1", LiveTv.aliasKey("STC: THMANYAH.1 ʰᵉᵛᶜ"))
+    }
 }

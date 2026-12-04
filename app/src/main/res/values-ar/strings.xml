@@ -449,4 +449,5 @@
     <string name="match_src_failed">تعذّر التحميل</string>
     <string name="match_log">سجل المباريات</string>
     <string name="match_log_none">لم تُفتح أي مباراة بعد</string>
+    <string name="match_sports_read">%1$d قناة رياضية في اشتراكك · الأقرب</string>
 </resources>

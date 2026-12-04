@@ -325,6 +325,9 @@ internal object LiveTv {
         "alkass" to Regex("al ?kass|الكاس"),
         "dubaisports" to Regex("dubai ?sports?|دبي الرياضيه"),
         "shahid" to Regex("shahid|شاهد"),
+        // STC's own sports channels and STARZPLAY's (Italy's league in the viewer's region), in Latin or Arabic letters
+        "starzplay" to Regex("starz ?play|ستارز ?بلاي|ستارزبلاي"),
+        "stctv" to Regex("\\bstc ?tv\\b|\\bstc ?sports?\\b|اس ?تي ?سي"),
     )
     private val EXTRAS = listOf("extra" to Regex("\\bx?tra\\b|\\bextra\\b|اكسترا"), "max" to Regex("\\bmax\\b|ماكس"),
         "premium" to Regex("premium|بريميوم"), "news" to Regex("\\bnews\\b|اخباري"), "plus" to Regex("\\bplus\\b|بلس"))

@@ -315,8 +315,16 @@ final class MatchTitles {
         String n=name.replaceFirst("^\\s*(?i:AR|ARB|ARABIC)\\s*[|:\\-]\\s*","").trim();
         return n.isEmpty()?name.trim():n;
     }
+    // Letters some panels write in look-alike forms that Unicode doesn't fold to plain ones (small capitals).
+    private static final String SMALL_CAPS="ᴀʙᴄᴅᴇꜰɢʜɪᴊᴋʟᴍɴᴏᴘʀꜱᴛᴜᴠᴡʏᴢ", SMALL_PLAIN="ABCDEFGHIJKLMNOPRSTUVWYZ";
+    static String plainLetters(String s){
+        StringBuilder b=new StringBuilder(s.length());
+        for(int i=0;i<s.length();i++){char c=s.charAt(i);int k=SMALL_CAPS.indexOf(c);b.append(k>=0?SMALL_PLAIN.charAt(k):c);}
+        return b.toString();
+    }
     static String channelName(String name){
         if(name==null)return "";
+        name=plainLetters(java.text.Normalizer.normalize(name,java.text.Normalizer.Form.NFKC));
         String n=PREFIX.matcher(PREFIX.matcher(name).replaceFirst("")).replaceFirst("");   // "8K: FR| beIN…": both prefixes
         n=QUALITY_TAGS.matcher(n).replaceAll(" ").replaceAll("\\(\\s*\\)","").replaceAll("\\s{2,}"," ").trim();
         return n.isEmpty()?name.trim():n;

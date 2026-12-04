@@ -438,4 +438,5 @@
     <string name="match_src_failed">non chargé</string>
     <string name="match_log">Journal des matchs</string>
     <string name="match_log_none">Aucun match ouvert</string>
+    <string name="match_sports_read">%1$d chaînes sportives lues · les plus proches</string>
 </resources>

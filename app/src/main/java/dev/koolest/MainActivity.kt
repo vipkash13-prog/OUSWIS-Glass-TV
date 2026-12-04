@@ -4591,14 +4591,25 @@ class MainActivity : Activity() {
                     // only when the channel is unknown: a panel that says why (the site named none, or the subscription lacks it)
                     result == null -> { showPanel(); showPage(title, listOf(page(getString(R.string.dash_x_error), getString(R.string.try_again)) { closeLauncherSettings(); openMatch(m) }), back = { closeLauncherSettings() }) }
                     result.source == "none-rights" -> { showPanel(); showPage(title, listOf(page(getString(R.string.match_rights_channel, result.names.joinToString(" / "))) { closeLauncherSettings() },
-                        page(getString(R.string.match_not_in_subscription)) { closeLauncherSettings() }), back = { closeLauncherSettings() }) }
+                        page(getString(R.string.match_not_in_subscription)) { closeLauncherSettings() }, closestLine(result.names)), back = { closeLauncherSettings() }) }
                     result.names.isEmpty() -> { showPanel(); showPage(title, listOf(page(getString(R.string.match_site_no_channel)) { closeLauncherSettings() }), back = { closeLauncherSettings() }) }
                     // one short line each (a row is one line: a title with a long value beside it was squeezed out)
                     else -> { showPanel(); showPage(title, listOf(page(getString(R.string.match_site_channel, result.names.joinToString(" / "))) { closeLauncherSettings() },
-                        page(getString(R.string.match_not_in_subscription)) { closeLauncherSettings() }), back = { closeLauncherSettings() }) }
+                        page(getString(R.string.match_not_in_subscription)) { closeLauncherSettings() }, closestLine(result.names)), back = { closeLauncherSettings() }) }
                 }
             }
         }
+    }
+
+    /**
+     * Under «not in your subscription»: how many sports channels were read from it, and the nearest names it has (same
+     * first word, e.g. every "STC …" one), so the viewer can see what the app looked through.
+     */
+    private fun closestLine(names: List<String>) = run {
+        val words = names.mapNotNull { n -> ChannelHints.hintKey(n).takeIf { it.length >= 3 }?.let { k -> Regex("^[a-z]+|^\\p{L}+").find(k)?.value?.take(5) } }.toSet()
+        val near = LiveTv.channels.filter { c -> val k = ChannelHints.hintKey(c.name); words.any { w -> w.isNotEmpty() && k.contains(w) } }
+            .map { LiveMatch.shown(it.name) }.distinct().take(3)
+        page(getString(R.string.match_sports_read, LiveTv.channels.size), near.joinToString(" / ").ifEmpty { "—" }) { closeLauncherSettings() }
     }
 
     private var matchOpening = false

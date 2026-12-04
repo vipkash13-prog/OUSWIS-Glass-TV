@@ -438,4 +438,5 @@
     <string name="match_src_failed">not loaded</string>
     <string name="match_log">Matches\' log</string>
     <string name="match_log_none">No match opened yet</string>
+    <string name="match_sports_read">%1$d sports channels read · nearest</string>
 </resources>
