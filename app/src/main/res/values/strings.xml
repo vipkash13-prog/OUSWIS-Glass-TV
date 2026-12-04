@@ -441,7 +441,4 @@
     <string name="match_sports_read">%1$d sports channels read · nearest</string>
     <string name="match_src_kooora">Kooora</string>
     <string name="series_timeout">The Xtream server didn\'t answer within 15 seconds</string>
-    <string name="match_number_guessed">number not confirmed (number 1 or the next free)</string>
-    <string name="match_number_guide">number from the TV guide</string>
-    <string name="match_number_from">number from %1$s</string>
 </resources>

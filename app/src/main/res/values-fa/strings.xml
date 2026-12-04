@@ -442,7 +442,4 @@
     <string name="match_sports_read">%1$d شبکه ورزشی در اشتراک · نزدیک‌ترین</string>
     <string name="match_src_kooora">کوورا</string>
     <string name="series_timeout">سرور Xtream در ۱۵ ثانیه پاسخ نداد</string>
-    <string name="match_number_guessed">شماره قطعی نیست (شماره ۱ یا بعدی آزاد)</string>
-    <string name="match_number_guide">شماره از راهنمای برنامه</string>
-    <string name="match_number_from">شماره از %1$s</string>
 </resources>

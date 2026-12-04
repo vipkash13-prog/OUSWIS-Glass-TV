@@ -89,21 +89,8 @@ internal object LiveMatch {
 
     /** The title names this team, by its English or Arabic name, as whole words. */
     fun mentions(title: String, vararg names: String): Boolean {
-        val t = bare(norm(title))
-        return names.any { n -> forms(n).any { f -> f.trim().length >= 3 && t.contains(f) } }
-    }
-
-    // «الأهلي» / "Al Ahli" / "Al-Ahli Jeddah" / «أهلي جدة»: the Arabic article off every word, and the team's name with
-    // and without its city
-    private val CITY = setOf("jeddah", "jedda", "riyadh", "dammam", "makkah", "mecca", "medina", "madinah", "saudi", "ksa", "dubai",
-        "abu", "dhabi", "doha", "cairo", "جده", "رياض", "دمام", "مكه", "مدينه", "سعودي", "قاهره", "دبي")
-    private fun bare(s: String) = " " + s.trim().split(' ').filter { it.isNotEmpty() }.joinToString(" ") { w ->
-        if (w.length > 4 && w.startsWith("ال")) w.substring(2) else w } + " "
-    private fun forms(name: String): List<String> {
-        val b = bare(norm(name))
-        val words = b.trim().split(' ').filter { it.isNotEmpty() }
-        val noCity = words.filter { it !in CITY }
-        return listOf(b, " " + noCity.joinToString(" ") + " ").distinct().filter { it.trim().isNotEmpty() }
+        val t = norm(title)
+        return names.any { n -> norm(n).let { it.trim().length >= 3 && t.contains(it) } }
     }
 
     fun sameMatch(title: String, homeEn: String, homeAr: String, awayEn: String, awayAr: String) =
@@ -244,9 +231,9 @@ internal object LiveTv {
     }
 
     /** The next programmes of the sports channels (four requests at a time, at most [GUIDE_CAP] channels). */
-    fun scan(a: XtreamAccount, maxAge: Long = 3 * 3600_000L) {
+    fun scan(a: XtreamAccount) {
         val who = a.server + "|" + a.user
-        if (who == guidesFor && System.currentTimeMillis() - guidesAt < maxAge) return
+        if (who == guidesFor && System.currentTimeMillis() - guidesAt < 3 * 3600_000L) return
         val list = channels.filter { LiveMatch.sportRank(it.name) < 2 }.take(GUIDE_CAP)
         val pool = Executors.newFixedThreadPool(4)
         val fresh = ConcurrentHashMap<String, List<Programme>>()
@@ -284,8 +271,7 @@ internal object LiveTv {
     }
 
     /** [channels]: the carrying channel's copies in the subscription, best first (the first one plays); [names]: what the sites call it. */
-    /** [guessed]: a network named without its number, and no guide named the match: its number 1, not confirmed. */
-    class Options(val channels: List<LiveChannel>, val source: String, val sure: Boolean, val names: List<String> = emptyList(), val guessed: Boolean = false) {
+    class Options(val channels: List<LiveChannel>, val source: String, val sure: Boolean, val names: List<String> = emptyList()) {
         /** Not announced: the competition's rights holder in our region. */
         val rights get() = source == "rights"
     }
@@ -309,9 +295,8 @@ internal object LiveTv {
         byGuide(m, all, named, g, now)?.let { return it }
         if (named.isNotEmpty()) {
             // a network named without its number («ثمانية»): its channel whose guide names the match, else its number 1
-            carrier(named, all).takeIf { it.isNotEmpty() }?.let { return Options(it, "site", true, named) }
-            val pick = named.firstNotNullOfOrNull { platformPick(it, m, all, g, now) }
-            return Options(pick?.first.orEmpty(), if (pick == null) "none" else "site", pick != null, named, pick?.second ?: false)
+            val copies = carrier(named, all).ifEmpty { named.firstNotNullOfOrNull { platform(it, m, all, g, now) }.orEmpty() }
+            return Options(copies, if (copies.isEmpty()) "none" else "site", copies.isNotEmpty(), named)
         }
         // not announced yet: the competition's rights holder
         val rights = SiteMatches.rightsChannels(m.competition).ifEmpty { return Options(emptyList(), "none", false, emptyList()) }
@@ -324,17 +309,15 @@ internal object LiveTv {
 
     /** Kooora's platforms for the match, in its order: the first the subscription carries, as [platform] picks it. */
     fun kooora(m: Match, all: List<LiveChannel>, g: Map<String, List<Programme>>, now: Long): Options? {
-        for (p in ChannelHints.koooraFor(m)) platformPick(p, m, all, g, now)?.let { return Options(it.first, "kooora", true, listOf(p), it.second) }
+        for (p in ChannelHints.koooraFor(m)) platform(p, m, all, g, now)?.let { return Options(it, "kooora", true, listOf(p)) }
         return null
     }
-
-    fun platform(p: String, m: Match, all: List<LiveChannel>, g: Map<String, List<Programme>>, now: Long): List<LiveChannel>? = platformPick(p, m, all, g, now)?.first
 
     /**
      * A platform's channel in the subscription: a numbered one ("Abu Dhabi Sports 1", "beIN Sports Mena 2") that very
      * channel; a whole network ("stc tv", "Thmanyah") its channel whose guide names the match, else its number 1.
      */
-    fun platformPick(p: String, m: Match, all: List<LiveChannel>, g: Map<String, List<Programme>>, now: Long): Pair<List<LiveChannel>, Boolean>? {
+    fun platform(p: String, m: Match, all: List<LiveChannel>, g: Map<String, List<Programme>>, now: Long): List<LiveChannel>? {
         val key = aliasKey(p)
         val fam = key.trimEnd { it.isDigit() }
         if (fam.isNotEmpty() && key == fam) {
@@ -343,40 +326,12 @@ internal object LiveTv {
             if (members.isNotEmpty()) {
                 val hit = members.sortedBy { if (eventChannel(it.name)) 1 else 0 }.firstOrNull { ch -> carries(ch) }
                 // (a PPV or event channel only by its guide)
-                if (hit != null && eventChannel(hit.name)) return listOf(hit) to false
+                if (hit != null && eventChannel(hit.name)) return listOf(hit)
                 val k = hit?.let { aliasKey(it.name) } ?: (fam + "1").takeIf { one -> members.any { aliasKey(it.name) == one && !eventChannel(it.name) } }
-                if (k != null) return familyCopies(k, all) to (hit == null) // number 1 for want of a guide: not confirmed
+                if (k != null) return all.filter { aliasKey(it.name) == k && !eventChannel(it.name) }.distinctBy { it.id }.sortedBy { copyOrder(it) }
             }
         }
-        return carrier(listOf(p), all).ifEmpty { null }?.let { it to false }
-    }
-
-    /** One channel's copies (its key, "thmanyah2"), regular ones only, in the order to try. */
-    fun familyCopies(key: String, all: List<LiveChannel> = channels) =
-        all.filter { aliasKey(it.name) == key && !eventChannel(it.name) }.distinctBy { it.id }.sortedBy { copyOrder(it) }
-
-    /** A network's numbered channels (thmanyah1, thmanyah2…), each its best copy, by number: for the player's Up and Down. */
-    fun familyChannels(fam: String, all: List<LiveChannel> = channels): List<LiveChannel> =
-        all.filter { !eventChannel(it.name) }.groupBy { aliasKey(it.name) }
-            .filterKeys { k -> k.length > fam.length && k.startsWith(fam) && k.substring(fam.length).all { c -> c.isDigit() } }
-            .toSortedMap(compareBy { it.substring(fam.length).toInt() }).values.map { v -> v.minByOrNull { copyOrder(it) }!! }
-
-    fun family(name: String) = aliasKey(name).trimEnd { it.isDigit() }
-
-    /**
-     * Two matches at the same time (within 100 minutes) never on one number: a guessed one ([Options.guessed]) moves
-     * to its network's next number no match at that time has, still marked guessed (the card writes the network alone).
-     */
-    fun spread(list: List<Match>, out: MutableMap<String, Options>, all: List<LiveChannel> = channels) {
-        for (m in list.sortedBy { if (out[it.key]?.guessed == true) 1 else 0 }) {
-            val o = out[m.key] ?: continue
-            if (!o.guessed || o.channels.isEmpty()) continue
-            val taken = list.filter { it.key != m.key && Math.abs(it.kickoff - m.kickoff) < 100 * 60_000L }
-                .mapNotNull { out[it.key]?.channels?.firstOrNull()?.let { c -> aliasKey(c.name) } }.toSet()
-            if (aliasKey(o.channels[0].name) !in taken) continue
-            val free = familyChannels(family(o.channels[0].name), all).map { aliasKey(it.name) }.firstOrNull { it !in taken } ?: continue
-            out[m.key] = Options(familyCopies(free, all), o.source, o.sure, o.names, true)
-        }
+        return carrier(listOf(p), all).ifEmpty { null }
     }
 
     /** The channel of the named network whose guide names both teams around the kickoff, when another than the site's. */
@@ -448,24 +403,6 @@ internal object LiveTv {
     )
     private val EXTRAS = listOf("extra" to Regex("\\bx?tra\\b|\\bextra\\b|اكسترا"), "max" to Regex("\\bmax\\b|ماكس"),
         "premium" to Regex("premium|بريميوم"), "news" to Regex("\\bnews\\b|اخباري"), "plus" to Regex("\\bplus\\b|بلس"))
-
-    private val FAMILY_AR = mapOf("thmanyah" to "ثمانية", "ssc" to "إس إس سي", "bein" to "بي إن سبورت", "adsports" to "أبوظبي الرياضية",
-        "alkass" to "الكأس", "dubaisports" to "دبي الرياضية", "shahid" to "شاهد", "starzplay" to "ستارز بلاي", "stctv" to "إس تي سي")
-    private val EXTRA_AR = mapOf("extra" to "إكسترا", "max" to "ماكس", "premium" to "بريميوم", "news" to "الإخبارية", "plus" to "بلس")
-
-    /**
-     * A channel's short Arabic name for the match card: "STC: STC TV SPORTS 1 ᴴᴰ" is «إس تي سي ١», "beIN SPORTS 1"
-     * «بي إن سبورت ١», "SA| THMANYAH 1 HD" «ثمانية ١»; a channel of no known network keeps its own (clean) name.
-     */
-    fun shortArabic(name: String): String {
-        val key = aliasKey(name)
-        val fam = FAMILY_AR.keys.firstOrNull { key.startsWith(it) } ?: return LiveMatch.shown(name)
-        var rest = key.removePrefix(fam)
-        val words = arrayListOf(FAMILY_AR.getValue(fam))
-        for ((e, ar) in EXTRA_AR) if (rest.startsWith(e)) { words += ar; rest = rest.removePrefix(e) }
-        if (rest.isNotEmpty() && rest.all { it.isDigit() }) words += rest.map { '٠' + (it - '0') }.joinToString("")
-        return words.joinToString(" ")
-    }
 
     private val NUMBER_WORD_LIST = listOf("one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten")
     private val NUMBER_WORDS = Regex("\\b(" + NUMBER_WORD_LIST.joinToString("|") + ")\\b")

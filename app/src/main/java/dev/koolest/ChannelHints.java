@@ -34,9 +34,6 @@ final class ChannelHints {
     static final String YALLA = "يلا كورة", FILGOAL = "فيل جول", KOOORA = "كووورة";
     private static final long TTL = 30 * 60_000L;       // one address, once in 30 minutes at most (failures too)
     static final long LIVE_TTL = 2 * 60_000L;            // Yallakora's page of a day with a match on: its score every 2 minutes
-    static final long SOON_TTL = 10 * 60_000L;           // a kickoff within 2 hours: Yallakora's and Kooora's pages every 10 minutes
-    /** A match kicks off within the next 2 hours (the app says so): the channels are often announced late. */
-    static volatile boolean soon;
     private static final int DAYS = 3, MAX_BYTES = 2_000_000;
     private static final String FILE = "channel-hints2.json"; // 2: with the whole match card
 
@@ -299,8 +296,7 @@ final class ChannelHints {
                 Long at = fetched.get(key);
                 boolean on = site.equals(YALLA) && liveOn(all, day, now);
                 live |= on;
-                long ttl = on ? LIVE_TTL : soon && !site.equals(FILGOAL) ? SOON_TTL : TTL;
-                if (at != null && now - at < ttl) continue;
+                if (at != null && now - at < (on ? LIVE_TTL : TTL)) continue;
                 if (asked && testBase == null) { try { Thread.sleep(1000); } catch (InterruptedException e) { return; } }   // one request a second at most
                 asked = true;
                 fetched.put(key, System.currentTimeMillis());   // a failure waits 30 minutes too
@@ -319,7 +315,7 @@ final class ChannelHints {
             }
         }
         if (!java.util.Objects.equals(base, testBase)) { dueAt = 0; return; }
-        dueAt = System.currentTimeMillis() + (live ? LIVE_TTL : soon ? SOON_TTL : TTL);
+        dueAt = System.currentTimeMillis() + (live ? LIVE_TTL : TTL);
         if (!asked) { loaded = true; return; }   // everything was fresh: nothing was asked
         rows = all;
         loaded = true;
@@ -409,38 +405,11 @@ final class ChannelHints {
                     r.time = start;
                     JSONObject comp = e.optJSONObject("competition");
                     if (comp != null) r.competition = comp.optString("name");
-                    // the two crests, in the name's order (transparent PNGs from the site's image service)
-                    JSONArray who = e.optJSONArray("contestants");
-                    if (who != null && who.length() == 2) {
-                        r.homeLogo = crest(who.optJSONObject(0));
-                        r.awayLogo = crest(who.optJSONObject(1));
-                    }
                     out.add(r);
                 }
             }
         } catch (Exception ignored) { }
         return out;
-    }
-
-    private static String crest(JSONObject c) {
-        JSONObject img = c == null ? null : c.optJSONObject("image");
-        String u = img == null ? "" : img.optString("url", "");
-        return u.startsWith("https://") ? u : "";
-    }
-
-    /** Kooora's crests for this match's two teams, in the match's order ({home, away}); null when it doesn't list it. */
-    static String[] koooraLogos(Match m) {
-        if (m == null) return null;
-        for (Row r : rows) {
-            if (!r.site.equals(KOOORA) || r.homeLogo.isEmpty() || r.awayLogo.isEmpty() || !sameMatch(r, m)) continue;
-            try {
-                long at = java.time.Instant.parse(r.time).toEpochMilli();
-                if (m.getKickoff() > 0 && Math.abs(at - m.getKickoff()) > 3 * 3600_000L) continue;
-            } catch (Exception e) { continue; }
-            boolean turned = same(r.home, m.getAway()) || same(r.away, m.getHome());
-            return turned ? new String[] {r.awayLogo, r.homeLogo} : new String[] {r.homeLogo, r.awayLogo};
-        }
-        return null;
     }
 
     private static final Pattern YALLA_CHANNEL = Pattern.compile("<div class=\"channel[^\"]*\">([^<]*)</div>");

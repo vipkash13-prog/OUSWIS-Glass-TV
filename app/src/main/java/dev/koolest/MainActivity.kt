@@ -3611,14 +3611,6 @@ class MainActivity : Activity() {
             dashDate()
             dashPrayer()
             refreshOuswis(force = false)
-            // a kickoff within 2 hours: the sites every 10 minutes (they announce the number late), and the guides and
-            // every match's channel worked out again as often
-            val now = System.currentTimeMillis()
-            ChannelHints.soon = OUSWIS_MATCHES.any { it.state != "post" && it.kickoff in now..now + 2 * 3600_000L }
-            if (ChannelHints.soon && now - soonCheckAt > 10 * 60_000L) xtream()?.let { acc ->
-                soonCheckAt = now
-                ouswisIo.execute { try { LiveTv.scan(acc, 10 * 60_000L); resolveMatchChannels() } catch (e: Throwable) { } }
-            }
             ChannelHints.refreshIfStale(this@MainActivity) // returns at once unless due: every 2 minutes while a match is on
             ui.postDelayed(this, 60_000L)
         }
@@ -4632,7 +4624,6 @@ class MainActivity : Activity() {
         page(getString(R.string.match_sports_read, LiveTv.channels.size), near.joinToString(" / ").ifEmpty { "—" }) { closeLauncherSettings() }
     }
 
-    private var soonCheckAt = 0L
     private val liveFile by lazy { java.io.File(filesDir, "live-sports.tsv") }
     private var matchOpening = false
     private var matchOpeningAt = 0L
@@ -4663,13 +4654,7 @@ class MainActivity : Activity() {
             o.names.isEmpty() -> getString(R.string.match_site_no_channel)
             else -> getString(R.string.match_not_in_subscription)
         }
-        val number = when {
-            o == null || o.channels.isEmpty() -> ""
-            o.guessed -> " · " + getString(R.string.match_number_guessed)
-            o.source == "guide" -> " · " + getString(R.string.match_number_guide)
-            else -> " · " + getString(R.string.match_number_from, src)
-        }
-        val line = "$at  ${m.home} × ${m.away}\t$src · $named → $found$number · $ms ms"
+        val line = "$at  ${m.home} × ${m.away}\t$src · $named → $found · $ms ms"
         io.execute {
             try {
                 val old = if (matchLogFile.exists()) matchLogFile.readLines().filter { it.isNotBlank() } else emptyList()
@@ -4703,11 +4688,10 @@ class MainActivity : Activity() {
                 if (LiveTv.channels.isEmpty() || !ChannelHints.ready() || list.isEmpty()) return@execute
                 val out = HashMap(OUSWIS_MATCH_OPTS)
                 list.forEach { m -> out[m.key] = LiveTv.options(this, m) }
-                LiveTv.spread(list, out) // two matches at the same time never on one number
                 OUSWIS_MATCH_OPTS = out
                 val items = org.json.JSONObject()
                 out.forEach { (k, o) ->
-                    items.put(k, org.json.JSONObject().put("s", o.source).put("g", o.guessed).put("n", org.json.JSONArray(o.names))
+                    items.put(k, org.json.JSONObject().put("s", o.source).put("n", org.json.JSONArray(o.names))
                         .put("c", org.json.JSONArray().apply { o.channels.forEach { put(org.json.JSONArray().put(it.id).put(it.name)) } }))
                 }
                 java.io.File(filesDir, "match-channels.json").writeText(org.json.JSONObject().put("who", acc.server + "|" + acc.user).put("items", items).toString())
@@ -4734,7 +4718,7 @@ class MainActivity : Activity() {
                 val o = items.getJSONObject(k)
                 val n = o.getJSONArray("n").let { a -> (0 until a.length()).map { a.getString(it) } }
                 val c = o.getJSONArray("c").let { a -> (0 until a.length()).map { a.getJSONArray(it).let { r -> LiveChannel(r.getString(0), r.getString(1), "") } } }
-                out[k] = LiveTv.Options(c, o.optString("s", if (c.isEmpty()) "none" else "site"), c.isNotEmpty(), n, o.optBoolean("g"))
+                out[k] = LiveTv.Options(c, o.optString("s", if (c.isEmpty()) "none" else "site"), c.isNotEmpty(), n)
             }
             OUSWIS_MATCH_OPTS = out
         } catch (e: Exception) { }
@@ -4745,12 +4729,8 @@ class MainActivity : Activity() {
         val acc = xtream() ?: return
         val ch = copies[0]
         android.util.Log.i("OUSWIS", "match play: ${ch.name}")
-        // a number not confirmed: Up and Down in the player go through the network's channels (1 → 2 → 3), named
-        val siblings = if (OUSWIS_MATCH_OPTS[m.key]?.guessed == true) LiveTv.familyChannels(LiveTv.family(ch.name)).takeIf { it.size > 1 }.orEmpty() else emptyList()
         startActivity(PlayerActivity.intent(this, acc.liveUrl(ch.id), "${m.home} × ${m.away} · ${LiveMatch.shown(ch.name)}", live = true,
-            qualities = if (copies.size > 1) copies.map { LiveTv.qualityLabel(it.name).ifEmpty { getString(R.string.player_quality_plain) } to acc.liveUrl(it.id) } else emptyList(),
-            channels = siblings.map { (if (arabicUi()) LiveTv.shortArabic(it.name) else LiveMatch.shown(it.name)) to acc.liveUrl(it.id) },
-            channelAt = siblings.indexOfFirst { LiveTv.aliasKey(it.name) == LiveTv.aliasKey(ch.name) }, base = "${m.home} × ${m.away}"))
+            qualities = if (copies.size > 1) copies.map { LiveTv.qualityLabel(it.name).ifEmpty { getString(R.string.player_quality_plain) } to acc.liveUrl(it.id) } else emptyList()))
     }
 
     /** The match list: Yallakora's own (Arabic names, channel and time from one card); ESPN's only when the site gave none. */
@@ -4761,13 +4741,10 @@ class MainActivity : Activity() {
      * competition's rights holder, marked as expected. ESPN's American broadcasters never.
      */
     private fun channelLabel(m: Match): String {
-        val opts = OUSWIS_MATCH_OPTS[m.key]
-        // a number not confirmed (a network named without it, no guide naming the match): the network alone, «ثمانية»
-        if (opts != null && opts.guessed && opts.channels.isNotEmpty()) return opts.names.firstOrNull { LiveTv.family(it).isNotEmpty() } ?: LiveTv.family(opts.channels[0].name)
         val site = if (m.key.startsWith("yk:")) m.broadcasts.firstOrNull { it.isNotBlank() } else ChannelHints.channelsFor(m).firstOrNull()
         if (site != null) return site
         // not announced by the site: the channel Kooora's «where to watch» led to in the subscription, when worked out
-        opts?.takeIf { it.source == "kooora" && it.channels.isNotEmpty() }?.let { return LiveMatch.shown(it.channels[0].name) }
+        OUSWIS_MATCH_OPTS[m.key]?.takeIf { it.source == "kooora" && it.channels.isNotEmpty() }?.let { return LiveMatch.shown(it.channels[0].name) }
         return SiteMatches.rightsChannel(m.competition).orEmpty() // (the expected one, unmarked: the viewer's choice)
     }
 
@@ -4826,7 +4803,7 @@ class MainActivity : Activity() {
             OUSWIS_MATCHES.filter { !SiteMatches.liveNow(it, nowMs) && it.state != "post" && it.kickoff > nowMs - 15 * 60_000L }.sortedBy { it.kickoff }).take(12)
         // The live scores come again every 2 minutes: the card is built again only when something on it changed, and
         // the match in focus keeps the focus.
-        val key = (if (shown.isEmpty()) matchNote() else "") + today + shown.joinToString("|") { it.key + SiteMatches.liveNow(it, nowMs) + it.homeScore + it.awayScore + it.home + it.away + channelLabel(it) + ChannelHints.koooraLogos(it)?.joinToString() }
+        val key = (if (shown.isEmpty()) matchNote() else "") + today + shown.joinToString("|") { it.key + SiteMatches.liveNow(it, nowMs) + it.homeScore + it.awayScore + it.home + it.away + channelLabel(it) }
         if (key == matchesShown && card.childCount > 0) return
         matchesShown = key
         val hadFocus = card.hasFocus()
@@ -4853,28 +4830,17 @@ class MainActivity : Activity() {
                 setPadding(dp(2), dp(1), dp(2), dp(1)) // the gold frame goes round the text, never over it
                 glow(this, 10, 1f)
                 setOnClickListener { openMatch(m) }
-                // Every crest in the same round glass with a thin gold edge, whole in its middle; one on a white square
-                // gets a soft white round instead (its white corners melt into it).
                 fun side(name: String, logo: String) = LinearLayout(context).apply {
                     orientation = LinearLayout.VERTICAL
                     gravity = Gravity.CENTER_HORIZONTAL
-                    val round = FrameLayout(context).apply { background = crestRound(false) }
-                    round.addView(object : ImageView(context) {
-                        override fun setImageDrawable(d: android.graphics.drawable.Drawable?) {
-                            super.setImageDrawable(d)
-                            if (d != null) round.background = crestRound(whiteSquare(d))
-                        }
-                    }.apply { scaleType = ImageView.ScaleType.FIT_CENTER; loadArgb(this, logo, dp(72)) }, FrameLayout.LayoutParams(dp(23), dp(23), Gravity.CENTER))
-                    addView(round, LinearLayout.LayoutParams(dp(34), dp(34)))
+                    addView(ImageView(context).apply { loadArgb(this, logo, dp(72)) }, LinearLayout.LayoutParams(dp(34), dp(34)))
                     // the whole name: smaller when long, never cut
                     addView(txt(name, 9f, bold = true).apply {
                         gravity = Gravity.CENTER; ellipsize = null; includeFontPadding = false
                         setAutoSizeTextTypeUniformWithConfiguration(5, 9, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
                     }, LinearLayout.LayoutParams(MATCH_PARENT, dp(11)).apply { topMargin = dp(1) })
                 }
-                // (Kooora's crests, transparent, when it lists the match; else Yallakora's)
-                val crests = ChannelHints.koooraLogos(m)
-                addView(side(m.home, crests?.get(0) ?: m.homeLogo), LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+                addView(side(m.home, m.homeLogo), LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
                 addView(LinearLayout(context).apply {
                     orientation = LinearLayout.VERTICAL
                     gravity = Gravity.CENTER_HORIZONTAL
@@ -4889,14 +4855,11 @@ class MainActivity : Activity() {
                         setAutoSizeTextTypeUniformWithConfiguration(7, if (live) 14 else 12, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
                     }, LinearLayout.LayoutParams(MATCH_PARENT, dp(17)))
                     // the channel on one small line («beIN SPORTS 1»)
-                    // short and in Arabic («ثمانية ١», «بي إن سبورت ١», «إس تي سي ١»); the whole name is read aloud
-                    val channel = channelLabel(m)
-                    addView(txt(if (arabicUi()) LiveTv.shortArabic(channel) else channel, 7f).apply {
-                        contentDescription = channel.ifEmpty { null }
+                    addView(txt(channelLabel(m), 7f).apply {
                         gravity = Gravity.CENTER; includeFontPadding = false; textDirection = View.TEXT_DIRECTION_RTL; setTextColor(0xFFD8C8FF.toInt())
                     }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
                 }, LinearLayout.LayoutParams(dp(92), WRAP_CONTENT))
-                addView(side(m.away, crests?.get(1) ?: m.awayLogo), LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+                addView(side(m.away, m.awayLogo), LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
             }, LinearLayout.LayoutParams(MATCH_PARENT, dp(48)))
             // Watch now under the first match, between the two (it plays the first one)
             if (i == 0) list.addView(txt(getString(R.string.dash_watch), 10f, bold = true).apply {
@@ -4927,25 +4890,6 @@ class MainActivity : Activity() {
         if (hadFocus) (focusedKey?.let { card.findViewWithTag<View>(it) } ?: card.findViewById<View>(R.id.dashMatch1) ?: dashHome())?.requestFocus()
     }
     private var matchesShown = ""
-
-    private fun arabicUi() = resources.configuration.locales[0].language == "ar"
-
-    /** The round behind a crest: dark glass, or soft white for a crest drawn on a white square; a thin gold edge. */
-    private fun crestRound(white: Boolean) = GradientDrawable().apply {
-        shape = GradientDrawable.OVAL
-        if (white) setColor(0xF2FFFFFF.toInt()) else colors = intArrayOf(0x40FFFFFF, 0x14FFFFFF)
-        setStroke(dp(1), 0xCCE8C26A.toInt())
-    }
-
-    /** A crest drawn on a white square (its four corners white and opaque). */
-    private fun whiteSquare(d: android.graphics.drawable.Drawable?): Boolean {
-        val b = (d as? android.graphics.drawable.BitmapDrawable)?.bitmap ?: return false
-        if (b.width < 8 || b.height < 8) return false
-        val i = 2
-        return listOf(b.getPixel(i, i), b.getPixel(b.width - 1 - i, i), b.getPixel(i, b.height - 1 - i), b.getPixel(b.width - 1 - i, b.height - 1 - i)).all { c ->
-            android.graphics.Color.alpha(c) > 200 && android.graphics.Color.red(c) > 225 && android.graphics.Color.green(c) > 225 && android.graphics.Color.blue(c) > 225
-        }
-    }
 
     private fun matchNote(): String = when (OUSWIS_MATCH_STATE) {
         "loading" -> getString(R.string.dash_loading)

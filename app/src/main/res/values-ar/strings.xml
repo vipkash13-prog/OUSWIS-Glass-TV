@@ -452,7 +452,4 @@
     <string name="match_sports_read">%1$d قناة رياضية في اشتراكك · الأقرب</string>
     <string name="match_src_kooora">كووورة</string>
     <string name="series_timeout">لم يُجب خادم Xtream خلال ١٥ ثانية</string>
-    <string name="match_number_guessed">الرقم غير مؤكد (رقم ١ أو التالي المتاح)</string>
-    <string name="match_number_guide">الرقم من دليل البرامج</string>
-    <string name="match_number_from">الرقم من %1$s</string>
 </resources>
