@@ -324,14 +324,18 @@ if [ -f test-media.mp4 ]; then
   start; sleep 3
   case "$(focus)" in dashPlay*) ;; *) fail "the featured spot's Watch now has no focus ($(focus))" ;; esac
   # Right slides the next title into the same frame, Left brings the first back; the focus stays on the card
-  n0=$(adb logcat -d -s OUSWIS:I | grep -c 'hero: ')
+  # (the titles turn by themselves every 9 s while the focus is elsewhere: the one shown now is the starting point)
+  h0=$(adb logcat -d -s OUSWIS:I | grep -o 'hero: .*' | tail -1)
+  k=$(echo "$h0" | sed -n 's/.*(\([0-9]*\)\/\([0-9]*\)).*/\1/p'); n=$(echo "$h0" | sed -n 's/.*(\([0-9]*\)\/\([0-9]*\)).*/\2/p')
+  [ -n "$k" ] && [ -n "$n" ] || fail "no featured title in the log ($h0)"
+  next=$(( k % n + 1 ))
   adb shell input keyevent KEYCODE_DPAD_RIGHT; sleep 1.5
   h2=$(adb logcat -d -s OUSWIS:I | grep -o 'hero: .*' | tail -1)
-  case "$h2" in *"(2/"*) ;; *) fail "Right on the featured spot did not bring the next title ($h2)" ;; esac
+  case "$h2" in *"($next/$n)"*) ;; *) fail "Right on the featured spot did not bring the next title ($h0 → $h2, not $next/$n)" ;; esac
   case "$(focus)" in dashPlay*) ;; *) fail "after Right the focus left the featured spot ($(focus))" ;; esac
   adb shell input keyevent KEYCODE_DPAD_LEFT; sleep 1.5
   h1=$(adb logcat -d -s OUSWIS:I | grep -o 'hero: .*' | tail -1)
-  case "$h1" in *"(1/"*) pass "Right and Left turn the featured titles in the same frame ($h2 → $h1)" ;; *) fail "Left did not bring the first title back ($h1)" ;; esac
+  case "$h1" in *"($k/$n)"*) pass "Right and Left turn the featured titles in the same frame ($h0 → $h2 → $h1)" ;; *) fail "Left did not bring the title before back ($h1, not $k/$n)" ;; esac
   r1=$(rect)
   adb shell input keyevent KEYCODE_DPAD_CENTER; sleep 5
   win=$(adb shell dumpsys window | grep -m1 'mCurrentFocus'); echo "after OK: $win"
