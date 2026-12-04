@@ -37,18 +37,22 @@ internal object LiveMatch {
 
     /** 0 for beIN / SSC / Arab sports channels, 1 for other sports names, 2 for the rest. */
     fun sportRank(name: String): Int {
-        val n = name.lowercase(Locale.ROOT)
+        val n = plain(name).lowercase(Locale.ROOT)
         if ("bein" in n || "be in" in n || "ssc" in n || "بي ان" in n || "بين" in n || "الكاس" in n || "thmanyah" in n || "ثمانية" in n) return 0
         if ("sport" in n || "سبورت" in n || "رياض" in n || "match" in n || "dazn" in n || "arena" in n || "ad sports" in n || "abu dhabi" in n) return 1
         return 2
     }
 
     fun sportCategory(name: String): Boolean {
-        val n = name.lowercase(Locale.ROOT)
-        return "sport" in n || "ssc" in n || "bein" in n || "رياض" in n || "بي ان" in n || "مباريات" in n || "dazn" in n || "thmanyah" in n || "ثمانية" in n
+        val n = plain(name).lowercase(Locale.ROOT)
+        // ("STC EXCLUSIVE ᴴᴰ": STC's sections hold its sports channels and Thmanyah's, with no "sport" in their name)
+        return "stc" in n || "starz" in n || "sport" in n || "ssc" in n || "bein" in n || "رياض" in n || "بي ان" in n || "مباريات" in n || "dazn" in n || "thmanyah" in n || "ثمانية" in n
     }
 
     /** Lower is better: HD or FHD, then unmarked, then SD; 4K and H.265 last. */
+    /** Superscript and small-capital letters as plain ones ("ᴴᴰ" is HD, "ʰᵉᵛᶜ" is HEVC): panels decorate names so. */
+    fun plain(name: String): String = MatchTitles.plainLetters(java.text.Normalizer.normalize(name, java.text.Normalizer.Form.NFKC))
+
     fun quality(name: String) = when {
         BAD_QUALITY.containsMatchIn(name) -> 3
         GOOD_QUALITY.containsMatchIn(name) -> 0
@@ -61,7 +65,7 @@ internal object LiveMatch {
         .replace(Regex("[^\\p{L}\\p{N}]+"), " ").trim()
 
     /** A channel's name for the list, without the "FR|" prefix and quality tags. */
-    fun shown(name: String) = QUALITY_TAGS.replace(PREFIX.replace(name, ""), "").replace(Regex("[()\\[\\]]"), "").replace(Regex("\\s+"), " ").trim().ifEmpty { name }
+    fun shown(raw: String) = plain(raw).let { name -> QUALITY_TAGS.replace(PREFIX.replace(name, ""), "").replace(Regex("[()\\[\\]]"), "").replace(Regex("\\s+"), " ").trim().ifEmpty { name } }
 
     private fun number(name: String) = Regex("\\d+").find(key(name))?.value?.toIntOrNull() ?: 999
 
@@ -295,7 +299,8 @@ internal object LiveTv {
     private val HD_ONLY = Regex("(?i)\\bhd\\b")
 
     /** Which copy first (as OUSWIS TV): quality (HD, then FHD, unmarked, SD; RAW, LQ, 4K and H.265 last), then an Arabic or unprefixed name before a foreign one. */
-    fun copyRank(name: String): Long {
+    fun copyRank(raw: String): Long {
+        val name = LiveMatch.plain(raw) // "ᴴᴰ" is HD, "ʰᵉᵛᶜ" is H.265
         val body = PROVIDER_PREFIX.replaceFirst(name, "")
         val foreign = FOREIGN.containsMatchIn(name) && !name.trim().uppercase(Locale.ROOT).startsWith("UHD")
         return LiveMatch.quality(body) * 100_000_000L + (if (foreign) 10_000_000L else 0L) +
@@ -346,7 +351,8 @@ internal object LiveTv {
     }
 
     /** A copy's label in the player's quality list: "HD", "FHD", "4K", "SD" (or "" when unmarked), with its provider prefix when it has one. */
-    fun qualityLabel(name: String): String {
+    fun qualityLabel(raw: String): String {
+        val name = LiveMatch.plain(raw)
         val n = name.uppercase(Locale.ROOT)
         val q = when {
             Regex("\\b(4K|UHD|2160P?)\\b").containsMatchIn(n) -> "4K"

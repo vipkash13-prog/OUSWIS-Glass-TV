@@ -129,4 +129,22 @@ class SiteMatchesTest {
             assertEquals(n, "starzplay1", LiveTv.aliasKey(n))
         assertEquals("thmanyah1", LiveTv.aliasKey("STC: THMANYAH.1 ʰᵉᵛᶜ"))
     }
+
+    /** The viewer's two STC sections, each with the same channels, "ᴴᴰ" and "ʰᵉᵛᶜ": read as sports, the HD copy first. */
+    @Test fun stcSectionsAreSportsAndTheHdCopyComesFirst() {
+        assertTrue(LiveMatch.sportCategory("STC EXCLUSIVE ᴴᴰ"))
+        assertTrue(LiveMatch.sportCategory("STC EXCLUSIVE ʰᵉᵛᶜ"))
+        val roma = Match("yk:2", "كأس إيطاليا", "روما", "بولونيا", "", "", 0L, "pre", "", "")
+        val panel = listOf(
+            LiveChannel("11", "STC: STC TV SPORTS 1 ʰᵉᵛᶜ", "hevc"), LiveChannel("12", "STC: STARZPLAY SPORTS 1 ʰᵉᵛᶜ", "hevc"),
+            LiveChannel("13", "STC: THMANYAH 1 ʰᵉᵛᶜ", "hevc"), LiveChannel("21", "STC: STC TV SPORTS 1 ᴴᴰ", "hd"),
+            LiveChannel("22", "STC: STARZPLAY SPORTS 1 ᴴᴰ", "hd"), LiveChannel("23", "STC: THMANYAH 1 ᴴᴰ", "hd"),
+            LiveChannel("24", "STC: STARZPLAY SPORTS 2 ᴴᴰ", "hd"))
+        val o = LiveTv.options(roma, panel, emptyMap(), 0L)
+        assertEquals("rights" to listOf("21", "11"), o.source to o.channels.map { it.id })
+        assertEquals("HD", LiveTv.qualityLabel("STC: STC TV SPORTS 1 ᴴᴰ").substringBefore(" "))
+        assertEquals("STC TV SPORTS 1", LiveMatch.shown("STC: STC TV SPORTS 1 ᴴᴰ"))
+        val o2 = LiveTv.options(roma, panel.filter { "STC TV" !in it.name }, emptyMap(), 0L)
+        assertEquals(listOf("22", "12"), o2.channels.map { it.id })
+    }
 }
