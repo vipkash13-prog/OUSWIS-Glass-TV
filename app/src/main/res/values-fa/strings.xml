@@ -427,7 +427,7 @@
     <string name="match_site_no_channel">سایت شبکه را نام نبرده است</string>
     <string name="match_site_channel">شبکه طبق سایت: %1$s</string>
     <string name="match_not_in_subscription">در اشتراک شما نیست</string>
-    <string name="match_channel_expected">%1$s (احتمالی)</string>
+    <string name="match_channel_expected">%1$s ؟</string>
     <string name="match_rights_channel">شبکه دارای حق پخش: %1$s</string>
     <string name="row_matches_card">مسابقه‌ها</string>
     <string name="match_upcoming">پیش رو</string>

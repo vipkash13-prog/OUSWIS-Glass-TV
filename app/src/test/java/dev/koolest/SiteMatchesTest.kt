@@ -99,4 +99,12 @@ class SiteMatchesTest {
         assertEquals("none-rights" to listOf("ثمانية 1"), none.source to none.names)
         assertNull(SiteMatches.rightsChannel("كأس العالم للأندية"))
     }
+
+    @Test fun italysCompetitionsAreOnAbuDhabiSports() {
+        for (c in listOf("الدوري الإيطالي", "كأس إيطاليا", "كأس السوبر الإيطالي", "Italian Serie A", "Coppa Italia"))
+            assertEquals(c, "أبوظبي الرياضية 1", SiteMatches.rightsChannel(c))
+        assertEquals("adsports1", LiveTv.aliasKey("أبوظبي الرياضية 1"))
+        assertEquals("adsports1", LiveTv.aliasKey("AR| AD SPORTS 1 HD"))
+        assertEquals("beIN SPORTS 1", SiteMatches.rightsChannel("الدوري الإسباني"))
+    }
 }

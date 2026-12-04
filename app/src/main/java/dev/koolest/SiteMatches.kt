@@ -48,10 +48,13 @@ internal object SiteMatches {
 
     /**
      * The competition's rights holder in our region, for a match whose channel isn't announced yet: the Saudi
-     * competitions on Thmanyah, Europe's leagues and cups and the Champions League on beIN SPORTS. Null otherwise.
+     * competitions on Thmanyah, Italy's on Abu Dhabi Sports, the rest of Europe's leagues and cups and the Champions League on beIN SPORTS. Null
+     * otherwise.
      */
     fun rightsChannel(competition: String): String? = when {
         Regex("السعودي|روشن|كأس الملك|خادم الحرمين").containsMatchIn(competition) -> "ثمانية 1"
+        // Italy's league, cup and super cup are on Abu Dhabi Sports in our region (the viewer's subscription has them)
+        Regex("الإيطالي|الايطالي|إيطاليا|ايطاليا|(?i)serie a|coppa italia|supercoppa|italian").containsMatchIn(competition) -> "أبوظبي الرياضية 1"
         Regex("أوروبا|الأوروبي|المؤتمر|الإنجليزي|الإنجليزية|الإسباني|إسبانيا|الإيطالي|إيطاليا|الألماني|ألمانيا|الفرنسي|فرنسا").containsMatchIn(competition) -> "beIN SPORTS 1"
         else -> null
     }

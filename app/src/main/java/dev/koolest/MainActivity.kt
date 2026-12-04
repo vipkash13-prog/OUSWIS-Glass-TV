@@ -3649,8 +3649,11 @@ class MainActivity : Activity() {
             dashHero(); dashRow()
             ouswisIo.execute {
                 var error: Throwable? = null
-                val movies = try { Xtream.newest(acc, series = false, limit = 30) } catch (e: Throwable) { error = e; null }
-                val series = try { Xtream.newest(acc, series = true, limit = 30) } catch (e: Throwable) { error = error ?: e; null }
+                // the newest additions and as many works drawn from the whole subscription, a new draw at every refresh
+                // (Arabic first), so the featured spot and the row change from day to day
+                val seed = System.currentTimeMillis()
+                val movies = try { Xtream.newest(acc, series = false, limit = 15, random = 15, seed = seed) } catch (e: Throwable) { error = e; null }
+                val series = try { Xtream.newest(acc, series = true, limit = 15, random = 15, seed = seed + 1) } catch (e: Throwable) { error = error ?: e; null }
                 movies?.let { OUSWIS_MOVIES = it }
                 series?.let { OUSWIS_SERIES = it }
                 val cached = OUSWIS_MOVIES.isNotEmpty() || OUSWIS_SERIES.isNotEmpty()
@@ -4528,8 +4531,9 @@ class MainActivity : Activity() {
             logMatchOpen(m, o, asked)
             return playChannel(m, o.channels)
         }
-        if (matchOpening) return
-        matchOpening = true
+        // one look-up at a time; but one that never answered (a stalled read) no longer blocks every later press
+        if (matchOpening && asked - matchOpeningAt < 25_000) return
+        matchOpening = true; matchOpeningAt = asked
         ChannelHints.refreshIfStale(this)
         ouswisIo.execute {
             val result = try {
@@ -4567,6 +4571,7 @@ class MainActivity : Activity() {
     }
 
     private var matchOpening = false
+    private var matchOpeningAt = 0L
 
     private fun logMatchOpen(m: Match, o: LiveTv.Options, asked: Long) =
         android.util.Log.i("OUSWIS", "match open: ${SystemClock.elapsedRealtime() - asked} ms id=${m.key} source=${o.source} site=${o.names.joinToString(" / ")} names=${o.channels.joinToString(" / ") { it.name }}")
@@ -4710,56 +4715,61 @@ class MainActivity : Activity() {
         }
         val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         shown.forEachIndexed { i, m ->
-            if (i > 0) list.addView(View(this).apply { setBackgroundColor(0x26E8C26A) }, LinearLayout.LayoutParams(MATCH_PARENT, dp(1)).apply { setMargins(dp(6), 0, dp(6), 0) })
+            if (i > 1) list.addView(View(this).apply { setBackgroundColor(0x26E8C26A) }, LinearLayout.LayoutParams(MATCH_PARENT, dp(1)).apply { setMargins(dp(6), 0, dp(6), 0) })
             val at = java.time.Instant.ofEpochMilli(m.kickoff).atZone(zone)
             val live = SiteMatches.liveNow(m, nowMs) // «مباشر» and the score only for a match on now; the others their time
+            // As the design: a large logo at each side with the team's whole name under it, and in the middle a small
+            // «مباشر» (red) or «قادمة», the score or the time large (with its day: «غدًا 3:30 م»), and the channel.
             list.addView(LinearLayout(this).apply {
                 when (i) { 0 -> id = R.id.dashMatch1; 1 -> id = R.id.dashMatch2; 2 -> id = R.id.dashMatch3 }
-                orientation = LinearLayout.VERTICAL
-                gravity = Gravity.CENTER_HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                layoutDirection = View.LAYOUT_DIRECTION_LTR
                 contentDescription = "${m.home} × ${m.away}"
                 tag = m.key
-                setPadding(dp(4), dp(2), dp(4), dp(2)) // the gold frame goes round the text, never over it
+                setPadding(dp(2), dp(1), dp(2), dp(1)) // the gold frame goes round the text, never over it
                 glow(this, 10, 1f)
                 setOnClickListener { openMatch(m) }
-                // upright card: the state (red «مباشر» or gold «قادمة») and the channel on a line of their own, then
-                // the two teams (logo and name) with the time or score large between them
-                addView(txt("", 8.5f, bold = true).apply {
-                    gravity = Gravity.CENTER
-                    textDirection = View.TEXT_DIRECTION_RTL
-                    val status = getString(if (live) R.string.match_live else R.string.match_upcoming)
-                    val ch = channelLabel(m)
-                    text = android.text.SpannableString(if (ch.isEmpty()) status else "$status · $ch").apply {
-                        setSpan(android.text.style.ForegroundColorSpan(if (live) 0xFFFF5A6E.toInt() else 0xFFF3D9A4.toInt()), 0, status.length, 0)
-                        if (ch.isNotEmpty()) setSpan(android.text.style.ForegroundColorSpan(0xFFD8C8FF.toInt()), status.length, length, 0)
-                    }
-                }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-                // a team: its logo at the card's edge and its name towards the middle, on one line (as the design's wide card)
-                fun side(name: String, logo: String, home: Boolean) = LinearLayout(context).apply {
-                    gravity = Gravity.CENTER_VERTICAL or if (home) Gravity.LEFT else Gravity.RIGHT
-                    layoutDirection = View.LAYOUT_DIRECTION_LTR
-                    val pic = ImageView(context).apply { loadArgb(this, logo, dp(44)) }
-                    val word = txt(name, 8.5f, bold = true).apply { gravity = if (home) Gravity.LEFT else Gravity.RIGHT; setPadding(dp(3), 0, dp(3), 0) }
-                    if (home) { addView(pic, LinearLayout.LayoutParams(dp(22), dp(22))); addView(word, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f)) }
-                    else { addView(word, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f)); addView(pic, LinearLayout.LayoutParams(dp(22), dp(22))) }
+                fun side(name: String, logo: String) = LinearLayout(context).apply {
+                    orientation = LinearLayout.VERTICAL
+                    gravity = Gravity.CENTER_HORIZONTAL
+                    addView(ImageView(context).apply { loadArgb(this, logo, dp(56)) }, LinearLayout.LayoutParams(dp(25), dp(25)))
+                    // the whole name: smaller when long, never cut
+                    addView(txt(name, 8f, bold = true).apply {
+                        gravity = Gravity.CENTER; ellipsize = null; includeFontPadding = false
+                        setAutoSizeTextTypeUniformWithConfiguration(5, 8, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
+                    }, LinearLayout.LayoutParams(MATCH_PARENT, dp(11)).apply { topMargin = dp(1) })
                 }
+                addView(side(m.home, m.homeLogo), LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
                 addView(LinearLayout(context).apply {
-                    gravity = Gravity.CENTER_VERTICAL
-                    layoutDirection = View.LAYOUT_DIRECTION_LTR
-                    addView(side(m.home, m.homeLogo, true), LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-                    // the score, or the time with its day over it when not today: whole, never cut
-                    addView(LinearLayout(context).apply {
-                        orientation = LinearLayout.VERTICAL
-                        gravity = Gravity.CENTER
-                        if (!live && at.toLocalDate() != today) addView(txt(dayLabel(at), 8.5f, alpha = 0.9f).apply { gravity = Gravity.CENTER })
-                        addView(txt(if (live) "${m.homeScore} - ${m.awayScore}" else clock(at.hour * 60 + at.minute), if (live) 14f else 12f, bold = true).apply {
-                            gravity = Gravity.CENTER; ellipsize = null
-                            setTextColor(0xFFF6E7C1.toInt()); textDirection = if (live) View.TEXT_DIRECTION_LTR else View.TEXT_DIRECTION_RTL
-                        })
-                    }, LinearLayout.LayoutParams(dp(66), WRAP_CONTENT))
-                    addView(side(m.away, m.awayLogo, false), LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-                }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-            }, LinearLayout.LayoutParams(MATCH_PARENT, dp(43)))
+                    orientation = LinearLayout.VERTICAL
+                    gravity = Gravity.CENTER_HORIZONTAL
+                    addView(txt(getString(if (live) R.string.match_live else R.string.match_upcoming), 7.5f, bold = true).apply {
+                        gravity = Gravity.CENTER; includeFontPadding = false; setTextColor(if (live) 0xFFFF5A6E.toInt() else 0xFFF3D9A4.toInt())
+                    }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+                    val big = if (live) "${m.homeScore} - ${m.awayScore}"
+                        else (if (at.toLocalDate() != today) dayLabel(at) + " " else "") + clock(at.hour * 60 + at.minute)
+                    addView(txt(big, if (live) 14f else 11.5f, bold = true).apply {
+                        gravity = Gravity.CENTER; ellipsize = null; includeFontPadding = false
+                        setTextColor(0xFFF6E7C1.toInt()); textDirection = if (live) View.TEXT_DIRECTION_LTR else View.TEXT_DIRECTION_RTL
+                        setAutoSizeTextTypeUniformWithConfiguration(7, if (live) 14 else 12, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
+                    }, LinearLayout.LayoutParams(MATCH_PARENT, dp(17)))
+                    // the channel on one small line («beIN SPORTS 1»), with a small mark when it is only expected
+                    addView(txt(channelLabel(m), 7f).apply {
+                        gravity = Gravity.CENTER; includeFontPadding = false; textDirection = View.TEXT_DIRECTION_RTL; setTextColor(0xFFD8C8FF.toInt())
+                    }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+                }, LinearLayout.LayoutParams(dp(92), WRAP_CONTENT))
+                addView(side(m.away, m.awayLogo), LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+            }, LinearLayout.LayoutParams(MATCH_PARENT, dp(42)))
+            // Watch now under the first match, between the two (it plays the first one)
+            if (i == 0) list.addView(txt(getString(R.string.dash_watch), 10f, bold = true).apply {
+                id = R.id.dashMatchWatch
+                gravity = Gravity.CENTER
+                setTextColor(0xFFF6E7C1.toInt())
+                background = frame(9)
+                contentDescription = getString(R.string.dash_watch) + " · " + m.home + " × " + m.away
+                glow(this, 10, 1.05f)
+                setOnClickListener { openMatch(m) }
+            }, LinearLayout.LayoutParams(dp(104), dp(17)).apply { gravity = Gravity.CENTER_HORIZONTAL; setMargins(0, dp(1), 0, dp(3)) })
         }
         // two matches show whole; the focused one is always scrolled into view
         card.addView(object : android.widget.ScrollView(this) {
@@ -4776,15 +4786,6 @@ class MainActivity : Activity() {
             isSmoothScrollingEnabled = true
             addView(list)
         }, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
-        card.addView(txt(getString(R.string.dash_watch), 11f, bold = true).apply {
-            id = R.id.dashMatchWatch
-            gravity = Gravity.CENTER
-            setTextColor(0xFFF6E7C1.toInt())
-            background = frame(9)
-            contentDescription = getString(R.string.dash_watch) + " · " + shown[0].home + " × " + shown[0].away
-            glow(this, 10, 1.05f)
-            setOnClickListener { openMatch(shown[0]) }
-        }, LinearLayout.LayoutParams(dp(110), dp(18)).apply { gravity = Gravity.CENTER_HORIZONTAL })
         if (hadFocus) (focusedKey?.let { card.findViewWithTag<View>(it) } ?: card.findViewById<View>(R.id.dashMatch1) ?: dashHome())?.requestFocus()
     }
     private var matchesShown = ""

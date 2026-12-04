@@ -391,8 +391,16 @@ internal object Xtream {
         return first.takeIf { it.startsWith("http") }.orEmpty()
     }
 
-    fun newest(a: XtreamAccount, series: Boolean, limit: Int = 20): List<XItem> {
+    /**
+     * The newest [limit] titles of a kind, Arabic first; with [random] > 0, as many more drawn at random from the whole
+     * subscription (Arabic first, never one already in the list), taking turns with the newest, so the home shows other
+     * works at every refresh ([seed]: the draw).
+     */
+    fun newest(a: XtreamAccount, series: Boolean, limit: Int = 20, random: Int = 0, seed: Long = 0L): List<XItem> {
         val (hidden, arabicCats) = categories(a, if (series) "series" else "vod")
+        val rnd = java.util.Random(seed)
+        val pool = List(3) { ArrayList<XItem>(random) } // a fair draw of [random] from each kind as the list goes by
+        val seen = IntArray(3)
         // The newest [limit] of each kind: Arabic (name, tag or category), Arabic-subtitled, and the rest; Arabic first.
         val best = List(3) { java.util.PriorityQueue<XItem>(limit + 1, compareBy<XItem> { it.time }) }
         JsonReader(InputStreamReader(open(a.api(if (series) "get_series" else "get_vod_streams")), Charsets.UTF_8)).use { r ->
@@ -430,10 +438,21 @@ internal object Xtream {
                 val rank = Titles.arabicRank(raw, f["category_id"] in arabicCats)
                 best[rank] += item
                 if (best[rank].size > limit) best[rank].poll()
+                if (random > 0 && !Titles.isPersian(raw)) { // (Persian titles never show on the home)
+                    seen[rank]++
+                    if (pool[rank].size < random) pool[rank] += item
+                    else rnd.nextInt(seen[rank]).let { j -> if (j < random) pool[rank][j] = item }
+                }
             }
             r.endArray()
         }
-        return best.reversed().flatMap { q -> q.sortedByDescending { it.time } }.take(limit)
+        val fresh = best.reversed().flatMap { q -> q.sortedByDescending { it.time } }.take(limit)
+        if (random <= 0) return fresh
+        val have = fresh.map { it.id }.toHashSet()
+        val drawn = pool.reversed().flatMap { it.shuffled(rnd) }.filter { have.add(it.id) }.take(random)
+        val out = ArrayList<XItem>(fresh.size + drawn.size)
+        for (i in 0 until maxOf(fresh.size, drawn.size)) { fresh.getOrNull(i)?.let(out::add); drawn.getOrNull(i)?.let(out::add) }
+        return out
     }
 
     /** A series' episodes, season by season. */
