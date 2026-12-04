@@ -562,7 +562,7 @@ if [ -f test-media.mp4 ]; then
   took=$(( $(date +%s) - t0 ))
   curl -s "http://127.0.0.1:8000/slow/off" > /dev/null
   [ $got = yes ] && [ $took -le 10 ] && pass "a series opened while the sports channels load shows its episodes in ${took} s" \
-    || fail "a series opened while the sports channels load showed no episodes within 10 s (${took} s; $(adb shell cat /sdcard/ui.xml | grep -o 'text="[^"]*"' | head -6 | tr '\n' ' '))"
+    || fail "a series opened while the sports channels load showed no episodes within 10 s (${took} s; $(adb shell cat /sdcard/ui.xml | grep -o 'text="[^"]\+"' | head -12 | tr '\n' ' '); $(adb logcat -d -s OUSWIS:I | grep 'series ' | tail -2))"
   adb shell input keyevent KEYCODE_BACK; sleep 2
   kill $FAKE 2>/dev/null
 else

@@ -5096,7 +5096,9 @@ class MainActivity : Activity() {
         ui.postDelayed({ if (stillWaiting()) failed(getString(R.string.series_timeout)) }, 15_000)
         watchIo.execute {
             var error = ""
+            val t0 = SystemClock.elapsedRealtime()
             val eps = try { Xtream.episodes(acc, id) } catch (e: Exception) { error = e.javaClass.simpleName + (e.message?.let { ": " + it.take(80) } ?: ""); null }
+            android.util.Log.i("OUSWIS", "series $id: ${eps?.size ?: error} in ${SystemClock.elapsedRealtime() - t0} ms${if (cached != null) " (kept list shown)" else ""}")
             if (!eps.isNullOrEmpty()) saveEpisodes(acc, id, eps)
             ui.post {
                 if (seriesAsked !== asked || settingsScrim.visibility != View.VISIBLE) return@post
