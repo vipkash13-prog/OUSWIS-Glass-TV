@@ -133,6 +133,11 @@ jobs:
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           script: bash tools/remote-test.sh OUSWIS-Glass-TV.apk remote-test-ar prev.apk ar-SA
+      - name: The machine's memory and kernel messages, when the emulator dropped off
+        if: failure() || cancelled()
+        run: |
+          free -m
+          sudo dmesg | grep -iE 'oom|killed process|qemu|emulator|segfault' | tail -20 || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:

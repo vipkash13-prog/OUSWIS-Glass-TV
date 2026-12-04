@@ -14,11 +14,11 @@ PKG=io.ouswis.glasstv
 HERE=$(cd "$(dirname "$0")" && pwd)
 mkdir -p "$OUT"
 
-evidence() {
-  adb shell dumpsys activity top > "$OUT/activity-top.txt" 2>&1
-  adb shell dumpsys window windows > "$OUT/windows.txt" 2>&1
-  adb exec-out screencap -p > "$OUT/screen.png" 2>/dev/null
-  adb logcat -d > "$OUT/logcat.txt" 2>&1
+evidence() { # (each with a limit: with the emulator gone they would wait for ever)
+  timeout 30 adb shell dumpsys activity top > "$OUT/activity-top.txt" 2>&1
+  timeout 30 adb shell dumpsys window windows > "$OUT/windows.txt" 2>&1
+  timeout 30 adb exec-out screencap -p > "$OUT/screen.png" 2>/dev/null
+  timeout 60 adb logcat -d > "$OUT/logcat.txt" 2>&1
   echo "--- focused view and its parents ---"
   python3 "$HERE/focus.py" chain < "$OUT/activity-top.txt"
   echo "--- settings panel shown: $(python3 "$HERE/focus.py" visible settingsScrim < "$OUT/activity-top.txt"), all apps shown: $(python3 "$HERE/focus.py" visible allApps < "$OUT/activity-top.txt")"
@@ -58,6 +58,17 @@ waitboot() {
 }
 
 start() { adb shell am start -W -n $PKG/dev.koolest.MainActivity > /dev/null || fail "start"; }
+
+# The emulator has dropped off mid-test (adb: device offline): what the guest said before it went, in the job's log
+# (its crashes, the system's warnings about memory, a dying system_server), and its free memory and the app's every
+# 30 s. Both stop with the script.
+( while :; do adb wait-for-device; adb logcat -T 1 -b crash -b system -b main -v brief '*:W' 2>/dev/null \
+    | grep --line-buffered -iE 'FATAL|lowmemory|lmkd|watchdog|OutOfMemory|has died|surfaceflinger|system_server|Out of memory|kgsl|gralloc' \
+    | sed -u 's/^/guest: /'; sleep 2; done ) &
+GUESTLOG=$!
+( while sleep 30; do echo "mem: $(timeout 10 adb shell grep MemAvailable /proc/meminfo 2>/dev/null | tr -s ' ' | tr -d '\r')  app: $(timeout 15 adb shell dumpsys meminfo $PKG 2>/dev/null | grep -m1 'TOTAL PSS' | tr -s ' ' | tr -d '\r')"; done ) &
+MEMLOG=$!
+trap 'kill $GUESTLOG $MEMLOG 2>/dev/null; pkill -P $GUESTLOG 2>/dev/null; pkill -P $MEMLOG 2>/dev/null' EXIT
 # The bottom bar, and its first tile OUSWIS, which opens the sections (the design has no section bar).
 indock() { adb shell dumpsys activity top | python3 "$HERE/focus.py" chain | grep -q '^  dashDock '; }
 tomenu() {
