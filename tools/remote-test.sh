@@ -440,6 +440,8 @@ if [ -f test-media.mp4 ]; then
   inrow() { adb shell dumpsys activity top | python3 "$HERE/focus.py" chain | grep -q '^  dashRow '; }
   for i in 1 2 3 4 5 6 7 8; do inrow && break; adb shell input keyevent KEYCODE_DPAD_DOWN; sleep 0.7; done
   inrow || fail "the Sport tab's row of matches cannot be reached ($(focus))"
+  # a picture of the match row (its glass cards, one in focus) for the preview release (matches.png)
+  sleep 3; adb exec-out screencap -p > "$OUT/matches.png" 2>/dev/null || true
   seen=""; quality=""
   for n in 1 2 3 4 5 6 7 8 9 10; do
     playmatch
