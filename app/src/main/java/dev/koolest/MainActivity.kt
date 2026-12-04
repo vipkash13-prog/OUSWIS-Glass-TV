@@ -336,7 +336,11 @@ class MainActivity : Activity() {
         ouswisIo.execute { restoreMatchChannels() }
         // the subscription's sports channels right away (beside the films' fetch, not after it), and every listed
         // match's channel from them, so the first press on a match plays at once
-        xtream()?.let { acc -> Thread { try { LiveTv.load(acc); ui.post { resolveMatchChannels() } } catch (e: Throwable) { android.util.Log.w("OUSWIS", "live at start: $e") } }.start() }
+        // (the list kept from the last time first: a press right after the start plays at once; then the fresh one)
+        xtream()?.let { acc -> Thread {
+            try { LiveTv.restore(liveFile, acc); ui.post { resolveMatchChannels() } } catch (e: Throwable) { }
+            try { LiveTv.load(acc); LiveTv.save(liveFile, acc); ui.post { resolveMatchChannels() } } catch (e: Throwable) { android.util.Log.w("OUSWIS", "live at start: $e") }
+        }.start() }
         if (Build.VERSION.SDK_INT >= 29) {
             // Drawn into its own quarter-size layer, scaled back up smoothly by the glass: the softening. One GPU pass;
             // a blur effect took four or five on the TCL, each a render-target switch its tiled GPU pays dearly for.
@@ -3677,7 +3681,7 @@ class MainActivity : Activity() {
                 xFetching = false
                 ui.post { dashHero(); dashRow() }
                 // The live sports channels and their guides, so a match opens its channel at once.
-                if (OUSWIS_X_STATE == "ok") try { LiveTv.load(acc); resolveMatchChannels() } catch (e: Throwable) { android.util.Log.w("OUSWIS", "live: $e") }
+                if (OUSWIS_X_STATE == "ok") try { LiveTv.load(acc); LiveTv.save(liveFile, acc); resolveMatchChannels() } catch (e: Throwable) { android.util.Log.w("OUSWIS", "live: $e") }
                 // then the sports channels' guides (which match each plays now), and the matches' channels again with them
                 if (OUSWIS_X_STATE == "ok") try { LiveTv.scan(acc); resolveMatchChannels() } catch (e: Throwable) { android.util.Log.w("OUSWIS", "guides: $e") }
             }
@@ -4569,9 +4573,10 @@ class MainActivity : Activity() {
         ChannelHints.refreshIfStale(this)
         ouswisIo.execute {
             val result = try {
-                LiveTv.load(acc)
-                // the sites' answer, when they are being read now (at most 20 seconds)
-                while (SystemClock.elapsedRealtime() - asked < 20_000) {
+                LiveTv.restore(liveFile, acc) // (the list kept from the last time: no waiting on the panel's long list)
+                if (LiveTv.channels.isEmpty()) { LiveTv.load(acc); LiveTv.save(liveFile, acc) } // (a fresh one comes in the background)
+                // the sites' answer, when they are being read now (at most 3 seconds: the press must open quickly)
+                while (SystemClock.elapsedRealtime() - asked < 3_000) {
                     ChannelHints.refreshIfStale(this)
                     if (!ChannelHints.busy()) break
                     Thread.sleep(150)
@@ -4619,6 +4624,7 @@ class MainActivity : Activity() {
         page(getString(R.string.match_sports_read, LiveTv.channels.size), near.joinToString(" / ").ifEmpty { "—" }) { closeLauncherSettings() }
     }
 
+    private val liveFile by lazy { java.io.File(filesDir, "live-sports.tsv") }
     private var matchOpening = false
     private var matchOpeningAt = 0L
     private var matchWanted: Match? = null

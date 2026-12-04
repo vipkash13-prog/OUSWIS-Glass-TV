@@ -51,6 +51,34 @@ class KoooraTest {
         assertEquals("kooora" to listOf("23", "12"), o2.source to o2.channels.map { it.id })
     }
 
+    /** The viewer's log (4 December): GOBX's copy was chosen over STC's own, and a Thmanyah PPV channel over THMANYAH 1. */
+    @Test fun stcsOwnSectionFirstAndNoPayPerViewUnlessItsGuideSaysSo() {
+        ChannelHints.setRowsForTest(rows)
+        val stc = listOf(
+            LiveChannel("41", "GOBX: STC SPORT 1", "GOBX SPORTS"),
+            LiveChannel("11", "STC: STC TV SPORTS 1 ʰᵉᵛᶜ", "STC EXCLUSIVE ʰᵉᵛᶜ"),
+            LiveChannel("21", "STC: STC TV SPORTS 1 ᴴᴰ", "STC EXCLUSIVE ᴴᴰ"))
+        val roma = match("روما", "بولونيا", "الدوري الإيطالي", "2026-12-04T19:45:00Z")
+        assertEquals(listOf("21", "11", "41"), LiveTv.options(roma, stc, emptyMap(), 0L).channels.map { it.id })
+        // without STC's sections: the other copy
+        assertEquals(listOf("41"), LiveTv.options(roma, stc.take(1), emptyMap(), 0L).channels.map { it.id })
+
+        val thmanyah = listOf(LiveChannel("51", "◉: THMANYAH MINASA PPV 38", "EVENTS"), LiveChannel("52", "STC: THMANYAH.1 ᴴᴰ", "STC EXCLUSIVE ᴴᴰ"),
+            LiveChannel("53", "STC: THMANYAH.2 ᴴᴰ", "STC EXCLUSIVE ᴴᴰ"))
+        val saudi = Match("yk:s", "الدوري السعودي", "الخليج", "الاتحاد", "", "", Instant.parse("2026-12-04T12:55:00Z").toEpochMilli(), "pre", "", "",
+            broadcasts = listOf("ثمانية"))
+        assertEquals(listOf("52"), LiveTv.options(saudi, thmanyah, emptyMap(), 0L).channels.map { it.id })
+        // the PPV channel only when its own guide names the match
+        val kick = Instant.parse("2026-12-04T12:55:00Z").toEpochMilli()
+        val guide = mapOf("51" to listOf(Programme("Al Khaleej vs Al Ittihad", kick - 10 * 60_000L, kick + 120 * 60_000L)))
+        val m2 = Match("yk:s", "الدوري السعودي", "الخليج", "الاتحاد", "", "", kick, "pre", "", "", "Al Khaleej", "Al Ittihad", listOf("ثمانية"))
+        assertEquals(listOf("51"), LiveTv.options(m2, thmanyah, guide, kick).channels.map { it.id })
+
+        // and the third name in the log: «◉: beIN Sp⚽rts 3» is beIN SPORTS 3
+        val bein = Match("yk:b", "الدوري الإسباني", "ألافيس", "إسبانيول", "", "", kick, "pre", "", "", broadcasts = listOf("beIN SPORTS 3"))
+        assertEquals(listOf("61"), LiveTv.options(bein, listOf(LiveChannel("61", "◉: beIN Sp⚽rts 3", "")), emptyMap(), 0L).channels.map { it.id })
+    }
+
     @Test fun aNumberedPlatformIsThatChannel() {
         ChannelHints.setRowsForTest(rows)
         val o = LiveTv.options(match("عجمان", "يونايتد", "الدوري الإماراتي", "2026-12-04T12:45:00Z"), panel, emptyMap(), 0L)

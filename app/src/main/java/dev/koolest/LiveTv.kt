@@ -174,6 +174,7 @@ internal object LiveTv {
             if (who == channelsFor && System.currentTimeMillis() - channelsAt < 6 * 3600_000L && channels.isNotEmpty()) return
             val sports = HashSet<String>()
             val adult = HashSet<String>()
+            val names = HashMap<String, String>() // section id → its name (a copy's section decides its order)
             JsonReader(InputStreamReader(open(a.api("get_live_categories")), Charsets.UTF_8)).use { r ->
                 r.beginArray()
                 while (r.hasNext()) {
@@ -181,6 +182,7 @@ internal object LiveTv {
                     r.beginObject()
                     while (r.hasNext()) when (r.nextName()) { "category_id" -> id = r.text(); "category_name" -> name = r.text(); else -> r.skipValue() }
                     r.endObject()
+                    names[id] = name
                     if (LiveMatch.ADULT.containsMatchIn(name)) adult += id else if (LiveMatch.sportCategory(name)) sports += id
                 }
                 r.endArray()
@@ -194,7 +196,7 @@ internal object LiveTv {
                     while (r.hasNext()) when (r.nextName()) { "stream_id" -> id = r.text(); "name" -> name = r.text(); "category_id" -> cat = r.text(); else -> r.skipValue() }
                     r.endObject()
                     if (id.isEmpty() || name.isBlank() || cat in adult || LiveMatch.ADULT.containsMatchIn(name)) continue // adult: never
-                    if (cat in sports || LiveMatch.sportRank(name) < 2 || LiveMatch.broadcaster(name)) out += LiveChannel(id, name.trim(), cat)
+                    if (cat in sports || LiveMatch.sportRank(name) < 2 || LiveMatch.broadcaster(name)) out += LiveChannel(id, name.trim(), names[cat].orEmpty())
                 }
                 r.endArray()
             }
@@ -203,6 +205,29 @@ internal object LiveTv {
             channelsAt = System.currentTimeMillis()
             android.util.Log.i("OUSWIS", "live: ${channels.size} sports channels")
         }
+    }
+
+    /** The sports channels as last read (id, name, section), so the next start has them at once; read again after 6 hours. */
+    fun save(f: java.io.File, a: XtreamAccount) = try {
+        val list = channels
+        if (list.isNotEmpty() && channelsFor == a.server + "|" + a.user)
+            f.writeText(channelsFor + "\n" + list.joinToString("\n") { listOf(it.id, it.name, it.category).joinToString("\t") { s -> s.replace('\t', ' ').replace('\n', ' ') } })
+        else Unit
+    } catch (e: Exception) { }
+
+    fun restore(f: java.io.File, a: XtreamAccount) {
+        try {
+            if (channels.isNotEmpty() || !f.exists()) return
+            val lines = f.readLines()
+            if (lines.firstOrNull() != a.server + "|" + a.user) return
+            val list = lines.drop(1).mapNotNull { l -> l.split('\t').takeIf { it.size >= 3 }?.let { LiveChannel(it[0], it[1], it[2]) } }
+            if (list.isEmpty()) return
+            synchronized(lock) {
+                if (channels.isNotEmpty()) return
+                channels = list; channelsFor = lines[0]; channelsAt = f.lastModified()
+            }
+            android.util.Log.i("OUSWIS", "live: ${list.size} sports channels from the last time")
+        } catch (e: Exception) { }
     }
 
     /** The next programmes of the sports channels (four requests at a time, at most [GUIDE_CAP] channels). */
@@ -269,7 +294,8 @@ internal object LiveTv {
         // for a match the panel's ثمانية 2 was showing (its guide says which match each channel plays now).
         byGuide(m, all, named, g, now)?.let { return it }
         if (named.isNotEmpty()) {
-            val copies = carrier(named, all)
+            // a network named without its number («ثمانية»): its channel whose guide names the match, else its number 1
+            val copies = carrier(named, all).ifEmpty { named.firstNotNullOfOrNull { platform(it, m, all, g, now) }.orEmpty() }
             return Options(copies, if (copies.isEmpty()) "none" else "site", copies.isNotEmpty(), named)
         }
         // not announced yet: the competition's rights holder
@@ -296,10 +322,13 @@ internal object LiveTv {
         val fam = key.trimEnd { it.isDigit() }
         if (fam.isNotEmpty() && key == fam) {
             val members = all.filter { aliasKey(it.name).let { k -> k != fam && k.trimEnd { c -> c.isDigit() } == fam } }
+            fun carries(ch: LiveChannel) = g[ch.id].orEmpty().any { LiveMatch.carries(it, m.kickoff, now, m.homeEn, m.home, m.awayEn, m.away) }
             if (members.isNotEmpty()) {
-                val hit = members.firstOrNull { ch -> g[ch.id].orEmpty().any { LiveMatch.carries(it, m.kickoff, now, m.homeEn, m.home, m.awayEn, m.away) } }
-                val k = hit?.let { aliasKey(it.name) } ?: (fam + "1").takeIf { one -> members.any { aliasKey(it.name) == one } }
-                if (k != null) return all.filter { aliasKey(it.name) == k }.distinctBy { it.id }.sortedBy { copyRank(it.name) }
+                val hit = members.sortedBy { if (eventChannel(it.name)) 1 else 0 }.firstOrNull { ch -> carries(ch) }
+                // (a PPV or event channel only by its guide)
+                if (hit != null && eventChannel(hit.name)) return listOf(hit)
+                val k = hit?.let { aliasKey(it.name) } ?: (fam + "1").takeIf { one -> members.any { aliasKey(it.name) == one && !eventChannel(it.name) } }
+                if (k != null) return all.filter { aliasKey(it.name) == k && !eventChannel(it.name) }.distinctBy { it.id }.sortedBy { copyOrder(it) }
             }
         }
         return carrier(listOf(p), all).ifEmpty { null }
@@ -310,13 +339,14 @@ internal object LiveTv {
         if (g.isEmpty()) return null
         val families = (named.ifEmpty { SiteMatches.rightsChannels(m.competition) }).map { aliasKey(it).trimEnd { c -> c.isDigit() } }.filter { it.isNotEmpty() }.toSet()
         if (families.isEmpty()) return null
-        val hit = all.firstOrNull { ch ->
+        val hit = all.sortedBy { if (eventChannel(it.name)) 1 else 0 }.firstOrNull { ch -> // the regular channels before an event one
             aliasKey(ch.name).trimEnd { c -> c.isDigit() } in families &&
                 g[ch.id].orEmpty().any { LiveMatch.carries(it, m.kickoff, now, m.homeEn, m.home, m.awayEn, m.away) }
         } ?: return null
         val key = aliasKey(hit.name)
-        if (named.any { aliasKey(it) == key }) return null // the site and the guide agree: the site's way stands
-        val copies = all.filter { aliasKey(it.name) == key }.distinctBy { it.id }.sortedBy { copyRank(it.name) }
+        if (named.any { aliasKey(it) == key } && !eventChannel(hit.name)) return null // the site and the guide agree: the site's way stands
+        // (an event channel its guide names: that one alone; the network's regular channels never mix with it)
+        val copies = if (eventChannel(hit.name)) listOf(hit) else all.filter { aliasKey(it.name) == key && !eventChannel(it.name) }.distinctBy { it.id }.sortedBy { copyOrder(it) }
         return Options(copies, "guide", true, listOf(LiveMatch.shown(hit.name)))
     }
 
@@ -326,6 +356,16 @@ internal object LiveTv {
     private val HD_ONLY = Regex("(?i)\\bhd\\b")
 
     /** Which copy first (as OUSWIS TV): quality (HD, then FHD, unmarked, SD; RAW, LQ, 4K and H.265 last), then an Arabic or unprefixed name before a foreign one. */
+    /** STC's own sections («STC EXCLUSIVE ᴴᴰ», «… ʰᵉᵛᶜ») carry the copies that play: theirs first, then the others. */
+    private fun sectionRank(c: LiveChannel) = if (LiveMatch.plain(c.category).lowercase(Locale.ROOT).contains("stc exclusive")) 0L else 1_000_000_000L
+
+    /** Which copy first: STC's own sections, then [copyRank]. */
+    fun copyOrder(c: LiveChannel): Long = sectionRank(c) + copyRank(c.name)
+
+    /** A pay-per-view or one-event channel («THMANYAH MINASA PPV 38»): only when its own guide names the match. */
+    fun eventChannel(name: String) = EVENT.containsMatchIn(LiveMatch.plain(name))
+    private val EVENT = Regex("(?i)\\bppv\\b|\\bpay ?per ?view\\b|\\bevents?\\b|\\bminasa\\b|منصة|الحدث")
+
     fun copyRank(raw: String): Long {
         val name = LiveMatch.plain(raw) // "ᴴᴰ" is HD, "ʰᵉᵛᶜ" is H.265
         val body = PROVIDER_PREFIX.replaceFirst(name, "")
@@ -340,8 +380,8 @@ internal object LiveTv {
             for (raw in names) {
                 val key = when (pass) { 0 -> ChannelHints.hintKey(raw); 1 -> ChannelHints.looseKey(raw); else -> aliasKey(raw) }
                 if (key.length < 4) continue
-                val pool = all.filter { (when (pass) { 0 -> ChannelHints.hintKey(it.name); 1 -> ChannelHints.looseKey(it.name); else -> aliasKey(it.name) }) == key }
-                if (pool.isNotEmpty()) return pool.distinctBy { it.id }.sortedBy { copyRank(it.name) }
+                val pool = all.filter { !eventChannel(it.name) && (when (pass) { 0 -> ChannelHints.hintKey(it.name); 1 -> ChannelHints.looseKey(it.name); else -> aliasKey(it.name) }) == key }
+                if (pool.isNotEmpty()) return pool.distinctBy { it.id }.sortedBy { copyOrder(it) }
             }
         }
         return emptyList()

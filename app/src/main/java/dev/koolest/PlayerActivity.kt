@@ -117,7 +117,7 @@ class PlayerActivity : Activity() {
         p.setVideoSurfaceView(surface)
         p.addListener(object : Player.Listener {
             override fun onPlaybackStateChanged(state: Int) {
-                if (state == Player.STATE_READY) { error = ""; log("ready, ${p.duration / 1000} s"); if (!started) { started = true; bar.show(false) } }
+                if (state == Player.STATE_READY) { error = ""; main.removeCallbacks(nextCopy); log("ready, ${p.duration / 1000} s"); if (!started) { started = true; bar.show(false) } }
                 if (state == Player.STATE_ENDED) finish()
                 bar.invalidate()
             }
@@ -140,6 +140,8 @@ class PlayerActivity : Activity() {
             }
             override fun onPlayerError(e: PlaybackException) {
                 log("error ${e.errorCodeName}")
+                // a channel with other copies: the next one at once (a copy that fails rarely comes back)
+                if (live && !started && nextCopyIndex() >= 0) { main.removeCallbacks(nextCopy); main.post(nextCopy); return }
                 if (!failedOnce) { // one more try from where it was
                     failedOnce = true
                     val at = p.currentPosition.coerceAtLeast(0)
@@ -159,6 +161,20 @@ class PlayerActivity : Activity() {
         p.setMediaItem(MediaItem.fromUri(url), at)
         p.prepare()
         p.playWhenReady = true
+        // a channel with other copies: if this one shows no picture within 8 seconds, the next one by itself
+        main.removeCallbacks(nextCopy)
+        if (live && !started && nextCopyIndex() >= 0) main.postDelayed(nextCopy, 8_000)
+    }
+
+    private fun nextCopyIndex(): Int = qualityUrls.indexOf(url).let { i -> if (i >= 0 && i + 1 < qualityUrls.size) i + 1 else -1 }
+
+    private val nextCopy = Runnable {
+        val i = nextCopyIndex()
+        if (i < 0 || started) return@Runnable
+        url = qualityUrls[i]
+        failedOnce = false
+        log("next copy: ${qualityLabels.getOrNull(i).orEmpty()} (${i + 1}/${qualityUrls.size})")
+        open(0)
     }
 
     override fun onStop() {
