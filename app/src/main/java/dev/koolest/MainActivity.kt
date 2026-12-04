@@ -4426,7 +4426,7 @@ class MainActivity : Activity() {
         if (ids != heroIds) { heroIds = ids; heroAt = 0 } // a new list: from its first (Arabic first) title
         val key = "${xtream()?.server}|$OUSWIS_X_STATE|$OUSWIS_X_ERROR|$heroAt|$ids"
         if (key == heroShown && hero.childCount > 0) return
-        if (heroShown.isNotEmpty() && !heroShown.endsWith(ids)) android.util.Log.i("OUSWIS", "hero list: $heroShown -> $key")
+        if (heroShown?.isNotEmpty() == true && heroShown?.endsWith(ids) == false) android.util.Log.i("OUSWIS", "hero list: $heroShown -> $key")
         heroShown = key
         val hadFocus = hero.hasFocus()
         hero.removeAllViews()
