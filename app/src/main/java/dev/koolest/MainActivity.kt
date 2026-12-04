@@ -4891,6 +4891,20 @@ class MainActivity : Activity() {
         }
         // two matches show whole; the focused one is always scrolled into view
         card.addView(object : android.widget.ScrollView(this) {
+            // The list always stops with a match's top at the top of the view, so no slice of the match above it (its
+            // channel line) shows under the card's title; room under the last match lets it stop there too.
+            override fun computeScrollDeltaToGetChildRectOnScreen(rect: android.graphics.Rect): Int {
+                val l = getChildAt(0) as? ViewGroup ?: return super.computeScrollDeltaToGetChildRectOnScreen(rect)
+                var top = 0
+                for (i in 0 until l.childCount) l.getChildAt(i).let { c -> if (c.tag is String && c.top <= rect.top) top = c.top }
+                return if (rect.bottom - top <= height) top - scrollY else super.computeScrollDeltaToGetChildRectOnScreen(rect)
+            }
+            override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) {
+                super.onSizeChanged(w, h, ow, oh)
+                val l = getChildAt(0) as? ViewGroup ?: return
+                val rows = (0 until l.childCount).count { l.getChildAt(it).tag is String }
+                if (rows > 2) post { l.setPadding(0, 0, 0, (h - dp(48) * 2 - dp(1)).coerceAtLeast(0)) }
+            }
             // From outside the card only the matches in view can take the focus (a search from the featured spot
             // once landed on one far down the list, out of sight); inside it, Up and Down walk the whole list.
             override fun addFocusables(views: java.util.ArrayList<View>, direction: Int, mode: Int) {
@@ -5074,7 +5088,12 @@ class MainActivity : Activity() {
             if (Build.VERSION.SDK_INT >= 28) { outlineSpotShadowColor = 0xFFE8C26A.toInt(); outlineAmbientShadowColor = 0xFFE8C26A.toInt() }
             setOnClickListener { unlock { showPanel(); pickRailApps() } }
         }
-        tiles.forEach { dock.addView(it, LinearLayout.LayoutParams((it.tag as? Int) ?: px(82), tileH).apply { setMargins(px(8), 0, px(8), 0) }) } // OUSWIS and + square, the apps wide
+        // Every tile fits in the bar, none cut at its edge: when the picked apps' banners are wider together than the
+        // bar, all tiles shrink by the same factor (each keeps its shape).
+        val room = px(1130) - dp(16)
+        val need = tiles.sumOf { ((it.tag as? Int) ?: px(82)) + px(16) }
+        val k = if (need > room) room.toFloat() / need else 1f
+        tiles.forEach { dock.addView(it, LinearLayout.LayoutParams(Math.round(((it.tag as? Int) ?: px(82)) * k), Math.round(tileH * k)).apply { val m = Math.round(px(8) * k); setMargins(m, 0, m, 0) }) } // OUSWIS and + square, the apps wide
         if (hadFocus) dock.getChildAt(0)?.requestFocus()
     }
 
