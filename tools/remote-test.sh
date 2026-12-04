@@ -541,6 +541,7 @@ if [ -f test-media.mp4 ]; then
 
   # A series opened while the subscription's sports channels are still loading (a slow panel: its live list answers
   # 25 s late) shows its episodes within 10 seconds: they're read on their own threads, never queued behind that.
+  # (an Arabic screen writes «الحلقة ١», in Arabic digits)
   curl -s "http://127.0.0.1:8000/slow/on" > /dev/null
   adb shell am force-stop $PKG; start
   b=""
@@ -555,7 +556,7 @@ if [ -f test-media.mp4 ]; then
   got=no
   for i in $(seq 1 20); do
     adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
-    adb shell cat /sdcard/ui.xml | grep -q 'text="الحلقة 1"\|text="Episode 1"' && { got=yes; break; }
+    adb shell cat /sdcard/ui.xml | grep -q 'text="الحلقة [1١]"\|text="Episode 1"' && { got=yes; break; }
     [ $(( $(date +%s) - t0 )) -ge 10 ] && break
     sleep 1
   done
