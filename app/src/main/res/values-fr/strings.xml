@@ -453,4 +453,9 @@
     <string name="xtream_err_auth">nom d’utilisateur ou mot de passe refusé</string>
     <string name="xtream_err_url">adresse du serveur invalide</string>
     <string name="xtream_err_host">serveur introuvable</string>
+    <string name="match_src_yalla">Yallakora</string>
+    <string name="match_src_filgoal">Filgoal</string>
+    <string name="match_number_from">numéro : %1$s</string>
+    <string name="match_number_guessed">numéro incertain : deux matchs en même temps sur une chaîne</string>
+    <string name="player_hint_channels">▲▼ les chaînes du réseau · OK maintenu : son et sous-titres</string>
 </resources>

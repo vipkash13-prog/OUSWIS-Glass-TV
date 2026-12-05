@@ -4672,7 +4672,10 @@ class MainActivity : Activity() {
                     if (!ChannelHints.busy()) break
                     Thread.sleep(150)
                 }
-                LiveTv.options(this, m)
+                // never the channel another match at the same time has (unless the guide says it's this one)
+                val mine = HashMap(OUSWIS_MATCH_OPTS).apply { put(m.key, LiveTv.options(this@MainActivity, m)) }
+                LiveTv.spread(OUSWIS_MATCHES.let { l -> if (l.any { it.key == m.key }) l else l + m }, mine)
+                mine[m.key]
             } catch (e: Throwable) {
                 android.util.Log.w("OUSWIS", "match channels: $e")
                 matchLogAdd(m, null, SystemClock.elapsedRealtime() - asked, e.javaClass.simpleName)
@@ -4745,7 +4748,17 @@ class MainActivity : Activity() {
             o.names.isEmpty() -> getString(R.string.match_site_no_channel)
             else -> getString(R.string.match_not_in_subscription)
         }
-        val line = "$at  ${m.home} × ${m.away}\t$src · $named → $found · $ms ms"
+        // where the channel's number came from: Yallakora, Filgoal, Kooora, the guide, the rights holder, or unsettled
+        val number = when {
+            o == null || o.channels.isEmpty() -> ""
+            o.guessed -> " · " + getString(R.string.match_number_guessed)
+            else -> " · " + getString(R.string.match_number_from, when {
+                o.origin == "yallakora" -> getString(R.string.match_src_yalla)
+                o.origin == "filgoal" -> getString(R.string.match_src_filgoal)
+                else -> src
+            })
+        }
+        val line = "$at  ${m.home} × ${m.away}\t$src · $named → $found$number · $ms ms"
         io.execute {
             try {
                 val old = if (matchLogFile.exists()) matchLogFile.readLines().filter { it.isNotBlank() } else emptyList()
@@ -4791,10 +4804,11 @@ class MainActivity : Activity() {
                 if (LiveTv.channels.isEmpty() || !ChannelHints.ready() || list.isEmpty()) return@execute
                 val out = HashMap(OUSWIS_MATCH_OPTS)
                 list.forEach { m -> out[m.key] = LiveTv.options(this, m) }
+                LiveTv.spread(list, out) // two matches at the same time never on one channel
                 OUSWIS_MATCH_OPTS = out
                 val items = org.json.JSONObject()
                 out.forEach { (k, o) ->
-                    items.put(k, org.json.JSONObject().put("s", o.source).put("n", org.json.JSONArray(o.names))
+                    items.put(k, org.json.JSONObject().put("s", o.source).put("o", o.origin).put("g", o.guessed).put("n", org.json.JSONArray(o.names))
                         .put("c", org.json.JSONArray().apply { o.channels.forEach { put(org.json.JSONArray().put(it.id).put(it.name)) } }))
                 }
                 java.io.File(filesDir, "match-channels.json").writeText(org.json.JSONObject().put("who", acc.server + "|" + acc.user).put("items", items).toString())
@@ -4821,7 +4835,7 @@ class MainActivity : Activity() {
                 val o = items.getJSONObject(k)
                 val n = o.getJSONArray("n").let { a -> (0 until a.length()).map { a.getString(it) } }
                 val c = o.getJSONArray("c").let { a -> (0 until a.length()).map { a.getJSONArray(it).let { r -> LiveChannel(r.getString(0), r.getString(1), "") } } }
-                out[k] = LiveTv.Options(c, o.optString("s", if (c.isEmpty()) "none" else "site"), c.isNotEmpty(), n)
+                out[k] = LiveTv.Options(c, o.optString("s", if (c.isEmpty()) "none" else "site"), c.isNotEmpty(), n, o.optString("o"), o.optBoolean("g"))
             }
             OUSWIS_MATCH_OPTS = out
         } catch (e: Exception) { }
@@ -4832,8 +4846,13 @@ class MainActivity : Activity() {
         val acc = xtream() ?: return
         val ch = copies[0]
         android.util.Log.i("OUSWIS", "match play: ${ch.name}")
+        // Up and Down in the player: the network's channels (beIN 1 → 2 → 3), each named, to correct a wrong number
+        val siblings = LiveTv.familyChannels(LiveTv.family(ch.name)).takeIf { it.size > 1 }.orEmpty()
+        val arabic = Locale.getDefault().language == "ar"
         startActivity(PlayerActivity.intent(this, acc.liveUrl(ch.id), "${m.home} × ${m.away} · ${LiveMatch.shown(ch.name)}", live = true,
-            qualities = if (copies.size > 1) copies.map { LiveTv.qualityLabel(it.name).ifEmpty { getString(R.string.player_quality_plain) } to acc.liveUrl(it.id) } else emptyList()))
+            qualities = if (copies.size > 1) copies.map { LiveTv.qualityLabel(it.name).ifEmpty { getString(R.string.player_quality_plain) } to acc.liveUrl(it.id) } else emptyList(),
+            channels = siblings.map { (if (arabic) LiveTv.shortArabic(it.name) else LiveMatch.shown(it.name)) to acc.liveUrl(it.id) },
+            channelAt = siblings.indexOfFirst { LiveTv.aliasKey(it.name) == LiveTv.aliasKey(ch.name) }, base = "${m.home} × ${m.away}"))
     }
 
     /** The match list: Yallakora's own (Arabic names, channel and time from one card); ESPN's only when the site gave none. */
@@ -4844,6 +4863,9 @@ class MainActivity : Activity() {
      * competition's rights holder, marked as expected. ESPN's American broadcasters never.
      */
     private fun channelLabel(m: Match): String {
+        // two matches at the same time named on one channel, unsettled by the guides: the network alone («بي إن سبورت»)
+        OUSWIS_MATCH_OPTS[m.key]?.takeIf { it.guessed && it.channels.isNotEmpty() }?.let { o ->
+            return LiveMatch.shown(o.channels[0].name).replace(Regex("\\s*\\d+\\b"), "").trim() }
         val site = if (m.key.startsWith("yk:")) m.broadcasts.firstOrNull { it.isNotBlank() } else ChannelHints.channelsFor(m).firstOrNull()
         if (site != null) return site
         // not announced by the site: the channel Kooora's «where to watch» led to in the subscription, when worked out

@@ -44,10 +44,15 @@ import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 class PlayerActivity : Activity() {
     companion object {
         /** [qualities]: a channel's copies (label to address), offered in the ▼ menu when there are several. */
-        fun intent(c: Context, url: String, title: String, live: Boolean = false, qualities: List<Pair<String, String>> = emptyList()): Intent =
+        /** [channels]: a network's channels (name to address) Up and Down go through, [channelAt] the one playing, [base] the title before its name. */
+        fun intent(c: Context, url: String, title: String, live: Boolean = false, qualities: List<Pair<String, String>> = emptyList(),
+                   channels: List<Pair<String, String>> = emptyList(), channelAt: Int = -1, base: String = ""): Intent =
             Intent(c, PlayerActivity::class.java).putExtra("url", url).putExtra("title", title).putExtra("live", live)
                 .putStringArrayListExtra("qualityLabels", ArrayList(qualities.map { it.first }))
                 .putStringArrayListExtra("qualityUrls", ArrayList(qualities.map { it.second }))
+                .putStringArrayListExtra("channelLabels", ArrayList(channels.map { it.first }))
+                .putStringArrayListExtra("channelUrls", ArrayList(channels.map { it.second }))
+                .putExtra("channelAt", channelAt).putExtra("base", base)
     }
 
     private val main = Handler(Looper.getMainLooper())
@@ -67,6 +72,10 @@ class PlayerActivity : Activity() {
     private var started = false // the first picture: until then the bar stays, with the name and "loading"
     private var qualityLabels: List<String> = emptyList()
     private var qualityUrls: List<String> = emptyList()
+    private var channelLabels: List<String> = emptyList()
+    private var channelUrls: List<String> = emptyList()
+    private var channelAt = -1
+    private var base = ""
 
     private val bold: Typeface by lazy { try { resources.getFont(R.font.vazirmatn_bold) } catch (e: Exception) { Typeface.DEFAULT_BOLD } }
     private val regular: Typeface by lazy { try { resources.getFont(R.font.vazirmatn_medium) } catch (e: Exception) { Typeface.DEFAULT } }
@@ -86,6 +95,11 @@ class PlayerActivity : Activity() {
         qualityLabels = intent.getStringArrayListExtra("qualityLabels").orEmpty()
         qualityUrls = intent.getStringArrayListExtra("qualityUrls").orEmpty()
         if (qualityLabels.size != qualityUrls.size || qualityUrls.size < 2) { qualityLabels = emptyList(); qualityUrls = emptyList() }
+        channelLabels = intent.getStringArrayListExtra("channelLabels").orEmpty()
+        channelUrls = intent.getStringArrayListExtra("channelUrls").orEmpty()
+        channelAt = intent.getIntExtra("channelAt", -1)
+        base = intent.getStringExtra("base").orEmpty()
+        if (channelLabels.size != channelUrls.size || channelUrls.size < 2 || channelAt !in channelUrls.indices) { channelLabels = emptyList(); channelUrls = emptyList() }
         root = FrameLayout(this).apply { setBackgroundColor(0xFF000000.toInt()); layoutDirection = View.LAYOUT_DIRECTION_LTR }
         surface = SurfaceView(this)
         root.addView(surface, FrameLayout.LayoutParams(-1, -1, Gravity.CENTER))
@@ -166,6 +180,19 @@ class PlayerActivity : Activity() {
         if (live && !started && nextCopyIndex() >= 0) main.postDelayed(nextCopy, 8_000)
     }
 
+    /** Up and Down on a match: the network's next or previous channel, its name on the bar. */
+    private fun switchChannel(step: Int) {
+        channelAt = (channelAt + step + channelUrls.size) % channelUrls.size
+        url = channelUrls[channelAt]
+        title = if (base.isEmpty()) channelLabels[channelAt] else base + " · " + channelLabels[channelAt]
+        qualityLabels = emptyList(); qualityUrls = emptyList() // (that channel's own copies aren't known here)
+        main.removeCallbacks(nextCopy)
+        started = false; failedOnce = false; error = ""; tracksApplied = false
+        log("channel: ${channelLabels[channelAt]} (${channelAt + 1}/${channelUrls.size})")
+        open(0)
+        bar.show(false)
+    }
+
     private fun nextCopyIndex(): Int = qualityUrls.indexOf(url).let { i -> if (i >= 0 && i + 1 < qualityUrls.size) i + 1 else -1 }
 
     private val nextCopy = Runnable {
@@ -210,6 +237,16 @@ class PlayerActivity : Activity() {
         android.util.Log.i("OUSWIS-KEY", "player down $keyCode ${KeyEvent.keyCodeToString(keyCode).removePrefix("KEYCODE_")}")
         if (menu.visibility == View.VISIBLE) return menu.key(keyCode, e) || super.onKeyDown(keyCode, e)
         val p = player
+        // A match: Up and Down go through its network's channels (1 → 2 → 3), named on the bar; the sound and subtitles
+        // then open with the Menu or Captions key, or OK held.
+        if (channelUrls.isNotEmpty()) when (keyCode) {
+            KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_CHANNEL_UP, KeyEvent.KEYCODE_CHANNEL_DOWN -> {
+                if (e.repeatCount == 0) switchChannel(if (keyCode == KeyEvent.KEYCODE_DPAD_UP || keyCode == KeyEvent.KEYCODE_CHANNEL_UP) 1 else -1)
+                return true
+            }
+            KeyEvent.KEYCODE_MENU -> { if (e.repeatCount == 0) menu.open(); return true }
+            KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> if (e.repeatCount == 1) { p?.playWhenReady = true; menu.open(); return true } else if (e.repeatCount > 1) return true
+        }
         when (keyCode) {
             KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_CAPTIONS, KeyEvent.KEYCODE_MEDIA_AUDIO_TRACK -> {
                 if (e.repeatCount == 0) menu.open()
@@ -342,7 +379,7 @@ class PlayerActivity : Activity() {
                 c.drawText(clock(pos), 72f, 975f, time)
                 if (dur > 0) right(c, clock(dur), 1848f, 975f, time)
             }
-            center(c, getString(if (live) R.string.player_hint_live else R.string.player_hint), 960f, 1040f, hint)
+            center(c, getString(if (channelUrls.isNotEmpty()) R.string.player_hint_channels else if (live) R.string.player_hint_live else R.string.player_hint), 960f, 1040f, hint)
             c.restore()
         }
     }

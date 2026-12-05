@@ -271,7 +271,12 @@ internal object LiveTv {
     }
 
     /** [channels]: the carrying channel's copies in the subscription, best first (the first one plays); [names]: what the sites call it. */
-    class Options(val channels: List<LiveChannel>, val source: String, val sure: Boolean, val names: List<String> = emptyList()) {
+    /**
+     * [origin]: which site named the channel («yallakora», «filgoal»), for the log; [guessed]: two matches at the same
+     * time were given the same channel and no guide settled it: the card writes the network alone («بي إن سبورت»).
+     */
+    class Options(val channels: List<LiveChannel>, val source: String, val sure: Boolean, val names: List<String> = emptyList(),
+                  val origin: String = "", val guessed: Boolean = false) {
         /** Not announced: the competition's rights holder in our region. */
         val rights get() = source == "rights"
     }
@@ -291,13 +296,14 @@ internal object LiveTv {
         val yalla = m.broadcasts.filter { m.key.startsWith("yk:") && it.isNotBlank() }.ifEmpty { ChannelHints.channelsFor(m, ChannelHints.YALLA) }
         if (yalla.isEmpty()) kooora(m, all, g, now)?.let { return it }
         val named = yalla.ifEmpty { ChannelHints.channelsFor(m, ChannelHints.FILGOAL) }
+        val origin = if (yalla.isNotEmpty()) "yallakora" else if (named.isNotEmpty()) "filgoal" else ""
         // The subscription's own guide outranks the site's number within the same network: a site once named ثمانية 3
         // for a match the panel's ثمانية 2 was showing (its guide says which match each channel plays now).
         byGuide(m, all, named, g, now)?.let { return it }
         if (named.isNotEmpty()) {
             // a network named without its number («ثمانية»): its channel whose guide names the match, else its number 1
             val copies = carrier(named, all).ifEmpty { named.firstNotNullOfOrNull { platform(it, m, all, g, now) }.orEmpty() }
-            return Options(copies, if (copies.isEmpty()) "none" else "site", copies.isNotEmpty(), named)
+            return Options(copies, if (copies.isEmpty()) "none" else "site", copies.isNotEmpty(), named, origin)
         }
         // not announced yet: the competition's rights holder
         val rights = SiteMatches.rightsChannels(m.competition).ifEmpty { return Options(emptyList(), "none", false, emptyList()) }
@@ -306,6 +312,53 @@ internal object LiveTv {
             if (copies.isNotEmpty()) return Options(copies, "rights", true, listOf(r))
         }
         return Options(emptyList(), "none-rights", false, rights)
+    }
+
+    /** One channel's copies (its key, "bein5"), regular ones only, in the order to try. */
+    fun familyCopies(key: String, all: List<LiveChannel> = channels) =
+        all.filter { !separator(it.name) && aliasKey(it.name) == key && !eventChannel(it.name) }.distinctBy { it.id }.sortedBy { copyOrder(it) }
+
+    /** A network's numbered channels (bein1, bein2…), each its best copy, by number: for the player's Up and Down. */
+    fun familyChannels(fam: String, all: List<LiveChannel> = channels): List<LiveChannel> =
+        if (fam.isEmpty()) emptyList() else all.filter { !separator(it.name) && !eventChannel(it.name) }.groupBy { aliasKey(it.name) }
+            .filterKeys { k -> k.length > fam.length && k.startsWith(fam) && k.substring(fam.length).all { c -> c.isDigit() } }
+            .toSortedMap(compareBy { it.substring(fam.length).toInt() }).values.map { v -> v.minByOrNull { copyOrder(it) }!! }
+
+    /** The network of a channel: "bein" for «beIN SPORTS 5 HD» ("" for none known). */
+    fun family(name: String) = aliasKey(name).trimEnd { it.isDigit() }
+
+    /**
+     * Two matches at the same time (kickoffs within 100 minutes, neither over) never on one channel. Where they meet,
+     * the channel's own guide says which of them it shows; each other one goes to the network's channel whose guide
+     * names it. Left unsettled, a match keeps a free number of its network (Up and Down in the player correct it) and
+     * is marked guessed: the card then writes the network alone. Only reads the guides already fetched.
+     */
+    fun spread(list: List<Match>, out: MutableMap<String, Options>, all: List<LiveChannel> = channels,
+               g: Map<String, List<Programme>> = guides, now: Long = System.currentTimeMillis()) {
+        fun first(m: Match) = out[m.key]?.channels?.firstOrNull()?.let { aliasKey(it.name) }.orEmpty()
+        fun carries(chKey: String, m: Match) = familyCopies(chKey, all).any { c ->
+            g[c.id].orEmpty().any { LiveMatch.carries(it, m.kickoff, now, m.homeEn, m.home, m.awayEn, m.away) } }
+        val live = list.filter { it.state != "post" }
+        for (m in live) {
+            val k = first(m)
+            if (k.isEmpty() || k.trimEnd { it.isDigit() } == k) continue // a numbered channel of a known network only
+            val rivals = live.filter { it.key != m.key && Math.abs(it.kickoff - m.kickoff) < 100 * 60_000L && first(it) == k }
+            if (rivals.isEmpty()) continue
+            val group = listOf(m) + rivals
+            // the one the channel's guide names keeps it
+            val keeper = group.firstOrNull { carries(k, it) }
+            for (x in group) {
+                if (x === keeper) continue
+                val o = out[x.key] ?: continue
+                val fam = family(o.channels[0].name)
+                val taken = live.filter { it.key != x.key && Math.abs(it.kickoff - x.kickoff) < 100 * 60_000L }.map { first(it) }.toSet()
+                val byGuide = familyChannels(fam, all).map { aliasKey(it.name) }.firstOrNull { it != k && it !in taken && carries(it, x) }
+                if (byGuide != null) { out[x.key] = Options(familyCopies(byGuide, all), "guide", true, o.names, o.origin); continue }
+                if (keeper == null && x === group.first()) { out[x.key] = Options(o.channels, o.source, o.sure, o.names, o.origin, guessed = true); continue }
+                val free = familyChannels(fam, all).map { aliasKey(it.name) }.firstOrNull { it !in taken && it != k } ?: k
+                out[x.key] = Options(familyCopies(free, all).ifEmpty { o.channels }, o.source, o.sure, o.names, o.origin, guessed = true)
+            }
+        }
     }
 
     /** Kooora's platforms for the match, in its order: the first the subscription carries, as [platform] picks it. */

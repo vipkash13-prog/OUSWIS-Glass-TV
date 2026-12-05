@@ -479,4 +479,9 @@
     <string name="xtream_err_auth">رفض الخادم اسم المستخدم أو كلمة المرور</string>
     <string name="xtream_err_url">عنوان الخادم غير صحيح</string>
     <string name="xtream_err_host">لم يُعثر على الخادم</string>
+    <string name="match_src_yalla">يلا كورة</string>
+    <string name="match_src_filgoal">في الجول</string>
+    <string name="match_number_from">الرقم من: %1$s</string>
+    <string name="match_number_guessed">رقم غير مؤكد: مباراتان في الوقت نفسه على قناة واحدة</string>
+    <string name="player_hint_channels">▲▼ قنوات الشبكة · اضغط مطوّلًا على موافق: الصوت والترجمة</string>
 </resources>

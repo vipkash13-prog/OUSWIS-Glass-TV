@@ -498,13 +498,19 @@ while True: c.append(s.accept()[0])' > /dev/null 2>&1 &
     adb logcat -d -s OUSWIS-PLAYER:I | grep -q 'live' || fail "the player did not open it as a live channel"
     adb logcat -d -s OUSWIS-PLAYER:I | grep -q ' ready' || fail "the channel never got ready: $(adb logcat -d -s OUSWIS-PLAYER:I | tail -3)"
     if [ "${1:-}" = quality ]; then
-      adb shell input keyevent KEYCODE_DPAD_DOWN; sleep 2
+      adb shell input keyevent KEYCODE_MENU; sleep 2   # (on a match ▲▼ go through the network's channels; the menu is Menu or OK held)
       adb logcat -d -s OUSWIS-PLAYER:I | grep -q 'menu: 4 qualities' || fail "the menu does not offer the four copies: $(adb logcat -d -s OUSWIS-PLAYER:I | grep menu | tail -1)"
       for i in 1 2 3 4 5 6 7 8; do adb shell input keyevent KEYCODE_DPAD_UP; done
       adb shell input keyevent KEYCODE_DPAD_DOWN; sleep 1; adb shell input keyevent KEYCODE_DPAD_CENTER; sleep 6
       adb logcat -d -s OUSWIS-PLAYER:I | grep -q 'picked quality FHD' || fail "picking FHD did not switch: $(adb logcat -d -s OUSWIS-PLAYER:I | tail -3)"
       [ "$(adb logcat -d -s OUSWIS-PLAYER:I | grep -c ' ready')" -ge 2 ] || fail "after switching to FHD the channel did not get ready again"
       pass "beIN SPORTS 1: one channel, its four copies in the quality list; FHD picked and playing"
+      # Up: the network's next channel, named on the bar (beIN SPORTS 1 → 2), and it plays
+      adb shell input keyevent KEYCODE_DPAD_UP; sleep 6
+      sw=$(adb logcat -d -s OUSWIS-PLAYER:I | grep -o 'channel: .*' | tail -1)
+      case "$sw" in *"2 ("*|*"٢ ("*) pass "Up in the player goes to the network's next channel ($sw)" ;; *) fail "Up in the player did not go to beIN SPORTS 2 ($sw)" ;; esac
+      adb shell input keyevent KEYCODE_DPAD_DOWN; sleep 3
+      case "$(adb logcat -d -s OUSWIS-PLAYER:I | grep -o 'channel: .*' | tail -1)" in *"1 ("*|*"١ ("*) pass "Down goes back to beIN SPORTS 1" ;; *) fail "Down did not go back to beIN SPORTS 1" ;; esac
       adb shell input keyevent KEYCODE_BACK; sleep 1
     fi
     adb shell input keyevent KEYCODE_BACK; sleep 3
