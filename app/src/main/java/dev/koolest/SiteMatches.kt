@@ -33,9 +33,12 @@ internal object SiteMatches {
      * end (2½ hours from its kickoff, extra time included) and isn't over stays, before the new day's matches.
      */
     fun keepRunning(old: List<Match>, fresh: List<Match>, now: Long = System.currentTimeMillis()): List<Match> {
+        // (only from the same source as the new list: ESPN's English matches never ride along with the site's Arabic ones)
+        val sources = fresh.map { it.key.substringBefore(':') }.toSet()
         val carried = old.filter { o ->
-            o.state != "post" && o.kickoff <= now && o.kickoff > now - 150 * 60_000L &&
-                fresh.none { it.key == o.key || (it.home == o.home && it.away == o.away) }
+            o.state != "post" && o.kickoff <= now && o.kickoff > now - 150 * 60_000L && o.key.substringBefore(':') in sources &&
+                fresh.none { it.key == o.key || (it.home == o.home && it.away == o.away) ||
+                    (it.homeEn.isNotEmpty() && it.homeEn == o.homeEn && it.awayEn == o.awayEn) }
         }
         return if (carried.isEmpty()) fresh else carried + fresh
     }
