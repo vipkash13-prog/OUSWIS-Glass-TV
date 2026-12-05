@@ -393,7 +393,10 @@ internal object LiveTv {
                 val key = when (pass) { 0 -> ChannelHints.hintKey(raw); 1 -> ChannelHints.looseKey(raw); else -> aliasKey(raw) }
                 if (key.length < 4) continue
                 val pool = all.filter { !eventChannel(it.name) && (when (pass) { 0 -> ChannelHints.hintKey(it.name); 1 -> ChannelHints.looseKey(it.name); else -> aliasKey(it.name) }) == key }
-                if (pool.isNotEmpty()) return pool.distinctBy { it.id }.sortedBy { copyOrder(it) }
+                // (STC's short names, «SPO: STC 1 ᴿᴬᵂ», are copies of the same channel: in the list after STC EXCLUSIVE's)
+                val spo = aliasKey(raw).takeIf { it.isNotEmpty() }?.let { ak ->
+                    all.filter { !eventChannel(it.name) && SPO_STC.containsMatchIn(LiveMatch.plain(it.name)) && aliasKey(it.name) == ak } }.orEmpty()
+                if (pool.isNotEmpty()) return (pool + spo).distinctBy { it.id }.sortedBy { copyOrder(it) }
             }
         }
         return emptyList()
