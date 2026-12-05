@@ -444,4 +444,6 @@
     <string name="crash_log">Journal des pannes</string>
     <string name="crash_none">Aucune panne</string>
     <string name="crash_note">L\'application s\'est fermée : Réglages → OUSWIS → Journal des pannes</string>
+    <string name="bg_title">Arrière-plan</string>
+    <string name="bg_hint">13 images derrière l’accueil</string>
 </resources>

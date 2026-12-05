@@ -445,4 +445,6 @@
     <string name="crash_log">گزارش خطاها</string>
     <string name="crash_none">برنامه به خاطر خطا بسته نشده</string>
     <string name="crash_note">برنامه دفعه قبل بسته شد: تنظیمات ← OUSWIS ← گزارش خطاها</string>
+    <string name="bg_title">پس‌زمینه</string>
+    <string name="bg_hint">۱۳ تصویر پشت صفحهٔ اصلی</string>
 </resources>

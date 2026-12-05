@@ -455,4 +455,21 @@
     <string name="crash_log">سجل الأعطال</string>
     <string name="crash_none">لم يتوقف التطبيق بسبب عطل</string>
     <string name="crash_note">توقف التطبيق في المرة السابقة: الإعدادات ← OUSWIS ← سجل الأعطال</string>
+    <string name="bg_title">الخلفية</string>
+    <string name="bg_hint">١٣ صورة خلف الواجهة</string>
+    <string-array name="bg_names">
+        <item>الأصلية</item>
+        <item>زمرّدي</item>
+        <item>ملكي</item>
+        <item>ليلي</item>
+        <item>ناري</item>
+        <item>رملي</item>
+        <item>الرخام الملكي</item>
+        <item>الموج الأزرق</item>
+        <item>الحرير القرمزي</item>
+        <item>المجرّة</item>
+        <item>الدوّامة</item>
+        <item>الشفق</item>
+        <item>الليل الذهبي</item>
+    </string-array>
 </resources>

@@ -1491,10 +1491,64 @@ class MainActivity : Activity() {
             when (picks.first()) {
                 REMOTE_ROW -> remoteButtons()
                 ABOUT_ROW -> about()
+                BG_ROW -> backgroundPage()
                 else -> renderSettings(picks.first())
             }
         }
     }, focus, back = null)
+
+    // ---------- the home's background ----------
+
+    private var homeBgView: ImageView? = null
+    private fun homeBgIndex() = prefs.getInt("home_bg", 0).coerceIn(0, HOME_BGS.size - 1)
+
+    /**
+     * The 13 backgrounds as small pictures with their names, three to a line; OK on one puts it behind the home at
+     * once (read off the main thread) and keeps it. The chosen one wears a gold line and a check under its picture.
+     */
+    private fun backgroundPage(focus: Int = homeBgIndex()) {
+        val names = resources.getStringArray(R.array.bg_names)
+        val back = { settingsHome(SETTINGS_GROUPS.indexOfFirst { it.third.first() == BG_ROW }) }
+        val grid = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(4), dp(4), dp(4), dp(8)) }
+        val tiles = ArrayList<View>()
+        for (line in 0 until (HOME_BGS.size + 2) / 3) {
+            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            for (k in 0 until 3) {
+                val i = line * 3 + k
+                if (i >= HOME_BGS.size) { row.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f)); continue }
+                val chosen = i == homeBgIndex()
+                row.addView(LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    gravity = Gravity.CENTER_HORIZONTAL
+                    setPadding(dp(4), dp(4), dp(4), dp(4))
+                    contentDescription = names[i]
+                    addView(FrameLayout(context).apply {
+                        background = GradientDrawable().apply { cornerRadius = dp(8).toFloat(); setColor(0xFF070F24.toInt())
+                            if (chosen) setStroke(dp(2), 0xFFE8C26A.toInt()) }
+                        clip(this, 8)
+                        addView(ImageView(context).apply { scaleType = ImageView.ScaleType.CENTER_CROP; setImageResource(HOME_BG_THUMBS[i]); setPadding(dp(2), dp(2), dp(2), dp(2)) },
+                            FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+                    }, LinearLayout.LayoutParams(MATCH_PARENT, dp(64)))
+                    addView(label((if (chosen) "✓ " else "") + names[i], 12f).apply { gravity = Gravity.CENTER; maxLines = 1; setPadding(0, dp(3), 0, 0) },
+                        LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+                    glow(this, 10, 1.04f)
+                    setOnClickListener {
+                        prefs.edit().putInt("home_bg", i).apply()
+                        android.util.Log.i("OUSWIS", "home bg: $i ${names[i]}")
+                        val view = homeBgView
+                        io.execute {
+                            val d = try { resources.getDrawable(HOME_BGS[i], theme) } catch (e: Exception) { null }
+                            ui.post { if (d != null) view?.setImageDrawable(d) }
+                        }
+                        backgroundPage(i)
+                    }
+                }.also { tiles += it }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+            }
+            grid.addView(row, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        }
+        showPage(getString(R.string.bg_title), emptyList(), top = grid, back = back)
+        tiles.getOrNull(focus)?.requestFocus()
+    }
 
     // ---------- about ----------
 
@@ -3939,9 +3993,10 @@ class MainActivity : Activity() {
         // given (1376 × 768, almost exactly the screen's 16:9), scaled to fill the screen without stretching; at most a
         // few pixels at its sides fall outside. Nothing else (posters, changing pictures) is drawn behind the home.
         val homeBg = ImageView(this).apply {
-            setImageResource(R.drawable.home_background)
+            setImageResource(HOME_BGS[homeBgIndex()])
             scaleType = ImageView.ScaleType.CENTER_CROP
         }
+        homeBgView = homeBg
         dash.setBackgroundColor(0xFF070F24.toInt())
         dash.addView(homeBg, 0, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         // Everything else is on a page taller than the screen (the design's sizes don't fit one 1080p screen): the
@@ -6172,6 +6227,7 @@ class MainActivity : Activity() {
         val SETTINGS_GROUPS = listOf(
             Triple(R.string.ouswis_group, R.string.ouswis_hint, listOf(VERSION_ROW, XTREAM_ROW, OUSWIS_REFRESH_ROW, KEYS_ROW, MATCH_LOG_ROW, CRASH_LOG_ROW)),
             Triple(R.string.look, R.string.look_hint, listOf(LANG_ROW, MOTION_ROW, 1, 2, 3, 4, 5)),
+            Triple(R.string.bg_title, R.string.bg_hint, listOf(BG_ROW)), // its own page of pictures (settingsHome)
             Triple(R.string.home_screen, R.string.home_screen_hint, listOf(ROWS_ROW, 0, 22, HOME_MUSIC_ROW, BAR_DATES_ROW, 6, 7, 8, 9)),
             Triple(R.string.row_continue, R.string.continue_hint, listOf(PER_APP_ROW, 11, 10)),
             Triple(R.string.weather, R.string.weather_hint, listOf(12, 13, 14)),
@@ -6211,6 +6267,15 @@ class MainActivity : Activity() {
         const val REMOTE_ROW = 33
         const val PER_APP_ROW = 34
         const val SMOOTH_VOLUME_ROW = 35
+        const val BG_ROW = 101 // never an index into renderSettings' list: settingsHome opens backgroundPage() instead
+        /** The home's backgrounds (Settings → Background), in the viewer's order; the first is the original. */
+        val HOME_BGS = intArrayOf(R.drawable.home_background, R.drawable.home_bg_02, R.drawable.home_bg_03, R.drawable.home_bg_04,
+            R.drawable.home_bg_05, R.drawable.home_bg_06, R.drawable.home_bg_07, R.drawable.home_bg_08, R.drawable.home_bg_09,
+            R.drawable.home_bg_10, R.drawable.home_bg_11, R.drawable.home_bg_12, R.drawable.home_bg_13)
+        val HOME_BG_THUMBS = intArrayOf(R.drawable.home_bg_01_thumb, R.drawable.home_bg_02_thumb, R.drawable.home_bg_03_thumb,
+            R.drawable.home_bg_04_thumb, R.drawable.home_bg_05_thumb, R.drawable.home_bg_06_thumb, R.drawable.home_bg_07_thumb,
+            R.drawable.home_bg_08_thumb, R.drawable.home_bg_09_thumb, R.drawable.home_bg_10_thumb, R.drawable.home_bg_11_thumb,
+            R.drawable.home_bg_12_thumb, R.drawable.home_bg_13_thumb)
         const val ABOUT_ROW = 100 // never an index into renderSettings' list: settingsHome opens about() instead
         /** Each language by its own name; "" (the TV's language) is added in front where they're listed. */
         val LANGUAGES = linkedMapOf("ar" to "العربية", "en" to "English", "fr" to "Français", "fa" to "فارسی")

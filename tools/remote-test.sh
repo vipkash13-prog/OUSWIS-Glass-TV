@@ -236,6 +236,19 @@ if [ -z "$LOCALE" ]; then
     *) fail "the language list should start with «العربية»: $langs" ;; esac
   key KEYCODE_BACK; sleep 1; key KEYCODE_BACK; sleep 1
   [ "$(visible settingsScrim)" = yes ] || fail "BACK from the language list closed the settings panel"
+  # Settings → الخلفية: the 13 pictures with their names; OK on one puts it behind the home and keeps it
+  key KEYCODE_DPAD_DOWN; key KEYCODE_DPAD_CENTER; sleep 2
+  adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
+  n=0; for t in الأصلية زمرّدي ملكي ليلي ناري رملي "الرخام الملكي" "الموج الأزرق" "الحرير القرمزي" المجرّة الدوّامة الشفق "الليل الذهبي"; do
+    adb shell cat /sdcard/ui.xml | grep -q "content-desc=\"$t\"" && n=$((n+1)); done
+  [ $n = 13 ] && pass "Settings → الخلفية shows the 13 backgrounds by name" || fail "Settings → الخلفية shows $n of the 13 backgrounds"
+  sleep 1; adb exec-out screencap -p > "$OUT/backgrounds.png" 2>/dev/null || true
+  adb logcat -c; key KEYCODE_DPAD_DOWN; key KEYCODE_DPAD_CENTER; sleep 2
+  got=$(adb logcat -d -s OUSWIS:I | grep -o 'home bg: .*' | tail -1)
+  case "$got" in "home bg: 0 "*|"") fail "OK on another background did not take it ($got)" ;; *) pass "OK on a background takes it at once ($got)" ;; esac
+  [ "$(adb shell run-as $PKG cat shared_prefs/home.xml 2>/dev/null | grep -o 'name="home_bg" value="[0-9]*"')" != "" ] && pass "the chosen background is kept" || fail "the chosen background is not kept"
+  key KEYCODE_DPAD_UP; key KEYCODE_DPAD_CENTER; sleep 2   # back to the original for the pictures that follow
+  key KEYCODE_BACK; sleep 1
 fi
 key KEYCODE_BACK; alive BACK
 [ "$(visible settingsScrim)" = no ] || fail "BACK did not close the settings panel"

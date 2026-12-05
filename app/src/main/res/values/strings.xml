@@ -444,4 +444,21 @@
     <string name="crash_log">Crash log</string>
     <string name="crash_none">Nothing ended the app</string>
     <string name="crash_note">The app closed last time: Settings → OUSWIS → Crash log</string>
+    <string name="bg_title">Background</string>
+    <string name="bg_hint">13 pictures behind the home</string>
+    <string-array name="bg_names">
+        <item>Original</item>
+        <item>Emerald</item>
+        <item>Royal</item>
+        <item>Night</item>
+        <item>Fire</item>
+        <item>Sand</item>
+        <item>Royal marble</item>
+        <item>Blue wave</item>
+        <item>Crimson silk</item>
+        <item>Galaxy</item>
+        <item>Swirl</item>
+        <item>Aurora</item>
+        <item>Golden night</item>
+    </string-array>
 </resources>
