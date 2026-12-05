@@ -253,7 +253,25 @@ if [ -z "$LOCALE" ]; then
   [ "$shown" = "home bg shown: $want" ] && pass "the chosen background is kept after a restart ($shown)" || fail "the chosen background is not kept after a restart (chose $want, $shown)"
   # back to the original for the pictures that follow: Settings → الخلفية, Up, OK
   section 5; key KEYCODE_DPAD_DOWN; key KEYCODE_DPAD_DOWN; key KEYCODE_DPAD_CENTER; sleep 2
-  key KEYCODE_DPAD_UP; key KEYCODE_DPAD_CENTER; sleep 2
+  # Every one of the 13 with the arrows, OK on each: along the lines (Left on an Arabic screen goes on), down at a
+  # line's end, back along the next (0 1 2 ↓ 5 4 3 ↓ 6 7 8 ↓ 11 10 9 ↓ 12)
+  key KEYCODE_DPAD_UP; sleep 1
+  picked=""
+  for k in "" LEFT LEFT DOWN RIGHT RIGHT DOWN LEFT LEFT DOWN RIGHT RIGHT DOWN; do
+    [ -n "$k" ] && { key KEYCODE_DPAD_$k; sleep 0.8; }
+    key KEYCODE_DPAD_CENTER; sleep 1.5
+    picked="$picked $(adb logcat -d -s OUSWIS:I | grep -o 'home bg: [0-9]*' | tail -1 | grep -o '[0-9]*$')"
+  done
+  echo "backgrounds picked with the arrows:$picked"
+  [ "$(echo $picked | tr ' ' '\n' | sort -un | wc -l)" = 13 ] && pass "the arrows reach and OK picks each of the 13 backgrounds ($picked)" \
+    || fail "with the arrows only these backgrounds could be picked:$picked"
+  [ "$(focus | cut -d' ' -f1)" != NONE ] || fail "the focus left the backgrounds"
+  # the last one, at the bottom, shown whole (a picture for the preview release: backgrounds2.png)
+  r=$(rect); set -- $r; [ -n "$4" ] && [ "$4" -le 1080 ] && pass "the last background shows whole when chosen ($r)" || fail "the last background is cut at the bottom ($r)"
+  adb exec-out screencap -p > "$OUT/backgrounds2.png" 2>/dev/null || true
+  # back to the original for the pictures that follow: Up to the first line, OK
+  for i in 1 2 3 4; do key KEYCODE_DPAD_UP; sleep 0.6; done
+  key KEYCODE_DPAD_CENTER; sleep 2
   case "$(adb logcat -d -s OUSWIS:I | grep -o 'home bg: .*' | tail -1)" in "home bg: 0 "*) pass "the original background is back" ;; *) fail "could not go back to the original background ($(adb logcat -d -s OUSWIS:I | grep -o 'home bg: .*' | tail -1))" ;; esac
   key KEYCODE_BACK; sleep 1
 fi

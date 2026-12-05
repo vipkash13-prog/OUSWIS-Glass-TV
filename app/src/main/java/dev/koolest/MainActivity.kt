@@ -1500,6 +1500,7 @@ class MainActivity : Activity() {
     // ---------- the home's background ----------
 
     private var homeBgView: ImageView? = null
+    private val bgTiles = ArrayList<View>()
     private fun homeBgIndex() = prefs.getInt("home_bg", 0).coerceIn(0, HOME_BGS.size - 1)
 
     /**
@@ -1509,8 +1510,8 @@ class MainActivity : Activity() {
     private fun backgroundPage(focus: Int = homeBgIndex()) {
         val names = resources.getStringArray(R.array.bg_names)
         val back = { settingsHome(SETTINGS_GROUPS.indexOfFirst { it.third.first() == BG_ROW }) }
-        val grid = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(4), dp(4), dp(4), dp(8)) }
-        val tiles = ArrayList<View>()
+        val grid = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(4), dp(4), dp(4), dp(16)) }
+        val tiles = bgTiles.apply { clear() }
         for (line in 0 until (HOME_BGS.size + 2) / 3) {
             val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
             for (k in 0 until 3) {
@@ -1531,7 +1532,8 @@ class MainActivity : Activity() {
                     }, LinearLayout.LayoutParams(MATCH_PARENT, dp(64)))
                     addView(label((if (chosen) "✓ " else "") + names[i], 12f).apply { gravity = Gravity.CENTER; maxLines = 1; setPadding(0, dp(3), 0, 0) },
                         LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-                    glow(this, 10, 1.04f)
+                    // in focus, the panel slides to show it whole (its picture and its name)
+                    glow(this, 10, 1.04f) { f -> if (f) post { requestRectangleOnScreen(android.graphics.Rect(0, -dp(6), width, height + dp(10)), false) } }
                     setOnClickListener {
                         prefs.edit().putInt("home_bg", i).apply()
                         android.util.Log.i("OUSWIS", "home bg: $i ${names[i]}")
@@ -2300,7 +2302,16 @@ class MainActivity : Activity() {
         // The PIN boxes and the city search box use them themselves.
         if (settingsScrim.visibility == View.VISIBLE && currentFocus !== pinBox && currentFocus !is EditText &&
             (e.keyCode == KeyEvent.KEYCODE_DPAD_LEFT || e.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT)
-        ) return true
+        ) {
+            // The backgrounds' grid (Settings → Background): Left and Right go along its lines, within the panel.
+            val at = bgTiles.indexOf(currentFocus)
+            if (at >= 0 && e.action == KeyEvent.ACTION_DOWN) {
+                val rtl = currentFocus!!.layoutDirection == View.LAYOUT_DIRECTION_RTL
+                val j = at + if ((e.keyCode == KeyEvent.KEYCODE_DPAD_LEFT) == rtl) 1 else -1
+                if (j / 3 == at / 3) bgTiles.getOrNull(j)?.requestFocus()
+            }
+            return true
+        }
         if (editing && editKey(e, confirm)) return true
         if (::dash.isInitialized && e.action == KeyEvent.ACTION_DOWN && (confirm || e.keyCode in 19..22) &&
             settingsScrim.visibility != View.VISIBLE && allApps.visibility != View.VISIBLE &&
