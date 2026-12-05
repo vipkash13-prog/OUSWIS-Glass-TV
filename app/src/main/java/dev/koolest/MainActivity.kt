@@ -4887,11 +4887,11 @@ class MainActivity : Activity() {
                             setAutoSizeTextTypeUniformWithConfiguration(7, if (live) 14 else 12, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
                         }, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
                         // the channel on one small line, its short Arabic name («بي إن سبورت ١»), whole
-                        addView(txt(shortChannel(m), 7f).apply {
+                        addView(txt(shortChannel(m), 8f).apply {
                             gravity = Gravity.CENTER; includeFontPadding = false; textDirection = View.TEXT_DIRECTION_RTL; setTextColor(0xFFD8C8FF.toInt())
                             ellipsize = null; maxLines = 1; contentDescription = channelLabel(m) // the whole name
-                            setAutoSizeTextTypeUniformWithConfiguration(4, 7, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
-                        }, LinearLayout.LayoutParams(MATCH_PARENT, dp(10)))
+                            setAutoSizeTextTypeUniformWithConfiguration(6, 8, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
+                        }, LinearLayout.LayoutParams(MATCH_PARENT, dp(13)))
                     }, LinearLayout.LayoutParams(dp(92), MATCH_PARENT))
                     addView(side(m.away, m.awayLogo), LinearLayout.LayoutParams(0, MATCH_PARENT, 1f))
                 }, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
