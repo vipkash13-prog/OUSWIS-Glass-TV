@@ -552,14 +552,16 @@ while True: c.append(s.accept()[0])' > /dev/null 2>&1 &
   played=$ev; played_names=$got
   # the card names the channel that carries the match
   chname=$(echo "$got" | sed -n 's/^site site=\([^=]*\) names=.*/\1/p')
+  # (or the channel that opens, as the card now writes it: «SA| THMANYAH 1 HD» is THMANYAH 1)
+  chalt=$(echo "$got" | sed -n 's/.* names=\([^/]*\).*/\1/p' | sed -E 's/^[A-Z]{2,3}\| ?//; s/ (HD|FHD|SD|4K) *$//')
   # (a few tries: back from the player, the home may be redrawing its cards)
   named=no
   for i in 1 2 3 4 5; do
     d=$(adb shell uiautomator dump /sdcard/ui.xml 2>&1 | tr -d '\r')
-    adb shell cat /sdcard/ui.xml | grep -q -e "text=\"[^\"]*$chname" -e "content-desc=\"[^\"]*$chname" && { named=yes; break; }
+    adb shell cat /sdcard/ui.xml | grep -q -e "text=\"[^\"]*$chname" -e "content-desc=\"[^\"]*$chname" -e "content-desc=\"[^\"]*$chalt\"" && { named=yes; break; }
     sleep 2
   done
-  [ $named = yes ] && pass "the match card names its channel ($chname)" || {
+  [ $named = yes ] && pass "the match card names its channel ($chname / $chalt)" || {
     echo "dump: $d"; echo "texts with ·: $(adb shell cat /sdcard/ui.xml | grep -o 'text="[^"]*·[^"]*"' | head -6 | tr '\n' ' ')"
     fail "the match card does not name its channel ($chname)"; }
   # Arabic screen (every run now: the app is Arabic by default): the teams as the site writes them
