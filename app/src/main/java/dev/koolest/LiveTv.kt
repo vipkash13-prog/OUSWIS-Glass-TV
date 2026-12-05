@@ -363,21 +363,27 @@ internal object LiveTv {
             val rivals = live.filter { it.key != m.key && Math.abs(it.kickoff - m.kickoff) < 100 * 60_000L && first(it) == k }
             if (rivals.isEmpty()) continue
             val group = listOf(m) + rivals
-            // the one the channel's guide names keeps it
-            val keeper = group.firstOrNull { carries(k, it) }
+            // the one the channel's guide names keeps it (a guide naming them all at once settles nothing: the sites stand)
+            val named = group.filter { carries(k, it) }
+            if (named.size > 1) continue
+            val keeper = named.firstOrNull()
             for (x in group) {
                 if (x === keeper) continue
                 val o = out[x.key] ?: continue
                 val fam = family(o.channels[0].name)
                 val taken = live.filter { it.key != x.key && Math.abs(it.kickoff - x.kickoff) < 100 * 60_000L }.map { first(it) }.toSet()
                 val byGuide = familyChannels(fam, all).map { aliasKey(it.name) }.firstOrNull { it != k && it !in taken && carries(it, x) }
-                if (byGuide != null) { out[x.key] = Options(familyCopies(byGuide, all), "guide", true, o.names, o.origin); continue }
-                if (keeper == null && x === group.first()) { out[x.key] = Options(o.channels, o.source, o.sure, o.names, o.origin, guessed = true); continue }
+                if (byGuide != null) { out[x.key] = Options(familyCopies(byGuide, all), "guide", true, o.names, o.origin); moved(x, k, byGuide, "guide"); continue }
+                if (keeper == null && x === group.first()) { out[x.key] = Options(o.channels, o.source, o.sure, o.names, o.origin, guessed = true); moved(x, k, k, "unsure"); continue }
                 val free = familyChannels(fam, all).map { aliasKey(it.name) }.firstOrNull { it !in taken && it != k } ?: k
                 out[x.key] = Options(familyCopies(free, all).ifEmpty { o.channels }, o.source, o.sure, o.names, o.origin, guessed = true)
+                moved(x, k, free, "unsure")
             }
         }
     }
+
+    private fun moved(m: Match, from: String, to: String, why: String) =
+        try { android.util.Log.i("OUSWIS", "match spread: ${m.key.substringAfter(':')} $from -> $to ($why)") } catch (e: Throwable) { } // (no Log in unit tests)
 
     /** Kooora's platforms for the match, in its order: the first the subscription carries, as [platform] picks it. */
     fun kooora(m: Match, all: List<LiveChannel>, g: Map<String, List<Programme>>, now: Long): Options? {

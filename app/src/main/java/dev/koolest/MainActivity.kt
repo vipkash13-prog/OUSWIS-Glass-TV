@@ -4741,7 +4741,7 @@ class MainActivity : Activity() {
     private var matchWanted: Match? = null
 
     private fun logMatchOpen(m: Match, o: LiveTv.Options, asked: Long) {
-        android.util.Log.i("OUSWIS", "match open: ${SystemClock.elapsedRealtime() - asked} ms id=${m.key} source=${o.source} site=${o.names.joinToString(" / ")} names=${o.channels.joinToString(" / ") { it.name }}")
+        android.util.Log.i("OUSWIS", "match open: ${SystemClock.elapsedRealtime() - asked} ms spread=${if (o.guessed) "unsure" else if (o.source == "guide") "guide" else "-"} id=${m.key} source=${o.source} site=${o.names.joinToString(" / ")} names=${o.channels.joinToString(" / ") { it.name }}")
         matchLogAdd(m, o, SystemClock.elapsedRealtime() - asked)
     }
 
