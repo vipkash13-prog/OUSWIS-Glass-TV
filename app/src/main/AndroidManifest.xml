@@ -62,9 +62,11 @@
     </queries>
 
     <application
-        android:label="Koolest TV Launcher"
+        android:label="OUSWIS Glass TV"
+        android:localeConfig="@xml/locales_config"
         android:banner="@drawable/banner"
-        android:icon="@drawable/banner"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
         android:enableOnBackInvokedCallback="false"
         android:usesCleartextTraffic="true"
@@ -140,11 +142,19 @@
             android:excludeFromRecents="true"
             android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen" />
 
+        <!-- OUSWIS: films and episodes play here, with no "Open with" choice. -->
+        <activity
+            android:name=".PlayerActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|screenLayout|smallestScreenSize|uiMode|density"
+            android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen" />
+
         <!-- Never used for notifications: switching it on is what lets the screensaver see what's playing. -->
         <service
             android:name=".MediaListener"
             android:exported="true"
-            android:label="Koolest now playing"
+            android:label="OUSWIS Glass TV: now playing"
             android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
             <intent-filter>
                 <action android:name="android.service.notification.NotificationListenerService" />
@@ -155,7 +165,7 @@
         <service
             android:name=".HomeOverride"
             android:exported="false"
-            android:label="Koolest: Home button"
+            android:label="OUSWIS Glass TV: Home button"
             android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
             <intent-filter>
                 <action android:name="android.accessibilityservice.AccessibilityService" />

@@ -86,19 +86,24 @@ import java.util.concurrent.Executors
 import org.json.JSONObject
 
 /** Light/dark from the launcher's theme setting; shared with the Gallery screensaver. */
-internal fun prefersDark(prefs: SharedPreferences) = when (prefs.getString("theme", "light")) {
+internal fun prefersDark(prefs: SharedPreferences) = when (prefs.getString("theme", "dark")) {
     "dark" -> true
     "auto" -> Calendar.getInstance().get(Calendar.HOUR_OF_DAY) !in 7..18
     else -> false
 }
 
 /**
- * [base] in the language picked in settings ("lang": "en", "fr", "fa", or "" to follow the TV); shared with the
- * Gallery screensaver. The default locale follows too: dates (TextClock, the screensaver's) and %d use it.
+ * [base] in the language picked in settings ("lang": "ar", "en", "fr", "fa", or "" to follow the TV); Arabic until
+ * one is picked, whatever the TV's language. Shared with the Gallery screensaver and the player. The default
+ * locale follows too: dates (TextClock, the screensaver's) and %d use it.
  */
+internal fun appLanguage(base: Context) = base.getSharedPreferences("home", Context.MODE_PRIVATE).getString("lang", "ar").orEmpty()
+
 internal fun localized(base: Context): Context {
-    val lang = base.getSharedPreferences("home", Context.MODE_PRIVATE).getString("lang", "").orEmpty()
-    val locale = if (lang.isEmpty()) Resources.getSystem().configuration.locales[0] else Locale.forLanguageTag(lang)
+    val lang = appLanguage(base)
+    // Following the TV: the app's own configuration, which is the TV's language, or the one Android 13+ sets for
+    // this app alone (Settings > Apps > Language); Resources.getSystem() ignored the latter.
+    val locale = if (lang.isEmpty()) base.resources.configuration.locales[0] else Locale.forLanguageTag(lang)
     Locale.setDefault(locale)
     if (lang.isEmpty()) return base
     return base.createConfigurationContext(Configuration(base.resources.configuration).apply { setLocale(locale) })
@@ -319,9 +324,26 @@ class MainActivity : Activity() {
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
+        CrashLog.install(this) // a crash's text kept on the TV (Settings → OUSWIS → the crash log)
+        // Something ended the app last time: say where to read it
+        io.execute { if (CrashLog.news(this)) ui.post { android.widget.Toast.makeText(this, R.string.crash_note, android.widget.Toast.LENGTH_LONG).show() } }
         // Some TVs (the TCL) don't take the direction from a language set in-app: give it to the window outright.
         window.decorView.layoutDirection = resources.configuration.layoutDirection
         setContentView(R.layout.activity_main)
+        takeTestSites(intent)
+        ChannelHints.onChange = Runnable { ui.post {
+            OUSWIS_MATCHES = pickMatches(OUSWIS_ESPN)
+            if (OUSWIS_MATCHES.isNotEmpty()) OUSWIS_MATCH_STATE = "ok"
+            dashMatches(); if (dashTab == "sport") dashRow(); resolveMatchChannels()
+        } }
+        ouswisIo.execute { restoreMatchChannels() }
+        // the subscription's sports channels right away (beside the films' fetch, not after it), and every listed
+        // match's channel from them, so the first press on a match plays at once
+        // (the list kept from the last time first: a press right after the start plays at once; then the fresh one)
+        xtream()?.let { acc -> Thread {
+            try { LiveTv.restore(liveFile, acc); ui.post { resolveMatchChannels() } } catch (e: Throwable) { }
+            try { LiveTv.load(acc); LiveTv.save(liveFile, acc); ui.post { resolveMatchChannels() } } catch (e: Throwable) { android.util.Log.w("OUSWIS", "live at start: $e") }
+        }.start() }
         if (Build.VERSION.SDK_INT >= 29) {
             // Drawn into its own quarter-size layer, scaled back up smoothly by the glass: the softening. One GPU pass;
             // a blur effect took four or five on the TCL, each a render-target switch its tiled GPU pays dearly for.
@@ -354,6 +376,8 @@ class MainActivity : Activity() {
             findViewById<android.widget.TextClock>(R.id.date).apply { format12Hour = pattern; format24Hour = pattern }
         }
         buildRail()
+        buildDash() // OUSWIS Glass TV's home, over Koolest's (whose rail and rows stay built but hidden)
+        dash.post { claimFocus() }
         // Top end: network, Android settings, Koolest settings. Round, lit on focus.
         for ((id, action) in listOf<Pair<Int, () -> Unit>>(
             R.id.wifi to { unlock { openSettings(Settings.ACTION_WIFI_SETTINGS) } },
@@ -375,7 +399,7 @@ class MainActivity : Activity() {
         // focusing Android's pick (a top button). Start at the rows instead, as on a TV. Posted, so Android still
         // treats that press as just "show focus" (were something focused already, it would also move or click).
         window.decorView.viewTreeObserver.addOnTouchModeChangeListener { touch ->
-            if (!touch && !navigated && settingsScrim.visibility != View.VISIBLE && allApps.visibility != View.VISIBLE) ui.post { firstRowEntry()?.requestFocus() }
+            if (!touch && settingsScrim.visibility != View.VISIBLE && allApps.visibility != View.VISIBLE) ui.post { claimFocus() }
         }
 
         val reopen = prefs.getInt("reopen_row", -1) // a theme or language change rebuilt the screen
@@ -383,9 +407,9 @@ class MainActivity : Activity() {
             prefs.edit().remove("reopen_row").apply()
             ui.post { openLauncherSettings(focus = reopen) }
         } else if (!homeServiceOn() && !prefs.getBoolean("setup_shown", false)) {
-            // Fresh install: open settings on the Home button row, the one step that has to happen by hand.
+            // Fresh install. Koolest opened settings here on the Home button row; on the OUSWIS home that panel held
+            // the remote's focus from the start, so it no longer opens by itself (Settings → This TV → Home button).
             prefs.edit().putBoolean("setup_shown", true).apply()
-            ui.post { openLauncherSettings(focus = HOME_BUTTON_ROW) }
             prefs.edit().putString("seen_version", myVersion()).apply() // nothing is new on a fresh install
         } else whatsNewOnce()
         // Started by the Home button service to run a remote button's Koolest action (see onNewIntent).
@@ -402,13 +426,14 @@ class MainActivity : Activity() {
         applicationContext.getSystemService(ConnectivityManager::class.java).registerDefaultNetworkCallback(net)
         getSystemService(TvInputManager::class.java)?.registerCallback(inputCallback, ui)
 
-        if (checkSelfPermission(TV_LISTINGS) != PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(arrayOf(TV_LISTINGS), 1)
-        }
+        // OUSWIS: no permission request at start. Koolest asked for READ_TV_LISTINGS (its Continue watching row) on
+        // every start; on the MECOOL the system's permission window opened unseen over the home and took the remote's
+        // keys until Back closed it. The OUSWIS home has no Continue watching row, so nothing asks for it here.
     }
 
     override fun onResume() {
         super.onResume()
+        motion?.resume()
         // While Koolest is on screen, the Home button service hands every button to it first: past the service, the
         // TV's own handling (TCL's app and menu keys) would run before Koolest saw an Only-in-Koolest button.
         HomeOverride.inKoolest = keyHook
@@ -433,6 +458,12 @@ class MainActivity : Activity() {
         ui.post(wallpaperTick)
         ui.removeCallbacks(musicTick)
         ui.post(musicTick)
+        ui.removeCallbacks(ouswisTick)
+        ui.removeCallbacks(heroTick)
+        dashDock()
+        dashWeather()
+        ui.post(ouswisTick)
+        ui.postDelayed(heroTick, 9_000L)
         if (railOpen) ui.post(snapTick) // the menu's glass, stopped while away
         // Gallery chosen but its paintings missing (updated from a version that bundled them): fetch them.
         if (galleryOn() && photoScreensaver() == null && !paintingsReady(this)) downloadPaintings {}
@@ -458,6 +489,7 @@ class MainActivity : Activity() {
     }
 
     override fun onPause() {
+        motion?.pause() // nothing moves behind an app
         if (HomeOverride.inKoolest === keyHook) HomeOverride.inKoolest = null // only our own: another screen may have resumed first
         // Leaving while waiting for a button: stop, or the next app's first button would be swallowed.
         learning = null
@@ -467,6 +499,8 @@ class MainActivity : Activity() {
         ui.removeCallbacks(themeTick)
         ui.removeCallbacks(wallpaperTick)
         ui.removeCallbacks(musicTick)
+        ui.removeCallbacks(ouswisTick)
+        ui.removeCallbacks(heroTick)
         ui.removeCallbacks(snapTick)
         if (editing) endEdit()
         super.onPause()
@@ -492,6 +526,8 @@ class MainActivity : Activity() {
         ui.removeCallbacksAndMessages(null) // the weather and wallpaper clocks, and anything still queued
         io.shutdownNow()
         posterIo.shutdownNow()
+        ouswisIo.shutdownNow()
+        watchIo.shutdownNow()
         super.onDestroy()
     }
 
@@ -685,6 +721,7 @@ class MainActivity : Activity() {
     /** Home pressed while already home: close whatever is open and go back to the start of the apps row. */
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        takeTestSites(intent)
         if (intent.action == UPDATE_STATUS) return installStatus(intent)
         if (intent.getBooleanExtra(RemoteKeys.EXTRA, false)) return RemoteKeys.takePending()?.let { runKeyAction(it) } ?: Unit
         backToRows()
@@ -695,7 +732,7 @@ class MainActivity : Activity() {
         if (editing) endEdit()
         if (settingsScrim.visibility == View.VISIBLE) closeLauncherSettings()
         if (allApps.visibility == View.VISIBLE) closeAllApps()
-        firstRowEntry()?.requestFocus()
+        dashHome()?.requestFocus()
     }
 
     @Deprecated("Home screen: Back only closes overlays")
@@ -704,7 +741,8 @@ class MainActivity : Activity() {
             settingsScrim.visibility == View.VISIBLE -> pageBack?.invoke() ?: closeLauncherSettings()
             allApps.visibility == View.VISIBLE -> closeAllApps()
             railOpen -> leaveRail()
-            else -> currentFocus?.let(::backFrom)
+            else -> dashHome()?.requestFocus() // OUSWIS home: Back goes to the featured spot
+
         }
     }
 
@@ -886,7 +924,7 @@ class MainActivity : Activity() {
     // Light gets a soft white (the light ground colour), not #FFFFFF: pure white glares on a TV.
     private fun plainWallpaper(forDark: Boolean) = if (forDark) "plain:Pure black" else "plain:Soft white"
 
-    private fun defaultWallpaper(forDark: Boolean) = if (forDark) "res:Rockies (dusk)" else "res:Rockies (day)"
+    private fun defaultWallpaper(forDark: Boolean) = if (forDark) "res:OUSWIS night" else "res:Rockies (day)"
 
     private fun currentWallpaper(forDark: Boolean = dark) =
         prefs.getString(if (forDark) "wp_dark" else "wp_light", null) ?: defaultWallpaper(forDark)
@@ -1219,7 +1257,9 @@ class MainActivity : Activity() {
     }
 
     private fun showPanel() {
-        panelFrom = currentFocus
+        // where it opened from (a second page shown in the open panel, as a match's answer after its waiting page,
+        // keeps that: Back still returns to the match)
+        if (settingsScrim.visibility != View.VISIBLE || panelFrom == null) panelFrom = currentFocus
         // A floating glass card. On Android 12+ the home screen under it is blurred, so the glass is truly frosted
         // and the screen recedes, as iOS does under a sheet; before that, the dimming alone separates them.
         val frost = Build.VERSION.SDK_INT >= 31
@@ -1252,14 +1292,18 @@ class MainActivity : Activity() {
         settingsScrim.visibility = View.GONE // instant: a dozen key paths read "visible" as "open"
         if (Build.VERSION.SDK_INT >= 31) listOf(findViewById<View>(R.id.home), allApps).forEach { it.setRenderEffect(null) }
         homeFocusable(allApps.visibility != View.VISIBLE) // the PIN can open over All apps
-        (panelFrom?.takeIf { it.isAttachedToWindow } ?: findViewById(R.id.launcherSettings)).requestFocus()
+        // Back where it opened from; if that item was rebuilt meanwhile, the home's first item.
+        // (A match card redrawn meanwhile, when the site's team names came in: the new card with the same id.)
+        (panelFrom?.takeIf { it.isAttachedToWindow && it.isShown }
+            ?: panelFrom?.id?.takeIf { it == R.id.dashMatch1 || it == R.id.dashMatch2 }?.let { findViewById<View>(it) }?.takeIf { it.isShown }
+            ?: (if (::dash.isInitialized) dashHome() else null) ?: findViewById(R.id.launcherSettings))?.requestFocus()
         panelFrom = null
     }
 
     private var panelFrom: View? = null // focus to go back to when the panel closes
 
     private fun renderSettings(focus: Int) {
-        val theme = prefs.getString("theme", "light")!!
+        val theme = prefs.getString("theme", "dark")!!
         val sort = prefs.getString("sort", "manual")!!
         val hidden = prefs.getStringSet("hidden_watch", emptySet())!!.size
         val weather = prefs.getString("weather", "off")!!
@@ -1365,12 +1409,12 @@ class MainActivity : Activity() {
             },
             Triple(s(R.string.starts_after), minutes(Settings.System.getInt(contentResolver, Settings.System.SCREEN_OFF_TIMEOUT, 600_000))) { pickTimeout(false) },
             Triple(s(R.string.tv_sleeps_after), minutes(Settings.Secure.getInt(contentResolver, SLEEP_TIMEOUT, -1))) { pickTimeout(true) },
-            Triple(s(R.string.top_bar_date), s(mapOf("both" to R.string.both, "fa" to R.string.persian)[barDates()] ?: R.string.gregorian)) {
-                prefs.edit().putString("bar_dates", mapOf("g" to "both", "both" to "fa", "fa" to "g")[barDates()] ?: "g").apply()
+            Triple(s(R.string.top_bar_date), s(mapOf("gh" to R.string.gregorian_hijri, "h" to R.string.hijri, "both" to R.string.both, "fa" to R.string.persian)[barDates()] ?: R.string.gregorian)) {
+                prefs.edit().putString("bar_dates", mapOf("gh" to "h", "h" to "g", "g" to "both", "both" to "fa", "fa" to "gh")[barDates()] ?: "gh").apply()
                 showDates()
                 renderSettings(BAR_DATES_ROW)
             },
-            Triple(s(R.string.language), LANGUAGES[prefs.getString("lang", "")] ?: s(R.string.tv_language)) { pickLanguage() },
+            Triple(s(R.string.language), LANGUAGES[appLanguage(this)] ?: s(R.string.tv_language)) { pickLanguage() },
             Triple(s(R.string.remote_buttons), "") { remoteButtons() },
             Triple(s(R.string.shows_per_app), getString(R.string.n_plain, perApp())) {
                 prefs.edit().putInt("cw_per_app", PER_APP_CHOICES.let { it[(it.indexOf(perApp()) + 1) % it.size] }).apply()
@@ -1378,6 +1422,28 @@ class MainActivity : Activity() {
                 renderSettings(PER_APP_ROW)
             },
             Triple(s(R.string.smooth_volume), toggle(prefs.getBoolean("smooth_volume", false))) { toggleSmoothVolume() },
+            // 36, 37: OUSWIS
+            Triple(s(R.string.xtream_account), xtream()?.server?.substringAfter("://") ?: s(R.string.xtream_not_set)) { xtreamPage() },
+            Triple(s(R.string.refresh_content), "") {
+                refreshOuswis(force = true)
+                Toast.makeText(this, R.string.refreshing, Toast.LENGTH_SHORT).show()
+                renderSettings(OUSWIS_REFRESH_ROW)
+            },
+            // 38
+            Triple(s(R.string.keys_received), lastKey) { keysPage() },
+            // 39: the installed build, as the download links name it (preview-N)
+            Triple(s(R.string.installed_build), packageManager.getPackageInfo(packageName, 0).let { "preview-" + it.longVersionCode + " · " + getString(R.string.dash_build, it.versionName, it.longVersionCode.toString()) }) {},
+            // 40: the home's gentle movements (drifting background, depth, the featured spot's glow, the weather icon)
+            Triple(s(R.string.home_motion), toggle(motionOn)) {
+                prefs.edit().putBoolean("home_motion", !motionOn).apply()
+                motion?.setOn(motionOn)
+                heroShown = ""; dashWeather(); dashPrayer(); dashHero()
+                renderSettings(MOTION_ROW)
+            },
+            // 41: the last presses on a match and what each found
+            Triple(s(R.string.match_log), "") { matchLogPage() },
+            // 42: what ended the app the last times
+            Triple(s(R.string.crash_log), "") { crashLogPage() },
         )
         val (name, _, picks) = SETTINGS_GROUPS.first { focus in it.third }
         showPage(s(name), picks.map { rows[it] }, picks.indexOf(focus), back = { settingsHome(SETTINGS_GROUPS.indexOfFirst { it.first == name }) })
@@ -1407,8 +1473,9 @@ class MainActivity : Activity() {
 
     /** "" follows the TV's language. Any change rebuilds the screen in the new one, like the theme. */
     private fun pickLanguage() {
-        val now = prefs.getString("lang", "")!!
-        val choices = listOf("" to getString(R.string.tv_language)) + LANGUAGES.toList()
+        val now = appLanguage(this)
+        // Arabic first, then the TV's language and the others
+        val choices = listOf("ar" to LANGUAGES.getValue("ar"), "" to getString(R.string.tv_language)) + LANGUAGES.toList().filter { it.first != "ar" }
         showPage(getString(R.string.language), choices.map { (tag, name) ->
             page(name, if (tag == now) CHOSEN else "") {
                 if (tag == now) return@page renderSettings(LANG_ROW)
@@ -1424,10 +1491,85 @@ class MainActivity : Activity() {
             when (picks.first()) {
                 REMOTE_ROW -> remoteButtons()
                 ABOUT_ROW -> about()
+                BG_ROW -> backgroundPage()
                 else -> renderSettings(picks.first())
             }
         }
     }, focus, back = null)
+
+    // ---------- the home's background ----------
+
+    private var homeBgView: ImageView? = null
+    private val bgTiles = ArrayList<View>()
+    private fun homeBgIndex() = prefs.getInt("home_bg", 0).coerceIn(0, HOME_BGS.size - 1)
+
+    /**
+     * The 13 backgrounds as small pictures with their names, three to a line; OK on one puts it behind the home at
+     * once (read off the main thread) and keeps it. The chosen one wears a gold line and a check under its picture.
+     */
+    private fun backgroundPage(focus: Int = homeBgIndex()) {
+        val names = resources.getStringArray(R.array.bg_names)
+        val back = { settingsHome(SETTINGS_GROUPS.indexOfFirst { it.third.first() == BG_ROW }) }
+        val grid = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(4), dp(4), dp(4), dp(16)) }
+        val tiles = bgTiles.apply { clear() }
+        for (line in 0 until (HOME_BGS.size + 2) / 3) {
+            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            for (k in 0 until 3) {
+                val i = line * 3 + k
+                if (i >= HOME_BGS.size) { row.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f)); continue }
+                val chosen = i == homeBgIndex()
+                row.addView(LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    gravity = Gravity.CENTER_HORIZONTAL
+                    setPadding(dp(4), dp(4), dp(4), dp(4))
+                    contentDescription = names[i]
+                    addView(FrameLayout(context).apply {
+                        background = GradientDrawable().apply { cornerRadius = dp(8).toFloat(); setColor(0xFF070F24.toInt())
+                            if (chosen) setStroke(dp(2), 0xFFE8C26A.toInt()) }
+                        clip(this, 8)
+                        addView(ImageView(context).apply { scaleType = ImageView.ScaleType.CENTER_CROP; setImageResource(HOME_BG_THUMBS[i]); setPadding(dp(2), dp(2), dp(2), dp(2)) },
+                            FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+                    }, LinearLayout.LayoutParams(MATCH_PARENT, dp(64)))
+                    addView(label((if (chosen) "✓ " else "") + names[i], 12f).apply { gravity = Gravity.CENTER; maxLines = 1; setPadding(0, dp(3), 0, 0) },
+                        LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+                    // in focus, the panel slides to show it whole (its picture and its name)
+                    glow(this, 10, 1.04f) { f -> if (f) postDelayed({ revealInPanel(this) }, 60) }
+                    setOnClickListener {
+                        prefs.edit().putInt("home_bg", i).apply()
+                        android.util.Log.i("OUSWIS", "home bg: $i ${names[i]}")
+                        val view = homeBgView
+                        io.execute {
+                            val d = try { resources.getDrawable(HOME_BGS[i], theme) } catch (e: Exception) { null }
+                            ui.post { if (d != null) view?.setImageDrawable(d) }
+                        }
+                        backgroundPage(i)
+                    }
+                }.also { tiles += it }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+            }
+            grid.addView(row, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        }
+        showPage(getString(R.string.bg_title), emptyList(), top = grid, back = back)
+        tiles.getOrNull(focus)?.let { t -> t.requestFocus(); t.postDelayed({ revealInPanel(t) }, 150) }
+    }
+
+    /** Scrolls the settings panel so [v] (inside its list) shows whole, with a little room round it. */
+    private fun revealInPanel(v: View) {
+        val sv = settingsList.parent as? android.widget.ScrollView ?: return
+        if (!v.isAttachedToWindow || sv.height == 0) return
+        var y = 0
+        var p: View = v
+        while (p !== settingsList) { y += p.top; p = p.parent as? View ?: return }
+        val top = y - dp(6)
+        val bottom = y + v.height + dp(12)
+        val to = when {
+            bottom > sv.scrollY + sv.height -> bottom - sv.height
+            top < sv.scrollY -> maxOf(0, top)
+            else -> sv.scrollY
+        }
+        if (to != sv.scrollY) sv.smoothScrollTo(0, to)
+        val whole = y >= to && y + v.height <= to + sv.height
+        android.util.Log.i("OUSWIS", "panel shows ${v.contentDescription}: ${if (whole) "whole" else "cut"} (${y}-${y + v.height} in $to-${to + sv.height})")
+    }
 
     // ---------- about ----------
 
@@ -1437,10 +1579,10 @@ class MainActivity : Activity() {
         fun qr(title: Int, vararg links: Pair<String, String>, at: Int) = { qrPage(getString(title), links.toList()) { about(at) } }
         showPage(getString(R.string.about), listOf(
             page(getString(R.string.version), myVersion()) {},
-            page(getString(R.string.made_by), "Parsa Kamalipour") {},
+            page(getString(R.string.made_by), "OUSWIS · Koolest (Parsa Kamalipour) · Plume (aradhyas8)") {},
             page(getString(R.string.whats_new)) { whatsNew { about(2) } },
             page(getString(R.string.support_koolest), getString(R.string.scan_with_phone),
-                qr(R.string.support_koolest, "GitHub Sponsors" to SPONSORS_URL, "Buy Me a Coffee" to COFFEE_URL, at = 3)),
+                qr(R.string.support_koolest, "Koolest TV Launcher" to UPSTREAM_URL, at = 3)),
             page(getString(R.string.website), SITE_URL.removePrefix("https://"), qr(R.string.website, "" to SITE_URL, at = 4)),
             page(getString(R.string.source_code), "GitHub", qr(R.string.source_code, "" to "https://github.com/$REPO", at = 5)),
             page(getString(R.string.license), "GPL-3.0") {},
@@ -1483,8 +1625,10 @@ class MainActivity : Activity() {
         val seen = prefs.getString("seen_version", null)
         if (seen == ver) return
         val updated = seen != null || prefs.getBoolean("setup_shown", false) || homeServiceOn() // users from before this key
-        if (updated && getString(R.string.whats_new_notes).isNotBlank()) ui.post { showPanel(); whatsNew(back = null) }
-        else prefs.edit().putString("seen_version", ver).apply()
+        // OUSWIS: never opened by itself. On the OUSWIS home it took the focus into the settings panel at start, so
+        // the remote seemed dead; the notes stay under Settings → About → What's new.
+        if (updated) android.util.Log.i("OUSWIS", "updated to $ver")
+        prefs.edit().putString("seen_version", ver).apply()
     }
 
     // Pages inside the settings panel (wallpaper list, app toggles…) instead of system dialogs, so they
@@ -1741,11 +1885,19 @@ class MainActivity : Activity() {
     }
 
     private fun showNet(caps: NetworkCapabilities?) {
+        lastNet = caps
         val ethernet = caps?.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) == true
         wifi.setImageResource(if (ethernet) R.drawable.ic_ethernet else R.drawable.rail_wifi)
         // Dim only the icon: the focus pill is the background and should stay full strength.
         wifi.imageAlpha = if (caps == null) 90 else 255
+        if (::dash.isInitialized) dash.findViewWithTag<ImageView>("dashNet")?.let {
+            it.setImageResource(if (ethernet) R.drawable.ic_ethernet else R.drawable.rail_wifi)
+            val online = caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true
+            it.imageAlpha = if (online) 255 else 80
+            it.foreground = if (online) null else GradientDrawable().apply { shape = GradientDrawable.OVAL; setStroke(dp(2), 0xCCFF5A6E.toInt()) }
+        }
     }
+    private var lastNet: NetworkCapabilities? = null
 
     private fun openSettings(action: String, data: Uri? = null) {
         if (!tryStart(Intent(action, data)) && !tryStart(Intent(Settings.ACTION_SETTINGS))) {
@@ -1786,7 +1938,7 @@ class MainActivity : Activity() {
      */
     private fun loadApps(): List<App> {
         val pm = packageManager
-        val ownLanguage = prefs.getString("lang", "").isNullOrEmpty()
+        val ownLanguage = appLanguage(this).isEmpty()
         return listOf(Intent.CATEGORY_LEANBACK_LAUNCHER, Intent.CATEGORY_LAUNCHER)
             .flatMap { cat -> pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(cat), 0).map { cat to it.activityInfo } }
             .filter { (_, a) -> a.packageName != packageName && a.packageName !in SETTINGS_APPS }
@@ -1902,6 +2054,7 @@ class MainActivity : Activity() {
      * tiles), so 8 show at once and the row scrolls for the rest. All apps and Settings are in the top bar.
      */
     private fun renderApps() {
+        if (::dash.isInitialized) dashDock()
         val focusedTag = currentFocus?.tag
         // Rebuilds can happen in the background (an app or HDMI device added); only take focus if a tile row had it.
         // Or if nothing's been pressed yet: Android's default focus (a top button) isn't where the screen opens.
@@ -2144,6 +2297,7 @@ class MainActivity : Activity() {
      * listener in style() is a fallback for remotes that send no repeats. [holdFired] stops both firing.
      */
     override fun dispatchKeyEvent(e: KeyEvent): Boolean {
+        logKey(e)
         val confirm = e.keyCode == KeyEvent.KEYCODE_DPAD_CENTER || e.keyCode == KeyEvent.KEYCODE_ENTER ||
             e.keyCode == KeyEvent.KEYCODE_NUMPAD_ENTER
         remoteKey(e)?.let { return it }
@@ -2167,8 +2321,23 @@ class MainActivity : Activity() {
         // The PIN boxes and the city search box use them themselves.
         if (settingsScrim.visibility == View.VISIBLE && currentFocus !== pinBox && currentFocus !is EditText &&
             (e.keyCode == KeyEvent.KEYCODE_DPAD_LEFT || e.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT)
-        ) return true
+        ) {
+            // The backgrounds' grid (Settings → Background): Left and Right go along its lines, within the panel.
+            val at = bgTiles.indexOf(currentFocus)
+            if (at >= 0 && e.action == KeyEvent.ACTION_DOWN) {
+                val rtl = currentFocus!!.layoutDirection == View.LAYOUT_DIRECTION_RTL
+                val j = at + if ((e.keyCode == KeyEvent.KEYCODE_DPAD_LEFT) == rtl) 1 else -1
+                if (j / 3 == at / 3) bgTiles.getOrNull(j)?.requestFocus()
+            }
+            return true
+        }
         if (editing && editKey(e, confirm)) return true
+        if (::dash.isInitialized && e.action == KeyEvent.ACTION_DOWN && (confirm || e.keyCode in 19..22) &&
+            settingsScrim.visibility != View.VISIBLE && allApps.visibility != View.VISIBLE &&
+            currentFocus?.let { inDash(it) && it.isShown } != true) {
+            claimFocus(force = true)
+            if (currentFocus?.let(::inDash) == true) return true // this press only shows where focus is
+        }
         if (e.action == KeyEvent.ACTION_DOWN && settingsScrim.visibility != View.VISIBLE && allApps.visibility != View.VISIBLE) {
             if (e.keyCode in EDIT_KEYS) navigated = true
             currentFocus?.let { homeNav(it, e.keyCode) }?.let { it.requestFocus(); return true }
@@ -2503,6 +2672,7 @@ class MainActivity : Activity() {
         when {
             allApps.visibility == View.VISIBLE && tag != null -> gridMenu(v, tag)
             v.parent === appRow || v.parent === consoleRow -> appMenu(v)
+            (v.getTag(R.id.watchRow) as? Prog)?.pkg == OUSWIS_PKG -> Unit
             v.getTag(R.id.watchRow) is Prog -> watchMenu(v, v.getTag(R.id.watchRow) as Prog)
         }
     }
@@ -2683,7 +2853,9 @@ class MainActivity : Activity() {
     private fun rowLabel(key: String): String? {
         val row = key.substringBefore('/')
         val name = mapOf("watch" to getString(R.string.row_continue), "apps" to getString(R.string.row_apps), "consoles" to getString(R.string.row_consoles),
-            "nama" to "30nama", "youtube" to "YouTube", "spotify" to "Spotify")[row] ?: apps.firstOrNull { it.pkg == row }?.label ?: return null
+            "nama" to "30nama", "youtube" to "YouTube", "spotify" to "Spotify",
+            "o_movies" to getString(R.string.row_movies), "o_series" to getString(R.string.row_series),
+            "o_matches" to getString(R.string.row_matches), "o_prayer" to getString(R.string.row_prayer))[row] ?: apps.firstOrNull { it.pkg == row }?.label ?: return null
         return if (key == row) name else name + getString(R.string.sep) + key.substringAfter('/')
     }
 
@@ -2906,7 +3078,7 @@ class MainActivity : Activity() {
         if (hero.alpha == 1f && hero.drawable != null) findViewById<View>(R.id.wallpaper).visibility = View.INVISIBLE // under the art, see showArt
         homeFocusable(true)
         renderApps()
-        findViewById<View>(R.id.allAppsButton).requestFocus() // back where it was opened from
+        (findViewById<View>(R.id.dashMenu)?.takeIf { it.isShown } ?: findViewById<View>(R.id.allAppsButton)).requestFocus() // back where it was opened from
     }
 
     // ---------- screensaver ----------
@@ -3155,7 +3327,7 @@ class MainActivity : Activity() {
                 // confirm screen also get, through their own installer.
                 val apk = UpdateFile.file(this)
                 try {
-                    openStream("https://github.com/$REPO/releases/download/v$ver/Koolest.apk").use { input ->
+                    openStream("https://github.com/$REPO/releases/download/v$ver/$APK_NAME").use { input ->
                         apk.outputStream().use { input.copyTo(it) }
                     }
                 } catch (e: Exception) {
@@ -3172,7 +3344,7 @@ class MainActivity : Activity() {
                 installer.openSession(id).use { session ->
                     try {
                         apk.inputStream().use { input ->
-                            session.openWrite("Koolest.apk", 0, apk.length()).use { out ->
+                            session.openWrite(APK_NAME, 0, apk.length()).use { out ->
                                 input.copyTo(out)
                                 session.fsync(out)
                             }
@@ -3262,24 +3434,29 @@ class MainActivity : Activity() {
     private var npShown: Track? = null
 
     /** "g" Gregorian, "fa" Persian (Shamsi), or "both" in the top bar. */
-    private fun barDates() = prefs.getString("bar_dates", "g")!!
+    // OUSWIS adds "gh" (Gregorian and Hijri, the default) and "h" (Hijri only), in the Umm al-Qura calendar.
+    private fun barDates() = prefs.getString("bar_dates", "gh")!!
 
     private fun showDates() {
         val mode = barDates()
-        findViewById<View>(R.id.date).visibility = if (mode == "fa") View.GONE else View.VISIBLE
+        val alone = mode == "fa" || mode == "h"
+        val hijri = mode == "gh" || mode == "h"
+        findViewById<View>(R.id.date).visibility = if (alone) View.GONE else View.VISIBLE
         findViewById<TextView>(R.id.faDate).apply {
             visibility = if (mode == "g") View.GONE else View.VISIBLE
             if (mode == "g") return
             // On its own it takes the weekday; beside the other date, the day and month are enough.
-            val fa = android.icu.text.SimpleDateFormat(if (mode == "fa") "EEEE d MMMM" else "d MMMM",
+            val fa = if (hijri) android.icu.text.SimpleDateFormat(if (alone) "EEEE d MMMM y G" else "d MMMM y G",
+                android.icu.util.ULocale("${if (Locale.getDefault().language == "ar") "ar_SA" else "en"}@calendar=islamic-umalqura;numbers=latn")).format(java.util.Date())
+            else android.icu.text.SimpleDateFormat(if (mode == "fa") "EEEE d MMMM" else "d MMMM",
                 android.icu.util.ULocale("fa_IR@calendar=persian")).format(java.util.Date())
             // Beside the other date, the dot leads (on the side facing it: the right, when the screen runs right to
             // left) and the Persian is isolated so its own direction doesn't swap them round. A Persian screen gets the
             // Persian comma instead: beside Persian digits the dot reads as a zero ("۲۴ ·" looks like ۲۴۰).
-            text = if (mode == "both") "${if (rtl) "،" else "·"} \u2068$fa\u2069" else fa
-            textDirection = if (mode != "both") View.TEXT_DIRECTION_FIRST_STRONG else if (rtl) View.TEXT_DIRECTION_RTL else View.TEXT_DIRECTION_LTR
+            text = if (!alone) "${if (rtl) "،" else "·"} \u2068$fa\u2069" else fa
+            textDirection = if (alone) View.TEXT_DIRECTION_FIRST_STRONG else if (rtl) View.TEXT_DIRECTION_RTL else View.TEXT_DIRECTION_LTR
             // The comma hugs the date before it, as Persian punctuation does; the dot keeps its gap.
-            val gap = if (mode == "both" && rtl) 0 else dp(6)
+            val gap = if (!alone && rtl) 0 else dp(6)
             (layoutParams as ViewGroup.MarginLayoutParams).let { if (it.marginStart != gap) layoutParams = it.apply { marginStart = gap } }
         }
     }
@@ -3326,18 +3503,20 @@ class MainActivity : Activity() {
 
     private fun refreshWeather() {
         if (prefs.getString("weather", "off") == "off") return
-        if (System.currentTimeMillis() - prefs.getLong("wx_time", 0) < 25 * 60_000L && prefs.contains("wx_feel")) return
+        if (System.currentTimeMillis() - prefs.getLong("wx_time", 0) < 25 * 60_000L && prefs.contains("wx_hum")) return
         io.execute {
             try {
                 locate(prefs)
                 if (!prefs.contains("geo_lat")) return@execute
                 val now = getJson("https://api.open-meteo.com/v1/forecast?latitude=${prefs.getFloat("geo_lat", 0f)}" +
-                    "&longitude=${prefs.getFloat("geo_lon", 0f)}&current=temperature_2m,apparent_temperature,is_day,weather_code").getJSONObject("current")
+                    "&longitude=${prefs.getFloat("geo_lon", 0f)}&current=temperature_2m,apparent_temperature,is_day,weather_code,relative_humidity_2m,wind_speed_10m").getJSONObject("current")
                 prefs.edit()
                     .putFloat("wx_temp", now.getDouble("temperature_2m").toFloat())
                     .putFloat("wx_feel", now.getDouble("apparent_temperature").toFloat())
                     .putBoolean("wx_day", now.getInt("is_day") == 1)
                     .putInt("wx_code", now.getInt("weather_code"))
+                    .putInt("wx_hum", now.optInt("relative_humidity_2m", -1))
+                    .putFloat("wx_wind", now.optDouble("wind_speed_10m", -1.0).toFloat())
                     .putLong("wx_time", System.currentTimeMillis()).apply()
                 ui.post { showWeather() }
             } catch (e: Exception) {
@@ -3428,6 +3607,7 @@ class MainActivity : Activity() {
     }
 
     private fun showWeather() {
+        if (::dash.isInitialized) dashWeather()
         val view = findViewById<View>(R.id.weather)
         val unit = prefs.getString("weather", "off")
         if (unit == "off" || !prefs.contains("wx_temp")) {
@@ -3441,19 +3621,1738 @@ class MainActivity : Activity() {
         findViewById<TextView>(R.id.wxTemp).text = deg(prefs.getFloat("wx_temp", 0f)) // the icon says what the sky is doing
         findViewById<TextView>(R.id.wxDesc).text = listOfNotNull(
             if (prefs.contains("wx_feel")) getString(R.string.feels, deg(prefs.getFloat("wx_feel", 0f))) else null,
-            prefs.getString("geo_city", null),
+            cityName(prefs).takeIf { it.isNotEmpty() },
         ).joinToString(getString(R.string.sep))
         view.visibility = View.VISIBLE
     }
 
     private fun getJson(url: String) = JSONObject(openStream(url).use { it.readBytes().decodeToString() })
 
+    // ---------- OUSWIS Glass home ----------
+    // The home screen of OUSWIS Glass TV, laid out like the approved design on the 960 × 540 dp canvas: a top bar
+    // (logo, sections, clock and Hijri date), weather and prayer times on the left, the featured spot in the middle,
+    // today's matches on the right, a row of films and series, and the favourite apps along the bottom. Every part
+    // shows real data or says plainly why it's empty: Open-Meteo for the weather, Umm al-Qura times computed on the
+    // TV, ESPN's public football feed, and the person's own Xtream account. Koolest's settings, All apps, remote
+    // buttons, Home button service, screensaver and updates are all still there, opened from here.
+
+    private val ouswisIo = Executors.newFixedThreadPool(2)
+    /** What the viewer opens (a series' episodes): its own threads, never queued behind the long background work. */
+    private val watchIo = Executors.newFixedThreadPool(2)
+    private lateinit var dash: FrameLayout
+    private var motion: HomeMotion? = null
+    private var homePage: FrameLayout? = null
+    private var pageOff = 0
+    private var pageAnim: android.animation.ValueAnimator? = null
+    private fun isInside(v: View, group: View): Boolean {
+        var p: Any? = v
+        while (p is View) { if (p === group) return true; p = p.parent }
+        return false
+    }
+
+    /** The page glides (a quarter second) just enough to show the item in focus whole; nothing moves if it shows. */
+    private fun pageFollow(f: View) {
+        val page = homePage ?: return
+        var p: android.view.ViewParent? = f.parent
+        while (p != null && p !== page) p = p.parent
+        if (p == null || dash.height <= 0) return
+        val r = android.graphics.Rect()
+        f.getDrawingRect(r)
+        page.offsetDescendantRectToMyCoords(f, r)
+        val screen = dash.height
+        var off = pageOff
+        // the posters and the bottom bar: the page's foot, so a poster grown in focus and the bar both show whole
+        val low = findViewById<View>(R.id.dashRowScroll)?.let { isInside(f, it) } == true || findViewById<View>(R.id.dashDock)?.let { isInside(f, it) } == true
+        if (low) off = Int.MAX_VALUE
+        else {
+            if (r.top < off) off = r.top - dp(12)
+            if (r.bottom > off + screen) off = r.bottom - screen + dp(12)
+        }
+        off = off.coerceIn(0, maxOf(0, page.height - screen))
+        if (off == pageOff) return
+        val from = pageOff
+        pageOff = off
+        pageAnim?.cancel()
+        pageAnim = android.animation.ValueAnimator.ofInt(from, off).apply {
+            duration = 250
+            interpolator = EMPH
+            addUpdateListener { (page.layoutParams as FrameLayout.LayoutParams).topMargin = -(it.animatedValue as Int); page.requestLayout() }
+            start()
+        }
+    }
+    private var motionFocusHooked = false
+    private val motionAt = IntArray(2)
+    private var dashTab = "home" // home, movies, series, sport
+    private var heroAt = 0
+    private var dockKey: String? = null
+    private var rowShown: String? = null
+    @Volatile private var xFetching = false // this screen's own films-and-series fetch is running
+    private val navPills = LinkedHashMap<String, TextView>()
+
+    private fun xtream(): XtreamAccount? {
+        val server = prefs.getString("x_server", null)?.takeIf { it.isNotBlank() } ?: return null
+        return XtreamAccount(server, prefs.getString("x_user", "")!!, prefs.getString("x_pass", "")!!)
+    }
+
+    /** Every minute while the home screen shows: the clock's Hijri date, the prayer card, and any data that's due. */
+    private val ouswisTick = object : Runnable {
+        override fun run() {
+            dashDate()
+            dashPrayer()
+            refreshOuswis(force = false)
+            ChannelHints.refreshIfStale(this@MainActivity) // returns at once unless due: every 2 minutes while a match is on
+            ui.postDelayed(this, 60_000L)
+        }
+    }
+
+    /** The featured spot turns to the next title every 9 s while focus isn't on it. */
+    private val heroTick = object : Runnable {
+        override fun run() {
+            val inHero = currentFocus?.let { f -> generateSequence(f) { it.parent as? View }.any { it.id == R.id.dashHero } } == true
+            // Turns only once the spot shows the current list (a list just arrived starts at its first title).
+            val items = heroItems()
+            if (!inHero && items.size > 1 && heroIds == items.joinToString(",") { it.id + it.series }) heroTurn(1, items.size)
+            ui.postDelayed(this, 9_000L)
+        }
+    }
+
+    /** Matches every 10 minutes (5 while one is live), Xtream every 6 hours, or now when [force]d. */
+    private fun refreshOuswis(force: Boolean) {
+        val now = System.currentTimeMillis()
+        val live = OUSWIS_MATCHES.any { it.state == "in" }
+        if (force || now - OUSWIS_MATCHES_AT > (if (live) 5 else 10) * 60_000L) {
+            OUSWIS_MATCHES_AT = now
+            if (OUSWIS_MATCH_STATE != "ok") OUSWIS_MATCH_STATE = "loading"
+            dashMatches()
+            ChannelHints.refreshIfStale(this) // the Arabic sites: each match's channel, and the teams' Arabic names
+            val arabic = Locale.getDefault().language == "ar"
+            ouswisIo.execute {
+                val list = try { Matches.load(arabic) } catch (e: Throwable) { Matches.lastError = e.toString().take(80); null }
+                android.util.Log.i("OUSWIS", "matches: ${list?.size ?: "failed"} ${Matches.lastError}")
+                if (list != null) { OUSWIS_ESPN = list; OUSWIS_MATCHES = pickMatches(list); OUSWIS_MATCH_STATE = "ok"; resolveMatchChannels() }
+                else if (SiteMatches.matches(ChannelHints.yallaRows()).isNotEmpty()) { OUSWIS_MATCHES = pickMatches(emptyList()); OUSWIS_MATCH_STATE = "ok" }
+                else if (OUSWIS_MATCH_STATE != "ok") { OUSWIS_MATCH_STATE = "error"; OUSWIS_MATCHES_AT = now - 8 * 60_000L } // again in 2 minutes
+                ui.post { dashMatches(); if (dashTab == "sport") dashRow() }
+            }
+        }
+        val acc = xtream()
+        if (acc == null) {
+            OUSWIS_MOVIES = emptyList(); OUSWIS_SERIES = emptyList(); OUSWIS_X_STATE = "none"
+            dashHero(); dashRow()
+        } else if (force || now - OUSWIS_X_AT > 6 * 3600_000L || (OUSWIS_X_STATE == "loading" && !xFetching)) {
+            // "loading" with no fetch of this screen's own: the screen that started it was closed (the TV going off
+            // and on, or the box changing its display mode, rebuilds the home), its fetch was stopped or its result
+            // went to the old screen, and the state stayed "loading" for six hours. Fetch again.
+            OUSWIS_X_AT = now
+            // the last lists this box received show at once (after a restart or the TV waking): no «loading» while
+            // the subscription answers; the fresh lists replace them when they come
+            if (OUSWIS_MOVIES.isEmpty() && OUSWIS_SERIES.isEmpty()) loadXCache(acc)
+            OUSWIS_X_STATE = if (OUSWIS_MOVIES.isNotEmpty() || OUSWIS_SERIES.isNotEmpty()) "ok" else "loading"
+            xFetching = true
+            dashHero(); dashRow()
+            ouswisIo.execute {
+                var error: Throwable? = null
+                // the newest additions and as many works drawn from the whole subscription, a new draw at every refresh
+                // (Arabic first), so the featured spot and the row change from day to day
+                val seed = System.currentTimeMillis()
+                val movies = try { Xtream.newest(acc, series = false, limit = 15, random = 15, seed = seed) } catch (e: Throwable) { error = e; null }
+                val series = try { Xtream.newest(acc, series = true, limit = 15, random = 15, seed = seed + 1) } catch (e: Throwable) { error = error ?: e; null }
+                movies?.let { OUSWIS_MOVIES = it }
+                series?.let { OUSWIS_SERIES = it }
+                val cached = OUSWIS_MOVIES.isNotEmpty() || OUSWIS_SERIES.isNotEmpty()
+                OUSWIS_X_STATE = if (movies == null && series == null && !cached) "error" else "ok"
+                if (movies != null || series != null) saveXCache(acc)
+                OUSWIS_X_ERROR = error?.let { it.javaClass.simpleName + (it.message?.let { m -> ": " + m.take(80) } ?: "") }.orEmpty()
+                if (movies == null && series == null) OUSWIS_X_AT = now - 6 * 3600_000L + 5 * 60_000L // again in 5 minutes (the kept lists show meanwhile)
+                android.util.Log.i("OUSWIS", "xtream: ${OUSWIS_MOVIES.size} films, ${OUSWIS_SERIES.size} series, $OUSWIS_X_STATE $OUSWIS_X_ERROR")
+                // Show the films and series now: the live channels below can take minutes (or wait on the
+                // matches' lock), and the featured spot and the row stayed on "loading" all that time.
+                xFetching = false
+                ui.post { dashHero(); dashRow() }
+                // The live sports channels and their guides, so a match opens its channel at once.
+                if (OUSWIS_X_STATE == "ok") try { LiveTv.load(acc); LiveTv.save(liveFile, acc); resolveMatchChannels() } catch (e: Throwable) { android.util.Log.w("OUSWIS", "live: $e") }
+                // then the sports channels' guides (which match each plays now), and the matches' channels again with them
+                if (OUSWIS_X_STATE == "ok") try { LiveTv.scan(acc); resolveMatchChannels() } catch (e: Throwable) { android.util.Log.w("OUSWIS", "guides: $e") }
+            }
+        } else {
+            dashHero(); dashRow() // a fetch that ended while another screen was showing: show its result here (both skip unchanged rebuilds)
+        }
+        // The weather (and prayer times) need a place: the IP's, or the city picked in settings.
+        if (!prefs.contains("weather")) prefs.edit().putString("weather", "c").apply()
+        refreshWeather()
+        if (!prefs.contains("geo_lat")) io.execute {
+            try { locate(prefs) } catch (e: Exception) { }
+            ui.post { dashPrayer(); dashWeather() }
+        }
+    }
+
+    // ----- building blocks -----
+
+    private val dashBold by lazy { try { resources.getFont(R.font.vazirmatn_bold) } catch (e: Exception) { android.graphics.Typeface.DEFAULT_BOLD } }
+    private val dashMedium by lazy { try { resources.getFont(R.font.vazirmatn_medium) } catch (e: Exception) { android.graphics.Typeface.DEFAULT } }
+    private val dashRegular by lazy { try { resources.getFont(R.font.vazirmatn_regular) } catch (e: Exception) { android.graphics.Typeface.DEFAULT } }
+
+    private fun at(x: Int, y: Int, w: Int, h: Int) = FrameLayout.LayoutParams(dp(w), dp(h)).apply { leftMargin = dp(x); topMargin = dp(y) }
+
+    /** The design's pixels on a 1920 × 1080 screen, scaled to this screen (the viewer gives the home's sizes in them). */
+    private fun px(v: Int) = Math.round(v * maxOf(resources.displayMetrics.widthPixels, resources.displayMetrics.heightPixels) / 1920f)
+    private fun atPx(x: Int, y: Int, w: Int, h: Int) = FrameLayout.LayoutParams(px(w), px(h)).apply { leftMargin = px(x); topMargin = px(y) }
+
+    private fun txt(text: String, sp: Float, bold: Boolean = false, alpha: Float = 1f, lines: Int = 1) = TextView(this).apply {
+        this.text = text
+        textSize = sp
+        typeface = if (bold) dashMedium else dashRegular // the design's lighter, finer type
+        setTextColor(Color.WHITE)
+        this.alpha = alpha
+        maxLines = lines
+        ellipsize = TextUtils.TruncateAt.END
+        includeFontPadding = false
+    }
+
+    /** Frosted-looking glass: a violet-to-blue tint, a light top edge, a hairline border. */
+    private fun glassBg(radius: Int, strong: Boolean = false) = GradientDrawable(GradientDrawable.Orientation.TL_BR,
+        if (strong) intArrayOf(0x8C3B2A9A.toInt(), 0x80203A8C.toInt()) else intArrayOf(0x592A1F6E, 0x4D17285E)).apply {
+        cornerRadius = dp(radius).toFloat()
+        setStroke(dp(1), 0x3DFFFFFF)
+    }
+
+    /** The design's gold button. */
+    private fun goldPill(radius: Int) = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(0xFFF6D58E.toInt(), 0xFFD4A64A.toInt())).apply {
+        cornerRadius = dp(radius).toFloat()
+    }
+
+    /** The design's glass: a dark blue pane with a thin golden rim. */
+    private fun goldGlass(radius: Int): android.graphics.drawable.Drawable = frame(radius)
+
+    /**
+     * The design's own glass frame (the picture the viewer gave, as a nine-patch: its corners and gold edge keep their
+     * size, the middle stretches): its glass filled, or with a clear middle (ring) over a picture. Small corners for
+     * small things (posters, the Watch now pill).
+     */
+    private fun frame(radius: Int, ring: Boolean = false): android.graphics.drawable.Drawable = object : android.graphics.drawable.DrawableWrapper(getDrawable(
+        if (radius >= 14) (if (ring) R.drawable.frame_card_ring else R.drawable.frame_card)
+        else (if (ring) R.drawable.frame_small_ring else R.drawable.frame_small))!!.mutate()) {
+        // the picture's own size is no minimum: a small pill or a bar keeps the size it is laid out at
+        override fun getIntrinsicWidth() = -1
+        override fun getIntrinsicHeight() = -1
+    }
+
+    /** A card's glass: the design's frame, and across it the design's slanting band of golden light. */
+    private fun cardGlass(): android.graphics.drawable.Drawable = LayerDrawable(arrayOf(
+        frame(16),
+        GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(0x00F3D08A, 0x00F3D08A, 0x30F3D08A, 0x0AF3D08A, 0x00F3D08A)).apply { cornerRadius = dp(10).toFloat() },
+    )).apply { setLayerInset(1, dp(4), dp(4), dp(4), dp(4)) }
+
+    private fun pillBg(radius: Int, on: Boolean) = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
+        if (on) intArrayOf(0xFF7C3AED.toInt(), 0xFF4F46E5.toInt()) else intArrayOf(0x00000000, 0x00000000)).apply {
+        cornerRadius = dp(radius).toFloat()
+    }
+
+    /**
+     * The focus frame on every OUSWIS item, gold as on the design: a 5 dp gold ring with a 2 dp white line inside, and
+     * a lift. The white line reads on any picture, and the remote test looks for it on screen.
+     */
+    private fun glow(v: View, radius: Int, lift: Float = 1.08f, rise: Int = 0, ring: Int = 0xFFE8C26A.toInt(), edge: Int = 5, onFocus: ((Boolean) -> Unit)? = null) {
+        v.isFocusable = true
+        val r = dp(radius).toFloat()
+        val frameRing = LayerDrawable(arrayOf(
+            GradientDrawable().apply { cornerRadius = r; setStroke(dp(edge), ring) }, // the design's gold frame
+            GradientDrawable().apply { cornerRadius = (r - dp(edge - 2)).coerceAtLeast(0f); setStroke(dp(2), Color.WHITE) },
+        )).apply { setLayerInset(1, dp(edge - 2), dp(edge - 2), dp(edge - 2), dp(edge - 2)); alpha = 0 }
+        v.foreground = frameRing
+        v.setOnFocusChangeListener { _, f ->
+            onFocus?.invoke(f)
+            frameRing.alpha = if (f) 255 else 0
+            v.invalidate()
+            v.animate().scaleX(if (f) lift else 1f).scaleY(if (f) lift else 1f).translationZ(if (f) dp(if (rise > 0) 14 else 8).toFloat() else 0f)
+                .translationY(if (f) -dp(rise).toFloat() else 0f)
+                .setDuration(160).setInterpolator(EMPH).start()
+        }
+    }
+
+    /** The home's gentle movements (Settings → Motion). On by default; off, everything stands still. */
+    private val motionOn get() = prefs.getBoolean("home_motion", true)
+
+    /** A soft, slow breathing of [v]'s background (a reminder, never a flash); stops when the view goes away. */
+    private fun pulse(v: View) {
+        if (!motionOn) return
+        val bg = v.background ?: return
+        val a = android.animation.ValueAnimator.ofInt(255, 110).apply {
+            duration = 1400
+            repeatMode = android.animation.ValueAnimator.REVERSE
+            repeatCount = android.animation.ValueAnimator.INFINITE
+            addUpdateListener { bg.alpha = it.animatedValue as Int }
+        }
+        v.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(x: View) { if (!a.isStarted) a.start() }
+            override fun onViewDetachedFromWindow(x: View) = a.cancel()
+        })
+        if (v.isAttachedToWindow) a.start()
+    }
+
+    /** A white soft-edged rounded box, drawn once small (scaled up, it stays soft): tinted, the featured spot's glow. */
+    private fun softGlow(w: Int, h: Int, blur: Float): Bitmap {
+        val b = Bitmap.createBitmap(maxOf(w, 8), maxOf(h, 8), Bitmap.Config.ALPHA_8)
+        val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; maskFilter = android.graphics.BlurMaskFilter(blur, android.graphics.BlurMaskFilter.Blur.NORMAL) }
+        Canvas(b).drawRoundRect(blur * 1.4f, blur * 1.4f, b.width - blur * 1.4f, b.height - blur * 1.4f, blur, blur, p)
+        return b
+    }
+
+    /** The picture's liveliest colour (its most saturated tone among a few averaged patches), brightened for a glow. */
+    private fun liveTone(b: Bitmap): Int? = try {
+        val small = Bitmap.createScaledBitmap(b, 6, 4, true)
+        val hsv = FloatArray(3)
+        var best: FloatArray? = null
+        for (y in 0 until small.height) for (x in 0 until small.width) {
+            Color.colorToHSV(small.getPixel(x, y), hsv)
+            val score = hsv[1] * (0.4f + hsv[2])
+            if (hsv[2] > 0.15f && (best == null || score > best[1] * (0.4f + best[2]))) best = hsv.copyOf()
+        }
+        if (small !== b) small.recycle()
+        best?.let { Color.HSVToColor(floatArrayOf(it[0], (it[1] * 1.2f).coerceIn(0.45f, 0.95f), 1f)) }
+    } catch (e: Exception) { null }
+
+    /** The glow behind the featured spot takes [c], over most of a second when the motion is on. */
+    private fun heroGlowTo(c: Int) {
+        val g = dash.findViewWithTag<ImageView>("heroGlow") ?: return
+        val from = g.imageTintList?.defaultColor ?: HERO_GOLD
+        heroGlowAnim?.cancel()
+        if (!motionOn || from == c) { g.imageTintList = android.content.res.ColorStateList.valueOf(c); return }
+        heroGlowAnim = android.animation.ValueAnimator.ofArgb(from, c).apply {
+            duration = 900
+            addUpdateListener { g.imageTintList = android.content.res.ColorStateList.valueOf(it.animatedValue as Int) }
+            start()
+        }
+    }
+    private var heroGlowAnim: android.animation.ValueAnimator? = null
+
+    /**
+     * The weather icon floats up and down a few pixels, slowly (as the design's live icons); stops when it goes away.
+     * Moved inside its view (its image matrix), not the view itself, so the screen reads as still to accessibility.
+     */
+    private fun bob(v: ImageView) = bobImpl(v)
+
+    private fun xCacheFile() = java.io.File(filesDir, "xtream-lists.json")
+
+    /** The newest films and series as last received, kept for the next start (this subscription's only). */
+    private fun saveXCache(acc: XtreamAccount) { try {
+        fun arr(l: List<XItem>) = org.json.JSONArray().apply {
+            l.forEach { x -> put(org.json.JSONObject().put("i", x.id).put("n", x.name).put("p", x.image).put("r", x.rating).put("y", x.year)
+                .put("e", x.ext).put("t", x.time).put("b", x.backdrop).put("s", x.series)) }
+        }
+        xCacheFile().writeText(org.json.JSONObject().put("who", acc.server + "|" + acc.user).put("m", arr(OUSWIS_MOVIES)).put("s", arr(OUSWIS_SERIES)).toString())
+    } catch (e: Exception) { } }
+
+    private fun loadXCache(acc: XtreamAccount) { try {
+        val o = org.json.JSONObject(xCacheFile().readText())
+        if (o.optString("who") == acc.server + "|" + acc.user) {
+            fun list(a: org.json.JSONArray) = (0 until a.length()).map { k -> a.getJSONObject(k).let { j ->
+                XItem(j.getString("i"), j.getString("n"), j.optString("p"), j.optString("r"), j.optString("y"), j.optString("e"), "", j.optLong("t"), j.optString("b"), j.optBoolean("s"))
+            } }
+            OUSWIS_MOVIES = list(o.getJSONArray("m")); OUSWIS_SERIES = list(o.getJSONArray("s"))
+            android.util.Log.i("OUSWIS", "xtream: ${OUSWIS_MOVIES.size} films, ${OUSWIS_SERIES.size} series from the last time")
+        }
+    } catch (e: Exception) { } }
+
+    private fun bobImpl(v: ImageView) {
+        if (!motionOn) return
+        val m = android.graphics.Matrix()
+        val src = android.graphics.RectF(); val dst = android.graphics.RectF()
+        val a = android.animation.ValueAnimator.ofFloat(dp(2).toFloat(), -dp(3).toFloat()).apply {
+            duration = 2600
+            repeatMode = android.animation.ValueAnimator.REVERSE
+            repeatCount = android.animation.ValueAnimator.INFINITE
+            interpolator = android.view.animation.AccelerateDecelerateInterpolator()
+            addUpdateListener {
+                val d = v.drawable ?: return@addUpdateListener
+                if (v.width <= 0) return@addUpdateListener
+                src.set(0f, 0f, d.intrinsicWidth.toFloat(), d.intrinsicHeight.toFloat())
+                dst.set(0f, 0f, v.width.toFloat(), v.height.toFloat())
+                m.setRectToRect(src, dst, android.graphics.Matrix.ScaleToFit.CENTER)
+                m.postTranslate(0f, it.animatedValue as Float)
+                v.scaleType = ImageView.ScaleType.MATRIX
+                v.imageMatrix = m
+            }
+        }
+        v.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(x: View) { if (!a.isStarted) a.start() }
+            override fun onViewDetachedFromWindow(x: View) = a.cancel()
+        })
+        if (v.isAttachedToWindow) a.start()
+    }
+
+    private fun clip(v: View, radius: Int) {
+        v.outlineProvider = object : android.view.ViewOutlineProvider() {
+            override fun getOutline(view: View, o: android.graphics.Outline) = o.setRoundRect(0, 0, view.width, view.height, dp(radius).toFloat())
+        }
+        v.clipToOutline = true
+    }
+
+    /** A logo or poster off the network, at [px] wide, with its transparency kept (club badges). */
+    private fun loadArgb(img: ImageView, url: String, px: Int) {
+        if (url.isEmpty()) return
+        img.tag = url
+        posterIo.execute {
+            val b = try { decode(url, px, Bitmap.Config.ARGB_8888) } catch (e: Exception) { null }
+            ui.post { if (img.tag == url && b != null) img.setImageBitmap(b) }
+        }
+    }
+
+    // ----- the screen -----
+
+    private fun buildDash() {
+        val content = findViewById<FrameLayout>(R.id.content)
+        // Koolest's own home (rail, rows, top bar) stays built but hidden, and can never take the focus: a hidden view
+        // still accepts requestFocus, and Koolest's code asks for its buttons and rows in many places (closing a panel,
+        // a row loading), which left the remote driving something no one could see.
+        for (i in 0 until content.childCount) content.getChildAt(i).let {
+            it.visibility = View.GONE
+            it.isFocusable = false
+            (it as? ViewGroup)?.descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
+        }
+        dash = FrameLayout(this).apply {
+            layoutDirection = View.LAYOUT_DIRECTION_LTR // placed as on the design; the text inside is still Arabic
+            clipChildren = false
+            clipToPadding = false
+        }
+        content.addView(dash, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        HomeBackdrop.home = dash
+        // Koolest's full-screen art layer stays off here: posters (with their own lettering) showed behind the top bar.
+        hero.visibility = View.GONE
+        // The viewer's chosen picture, fixed behind the whole home (silk waves of blue, gold and red): kept as it was
+        // given (1376 × 768, almost exactly the screen's 16:9), scaled to fill the screen without stretching; at most a
+        // few pixels at its sides fall outside. Nothing else (posters, changing pictures) is drawn behind the home.
+        val homeBg = ImageView(this).apply {
+            setImageResource(HOME_BGS[homeBgIndex()])
+            scaleType = ImageView.ScaleType.CENTER_CROP
+        }
+        homeBgView = homeBg
+        android.util.Log.i("OUSWIS", "home bg shown: ${homeBgIndex()}")
+        dash.setBackgroundColor(0xFF070F24.toInt())
+        dash.addView(homeBg, 0, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        // Everything else is on a page taller than the screen (the design's sizes don't fit one 1080p screen): the
+        // top (logo, clock, the cards, the featured spot) shows at first; going down to the posters and the bar, the
+        // page glides up just enough to show the item in focus, and back down going up.
+        val page = FrameLayout(this).apply { clipChildren = false; clipToPadding = false }
+        dash.addView(page, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT)) // all on one screen, as the design
+        homePage = page; pageOff = 0
+        // Its slow drift and its depth as the focus moves (Settings → Look → Motion); still while the panel is open.
+        motion?.setOn(false)
+        motion = HomeMotion(homeBg, resources.displayMetrics.density) { settingsScrim.visibility == View.VISIBLE }.also { it.setOn(motionOn) }
+        if (!motionFocusHooked) {
+            motionFocusHooked = true
+            window.decorView.viewTreeObserver.addOnGlobalFocusChangeListener { _, f ->
+                if (f == null || !::dash.isInitialized || settingsScrim.visibility == View.VISIBLE) return@addOnGlobalFocusChangeListener
+                pageFollow(f)
+                f.getLocationInWindow(motionAt)
+                motion?.focusAt(motionAt[0] + f.width / 2f, motionAt[1] + f.height / 2f, dash.width, dash.height)
+            }
+        }
+
+        // The top bar, as the design: the name on the left, the date in the middle, the clock large on the right, all
+        // clear of the screen's edges.
+        page.addView(FrameLayout(this).apply {
+            layoutDirection = View.LAYOUT_DIRECTION_LTR
+            // the gold play mark before the name, as the design
+            addView(ImageView(this@MainActivity).apply { setImageResource(R.drawable.ic_logo_gold) },
+                FrameLayout.LayoutParams(px(46), px(46), Gravity.LEFT or Gravity.CENTER_VERTICAL).apply { leftMargin = px(90) })
+            addView(txt("", 21f, bold = true).apply {
+                text = android.text.SpannableString("OUSWIS Glass TV").apply {
+                    setSpan(android.text.style.StyleSpan(android.graphics.Typeface.NORMAL), 7, 15, 0)
+                }
+                setTextColor(0xFFF3D9A4.toInt())
+                textDirection = View.TEXT_DIRECTION_LTR
+                setShadowLayer(dp(6).toFloat(), 0f, dp(2).toFloat(), 0x88000000.toInt())
+            }, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.LEFT or Gravity.CENTER_VERTICAL).apply { leftMargin = px(148) })
+            addView(txt("", 12.5f, alpha = 0.95f).apply { id = R.id.dashDate; gravity = Gravity.CENTER; setTextColor(0xFFF3D9A4.toInt()) },
+                FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.CENTER))
+            addView(LinearLayout(this@MainActivity).apply {
+                id = R.id.dashClock
+                gravity = Gravity.BOTTOM
+                layoutDirection = View.LAYOUT_DIRECTION_LTR
+                // Wi-Fi before the clock (dim while the TV has no network)
+                addView(ImageView(context).apply {
+                    tag = "dashNet"; scaleType = ImageView.ScaleType.FIT_CENTER
+                    imageTintList = android.content.res.ColorStateList.valueOf(0xFFF6E7C1.toInt())
+                    setImageResource(R.drawable.rail_wifi)
+                },
+                    LinearLayout.LayoutParams(px(44), px(44)).apply { rightMargin = px(22); bottomMargin = px(10) })
+                addView(TextView(context).apply {
+                    tag = "clockTime"
+                    textSize = 38f; typeface = dashRegular; setTextColor(0xFFF6E7C1.toInt()); includeFontPadding = false
+                    setShadowLayer(dp(8).toFloat(), 0f, dp(2).toFloat(), 0x88000000.toInt())
+                })
+                addView(TextView(context).apply {
+                    tag = "clockAmPm"
+                    textSize = 14f; typeface = dashRegular; setTextColor(0xFFF6E7C1.toInt()); alpha = 0.9f
+                    setPadding(dp(5), 0, 0, dp(4))
+                })
+            }, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.RIGHT or Gravity.CENTER_VERTICAL).apply { rightMargin = px(80) })
+        }, atPx(0, 0, 1920, 130)) // the header, 0–130: the mark from 90, the clock up to 1840
+
+        // The sections, small in the top corner (the design leaves the centre to the clock); the build under them.
+        val nav = LinearLayout(this).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            background = glassBg(16)
+            setPadding(dp(3), 0, dp(3), 0)
+        }
+        listOf("home" to R.string.dash_home, "movies" to R.string.dash_movies, "series" to R.string.dash_series,
+            "sport" to R.string.dash_sport, "apps" to R.string.row_apps, "settings" to R.string.cd_settings).forEach { (key, name) ->
+            val pill = txt(getString(name), 10.5f, bold = true).apply {
+                gravity = Gravity.CENTER
+                setPadding(dp(9), 0, dp(9), 0)
+                setOnClickListener {
+                    when (key) {
+                        "apps" -> openAllApps()
+                        "settings" -> unlock { openLauncherSettings() }
+                        else -> setTab(key)
+                    }
+                }
+            }
+            pill.id = mapOf("home" to R.id.dashNavHome, "movies" to R.id.dashNavMovies, "series" to R.id.dashNavSeries,
+                "sport" to R.id.dashNavSport, "apps" to R.id.dashNavApps, "settings" to R.id.dashNavSettings).getValue(key)
+            glow(pill, 13, 1.04f)
+            navPills[key] = pill
+            nav.addView(pill, LinearLayout.LayoutParams(WRAP_CONTENT, dp(26)).apply { setMargins(dp(1), 0, dp(1), 0) })
+        }
+        // (as on the design, no section bar on the home: the OUSWIS tile, first in the bottom bar, opens the sections)
+        // (the build, the last button and the focus are no longer on the home: Settings → OUSWIS has the build and the buttons)
+
+        // The glass cards: weather, the day's prayers, the matches (live and coming, with their channel).
+        page.addView(LinearLayout(this).apply {
+            id = R.id.dashWeather
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            background = cardGlass()
+            clip(this, 11)
+            glow(this, 11, 1.03f)
+            setOnClickListener { unlock { showPanel(); pickCity() } }
+        }, atPx(185, 155, 495, 280))
+        page.addView(FrameLayout(this).apply {
+            id = R.id.dashPrayer
+            background = cardGlass()
+            clip(this, 11)
+            glow(this, 11, 1.03f)
+            setOnClickListener { prayerPage() }
+        }, atPx(725, 155, 495, 280))
+        page.addView(LinearLayout(this).apply {
+            id = R.id.dashMatches
+            orientation = LinearLayout.VERTICAL
+            background = cardGlass()
+            clip(this, 11)
+            setPadding(dp(8), 0, dp(8), dp(2))
+        }, atPx(1265, 155, 495, 280))
+
+        // The large featured spot: the newest films and series of the subscription, by their Arabic name.
+        // as on the design, the titles before and after it peek in at its sides
+        // (no titles peeking at the sides: one title's card, as the design)
+        // A soft light behind the featured spot, in the colour of the picture it shows (gold while the motion is off).
+        page.addView(ImageView(this).apply {
+            tag = "heroGlow"
+            scaleType = ImageView.ScaleType.FIT_XY
+            setImageBitmap(softGlow(px(1615) / 4, px(265) / 4, px(24) / 4f))
+            imageTintList = android.content.res.ColorStateList.valueOf(HERO_GOLD)
+            alpha = 0.75f
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }, atPx(165, 445, 1615, 265))
+        page.addView(FrameLayout(this).apply {
+            id = R.id.dashHero
+            background = getDrawable(R.drawable.hero_frame) // the viewer's wide glass frame, its gold edge glowing
+            foreground = getDrawable(R.drawable.hero_frame_ring) // the same edge over the title's picture
+            clipChildren = true
+            // a sliding title never shows outside the card (its own bounds clip it, frame and glow included)
+            outlineProvider = object : android.view.ViewOutlineProvider() {
+                override fun getOutline(v: View, o: android.graphics.Outline) = o.setRect(0, 0, v.width, v.height)
+            }
+            clipToOutline = true
+        }, atPx(185, 465, 1575, 225))
+
+        // The posters: the one in focus grows and shows «مشاهدة الآن».
+        page.addView(txt("", 11.5f, bold = true).apply { id = R.id.dashRowTitle; visibility = View.GONE }, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
+        page.addView(android.widget.HorizontalScrollView(this).apply {
+            id = R.id.dashRowScroll
+            isFocusable = false // only its cards are; an empty row is skipped
+            isHorizontalScrollBarEnabled = false
+            clipToPadding = false
+            clipChildren = false
+            setPadding(0, 0, 0, 0)
+            // from the right in Arabic, under the featured spot's text
+            layoutDirection = View.LAYOUT_DIRECTION_LOCALE
+            addView(LinearLayout(context).apply { id = R.id.dashRow; clipChildren = false; clipToPadding = false; gravity = Gravity.CENTER_VERTICAL })
+        }, atPx(155, 695, 1610, 240)) // the posters 729–901, the one in focus 696–934 (clear of the bar at 945)
+        page.addView(txt("", 13f, alpha = 0.8f, lines = 2).apply { id = R.id.dashRowEmpty; gravity = Gravity.CENTER; visibility = View.GONE }, atPx(155, 775, 1610, 80))
+
+        // Bottom: the favourite apps, large icons, and Add.
+        page.addView(FrameLayout(this).apply {
+            id = R.id.dashDock
+            background = goldGlass(20)
+            setPadding(dp(8), 0, dp(8), 0)
+            clipChildren = false
+            // the tiles in a row that slides when the apps' wide banners don't all fit, centred when they do
+            addView(android.widget.HorizontalScrollView(context).apply {
+                isHorizontalScrollBarEnabled = false
+                isFillViewport = true
+                clipChildren = false; clipToPadding = false
+                isFocusable = false
+                layoutDirection = View.LAYOUT_DIRECTION_LTR
+                addView(LinearLayout(context).apply {
+                    id = R.id.dashDockRow
+                    gravity = Gravity.CENTER
+                    clipChildren = false; clipToPadding = false
+                    layoutDirection = View.LAYOUT_DIRECTION_LTR
+                }, FrameLayout.LayoutParams(WRAP_CONTENT, MATCH_PARENT))
+            }, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        }, FrameLayout.LayoutParams(px(1130), px(110)).apply { gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL; topMargin = px(945) }) // 395–1525 × 945–1055
+
+        setTab("home", focus = false)
+        ui.removeCallbacks(clockTick); ui.post(clockTick)
+        showBuild()
+        dashDate(); dashWeather(); dashPrayer(); dashHero(); dashMatches(); dashDock(); showNet(lastNet)
+    }
+
+    // ----- key log: what the remote actually sends to this app (Settings → OUSWIS → Last buttons received) -----
+
+    private val keyFile by lazy { java.io.File(filesDir, "keys.log") }
+    private val keyStamp = java.text.SimpleDateFormat("HH:mm:ss", Locale.US)
+
+    private fun viewName(v: View?): String = when {
+        v == null -> "none"
+        v.id != View.NO_ID -> try { resources.getResourceEntryName(v.id) } catch (e: Exception) { v.javaClass.simpleName }
+        else -> v.javaClass.simpleName + (v.contentDescription?.let { " \"" + it.toString().take(20) + "\"" } ?: "")
+    }
+
+    /** One line in the key log file (newest last; trimmed to the last 400 lines) and in the system log. */
+    private fun keyLogLine(text: String) {
+        val line = keyStamp.format(java.util.Date()) + "  " + text
+        android.util.Log.i("OUSWIS-KEY", line)
+        io.execute {
+            try {
+                keyFile.appendText(line + "\n")
+                if (keyFile.length() > 64_000) keyFile.writeText(keyFile.readLines().takeLast(400).joinToString("\n", postfix = "\n"))
+            } catch (e: Exception) { }
+        }
+    }
+
+    private fun logKey(e: KeyEvent) {
+        if (e.action == KeyEvent.ACTION_DOWN && e.repeatCount > 0) return // a held key: its first press is enough
+        val name = KeyEvent.keyCodeToString(e.keyCode).removePrefix("KEYCODE_")
+        keyLogLine("${if (e.action == KeyEvent.ACTION_DOWN) "down" else "up  "} ${e.keyCode} $name scan=${e.scanCode} device=${e.deviceId} focus=${viewName(currentFocus)}")
+        if (e.action == KeyEvent.ACTION_DOWN && ::dash.isInitialized) {
+            lastKey = "$name (${e.keyCode})"
+            showBuild()
+        }
+    }
+
+    private var lastKey = ""
+
+    /** Version and the last button received, under the logo: which build is installed, and whether keys arrive. */
+    private fun showBuild() {
+        val info = packageManager.getPackageInfo(packageName, 0)
+        findViewById<TextView>(R.id.dashBuild)?.text = getString(R.string.dash_build, info.versionName, info.longVersionCode.toString()) +
+            if (lastKey.isEmpty()) "" else "   ·   " + getString(R.string.dash_last_key, lastKey) + "   ·   " +
+                getString(R.string.dash_focus, viewName(currentFocus)) + if (window.decorView.isInTouchMode) "  (touch)" else ""
+    }
+
+    /** Settings → OUSWIS → Last buttons received: the newest 60 lines of the key log. */
+    private fun keysPage() {
+        io.execute {
+            val lines = try { if (keyFile.exists()) keyFile.readLines().filter { it.isNotBlank() }.takeLast(60).reversed() else emptyList() } catch (e: Exception) { emptyList() }
+            ui.post {
+                if (settingsScrim.visibility != View.VISIBLE) return@post
+                showPage(getString(R.string.keys_received), listOf(page(getString(R.string.keys_clear)) {
+                    io.execute { try { keyFile.delete() } catch (e: Exception) { } }
+                    renderSettings(KEYS_ROW)
+                }) + (if (lines.isEmpty()) listOf(page(getString(R.string.keys_none)) {}) else lines.map { l ->
+                    page(l.substringAfter("  ").substringBefore(" focus="), l.substringBefore("  ") + (l.substringAfter(" focus=", "").takeIf { it.isNotEmpty() }?.let { "  ·  $it" } ?: "")) {}
+                }), back = { renderSettings(KEYS_ROW) })
+            }
+        }
+    }
+
+    private fun inDash(v: View): Boolean = ::dash.isInitialized && generateSequence(v) { it.parent as? View }.any { it === dash }
+
+    /** Gives the home's first item focus unless an overlay is open or focus is already somewhere on the home. */
+    private fun claimFocus(force: Boolean = false) {
+        if (!::dash.isInitialized || settingsScrim.visibility == View.VISIBLE || allApps.visibility == View.VISIBLE) return
+        if (!force && currentFocus?.let(::inDash) == true) return
+        val target = dashHome()
+        // In touch mode (some boxes start in it) a plain requestFocus is refused: ask for it as a key press would.
+        val took = target != null && (target.requestFocus() || run { target.isFocusableInTouchMode = true; target.requestFocus() })
+        android.util.Log.i("OUSWIS", "focus: ${if (took) resources.getResourceEntryName(target!!.id) else "refused"} (was $currentFocus)")
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        keyLogLine("window focus: $hasFocus")
+        if (hasFocus && ::dash.isInitialized) dash.post { claimFocus() }
+    }
+
+    private fun setTab(tab: String, focus: Boolean = true) {
+        dashTab = tab
+        for ((k, v) in navPills) v.background = if (k == tab) GradientDrawable().apply { cornerRadius = dp(13).toFloat(); setColor(0x33E8C26A); setStroke(dp(2), 0xFFE8C26A.toInt()) } else null
+        dashRow()
+        if (focus) firstDashItem()?.requestFocus()
+    }
+
+    private fun firstDashItem(): View? = findViewById<LinearLayout>(R.id.dashRow)?.getChildAt(0)
+
+    /** Where focus starts and where Back and Home return: the featured spot's play button, else the Home section. */
+    private fun dashHome(): View? = findViewById<View>(R.id.dashPlay)?.takeIf { it.isShown }
+        ?: firstDashItem()?.takeIf { it.isShown && it.isFocusable }
+        ?: findViewById<View>(R.id.dashWeather)?.takeIf { it.isShown } // high on the screen, so every arrow has somewhere to go
+        ?: findViewById(R.id.dashMenu)
+
+    private val clockTick = object : Runnable {
+        override fun run() {
+            dashClock()
+            ui.postDelayed(this, 60_000L - System.currentTimeMillis() % 60_000L + 50)
+        }
+    }
+
+    /** The large clock: "3:50" and «م» (or "15:50" on a 24-hour TV), in Latin digits as on the design. */
+    private fun dashClock() {
+        if (!::dash.isInitialized) return
+        val now = java.time.LocalTime.now()
+        val h24 = android.text.format.DateFormat.is24HourFormat(this)
+        dash.findViewWithTag<TextView>("clockTime")?.text = now.format(java.time.format.DateTimeFormatter.ofPattern(if (h24) "HH:mm" else "h:mm", Locale.US))
+        dash.findViewWithTag<TextView>("clockAmPm")?.text = if (h24) "" else now.format(java.time.format.DateTimeFormatter.ofPattern("a", Locale.getDefault()))
+        dashDate()
+    }
+
+    /** The day by both calendars, as on the design: «الخميس ٣ ديسمبر ٢٠٢٦ · ١٢ جمادى الآخرة ١٤٤٨ هـ». */
+    private fun dashDate() {
+        val v = findViewById<TextView>(R.id.dashDate) ?: return
+        val arabic = Locale.getDefault().language == "ar"
+        val now = java.util.Date()
+        val loc = android.icu.util.ULocale(if (arabic) "ar_SA@numbers=latn" else "en")
+        val day = android.icu.text.SimpleDateFormat("EEEE", loc).format(now)
+        val greg = android.icu.text.SimpleDateFormat("d MMMM y", loc).format(now) + if (arabic) " م" else ""
+        val hijri = android.icu.text.SimpleDateFormat("d MMMM y G",
+            android.icu.util.ULocale("${if (arabic) "ar_SA" else "en"}@calendar=islamic-umalqura;numbers=latn")).format(now)
+        v.text = "$day $hijri / $greg" // as the design: «الجمعة 25 جمادى الآخرة 1448 هـ / 4 ديسمبر 2026 م»
+    }
+
+    /** The weather card: its title, the city, the sky's picture, the temperature large and the sky in words. */
+    private fun dashWeather() {
+        val card = findViewById<LinearLayout>(R.id.dashWeather) ?: return
+        card.removeAllViews()
+        card.addView(cardTitle(getString(R.string.weather)), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        if (!prefs.contains("wx_temp")) {
+            card.addView(txt(getString(R.string.dash_weather_empty), 11f, alpha = 0.8f, lines = 3).apply { gravity = Gravity.CENTER; setPadding(dp(10), dp(14), dp(10), 0) })
+            return
+        }
+        val code = prefs.getInt("wx_code", 0)
+        card.contentDescription = weatherWord(this, code)
+        // the city in the title («الطقس - جدة»), as the design
+        (card.getChildAt(0) as? ViewGroup)?.getChildAt(0)?.let { (it as? TextView)?.text = getString(R.string.weather) + " - " + cityName(prefs) }
+        // as the design: the sky's picture on the left, the temperature large, the sky in words and humidity and wind
+        // on the right
+        card.addView(LinearLayout(this).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            layoutDirection = View.LAYOUT_DIRECTION_LTR
+            addView(ImageView(context).apply { setImageResource(weatherPicture(code)); scaleType = ImageView.ScaleType.FIT_CENTER; bob(this) },
+                LinearLayout.LayoutParams(0, dp(84), 0.9f))
+            addView(LinearLayout(context).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.RIGHT
+                addView(txt(String.format(Locale.US, "%d°C", Math.round(prefs.getFloat("wx_temp", 0f))), 30f).apply {
+                    gravity = Gravity.RIGHT; textDirection = View.TEXT_DIRECTION_LTR; setTextColor(0xFFF6E7C1.toInt()); includeFontPadding = false
+                })
+                addView(txt(weatherWord(this@MainActivity, code), 14f, bold = true).apply { gravity = Gravity.RIGHT })
+                // humidity and wind, from the same reading (left out when the service didn't give them)
+                val hum = prefs.getInt("wx_hum", -1); val wind = prefs.getFloat("wx_wind", -1f)
+                if (hum >= 0 && wind >= 0) addView(txt(String.format(Locale.US, getString(R.string.wx_hum_wind), hum, Math.round(wind)), 9f).apply {
+                    gravity = Gravity.RIGHT; setTextColor(0xFFF3D9A4.toInt()); setPadding(0, dp(4), 0, 0)
+                })
+            }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1.3f))
+        }, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f).apply { setMargins(dp(10), 0, dp(14), dp(4)) })
+    }
+
+    /** A card's title, as on the design: centred, light gold, a thin line under it. */
+    private fun cardTitle(text: String, compact: Boolean = false) = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        gravity = Gravity.CENTER_HORIZONTAL
+        addView(txt(text, 13f, bold = true).apply { gravity = Gravity.CENTER; setTextColor(0xFFF3D9A4.toInt()); letterSpacing = 0.04f; setPadding(0, dp(if (compact) 4 else 6), 0, dp(if (compact) 1 else 3)) })
+        addView(View(context).apply { setBackgroundColor(0x40E8C26A) }, LinearLayout.LayoutParams(MATCH_PARENT, dp(1)).apply { setMargins(dp(14), 0, dp(14), dp(if (compact) 1 else 3)) })
+    }
+
+    /**
+     * The design's picture for the sky now (Open-Meteo's code): clear, partly cloudy, cloudy, rain; the night ones after
+     * Maghrib and before Fajr (today's prayer times; the weather service's day flag when they aren't known). Snow and
+     * fog have no picture of their own: cloudy. Dust has a picture but the weather service never reports dust.
+     */
+    private fun weatherPicture(code: Int): Int {
+        val night = nightNow() ?: !prefs.getBoolean("wx_day", true)
+        return when (code) {
+            0, 1 -> if (night) R.drawable.wx_night_clear else R.drawable.wx_clear
+            2 -> if (night) R.drawable.wx_night_cloudy else R.drawable.wx_partly
+            in 51..67, in 80..82, in 95..99 -> R.drawable.wx_rain
+            else -> if (night) R.drawable.wx_night_cloudy else R.drawable.wx_cloudy
+        }
+    }
+
+    /** True from Maghrib to Fajr by today's prayer times; null while the place isn't known. */
+    private fun nightNow(): Boolean? {
+        if (!prefs.contains("geo_lat")) return null
+        val now = java.time.ZonedDateTime.now()
+        val d = now.toLocalDate()
+        val t = PrayerTimes.compute(d, prefs.getFloat("geo_lat", 0f).toDouble(), prefs.getFloat("geo_lon", 0f).toDouble(), now.offset.totalSeconds / 3600.0, isRamadan(d))
+        val m = now.hour * 60 + now.minute
+        return m < t[0] || m >= t[4]
+    }
+
+    private fun prayerTimes(): Triple<java.time.LocalDate, IntArray, Int>? {
+        if (!prefs.contains("geo_lat")) return null
+        val now = java.time.ZonedDateTime.now()
+        val tz = now.offset.totalSeconds / 3600.0
+        var date = now.toLocalDate()
+        fun calc(d: java.time.LocalDate) = PrayerTimes.compute(d, prefs.getFloat("geo_lat", 0f).toDouble(), prefs.getFloat("geo_lon", 0f).toDouble(), tz, isRamadan(d))
+        var times = calc(date)
+        var next = PrayerTimes.next(times, now.hour * 60 + now.minute)
+        if (next < 0) { date = date.plusDays(1); times = calc(date); next = 0 } // after Isha: tomorrow's Fajr
+        return Triple(date, times, next)
+    }
+
+    private val prayerNames by lazy { listOf(R.string.prayer_fajr, R.string.prayer_sunrise, R.string.prayer_dhuhr, R.string.prayer_asr, R.string.prayer_maghrib, R.string.prayer_isha).map(::getString) }
+
+    private fun clock(min: Int): String = java.time.LocalTime.of(min / 60 % 24, min % 60).format(
+        java.time.format.DateTimeFormatter.ofPattern(if (android.text.format.DateFormat.is24HourFormat(this)) "HH:mm" else "h:mm a", Locale.getDefault()))
+
+    /** The day's five prayers (sunrise left out), the coming one marked in gold; a mosque beside them. */
+    private fun dashPrayer() {
+        val card = findViewById<FrameLayout>(R.id.dashPrayer) ?: return
+        card.removeAllViews()
+        card.addView(cardTitle(getString(R.string.row_prayer)), FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.TOP))
+        val p = prayerTimes()
+        if (p == null) {
+            card.addView(txt(getString(R.string.dash_prayer_empty), 11f, alpha = 0.8f, lines = 2).apply { gravity = Gravity.CENTER },
+                FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.CENTER).apply { setMargins(dp(8), dp(18), dp(8), 0) })
+            return
+        }
+        val (date, times, next) = p
+        // How long until the coming prayer (as on the design: the prayer and the time left), under the mosque; in its
+        // last 10 minutes the coming prayer's line glows softly, as a gentle reminder that the adhan is near.
+        val now = java.time.ZonedDateTime.now()
+        val left = times[next] + (if (date.isAfter(now.toLocalDate())) 1440 else 0) - (now.hour * 60 + now.minute)
+        val near = left in 0..10
+        // As the design: the mosque on the left; on the right the coming prayer and its time in gold, the time left,
+        // then the day's times (the coming one in a gold frame).
+        card.addView(LinearLayout(this).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            layoutDirection = View.LAYOUT_DIRECTION_LTR
+            addView(ImageView(context).apply { setImageResource(R.drawable.prayer_mosque); scaleType = ImageView.ScaleType.FIT_CENTER },
+                LinearLayout.LayoutParams(0, MATCH_PARENT, 0.75f))
+            addView(LinearLayout(context).apply {
+                orientation = LinearLayout.VERTICAL
+                layoutDirection = View.LAYOUT_DIRECTION_LOCALE
+                addView(txt(getString(R.string.prayer_named, prayerNames[next], clock(times[next])), 11f, bold = true).apply {
+                    gravity = Gravity.CENTER; setTextColor(0xFFF6D58E.toInt())
+                }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+                val leftText = if (left >= 60) String.format(Locale.US, getString(R.string.prayer_in_hm), left / 60, left % 60) else String.format(Locale.US, getString(R.string.prayer_in_m), maxOf(left, 0))
+                addView(txt("$leftText  ›", 8.5f).apply { tag = "prayerLeft"; gravity = Gravity.CENTER; setTextColor(0xFFF3D9A4.toInt()) }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+                for (i in listOf(0, 2, 3, 4, 5)) { // الفجر، الظهر، العصر، المغرب، العشاء
+                    val on = i == next
+                    addView(LinearLayout(context).apply {
+                        gravity = Gravity.CENTER_VERTICAL
+                        layoutDirection = View.LAYOUT_DIRECTION_LOCALE // the name first as the language reads, the time after it
+                        setPadding(dp(6), 0, dp(6), 0)
+                        if (on) background = GradientDrawable().apply { cornerRadius = dp(6).toFloat(); setColor(if (near) 0x55E8C26A else 0x33E8C26A); setStroke(dp(1), 0xCCE8C26A.toInt()) }
+                        if (on && near) { tag = "prayerNear"; pulse(this) }
+                        addView(txt(prayerNames[i], 8.5f, bold = on).apply { if (on) setTextColor(0xFFF6D58E.toInt()) }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+                        addView(txt(clock(times[i]), 8.5f, bold = on).apply { textDirection = View.TEXT_DIRECTION_RTL; if (on) setTextColor(0xFFF6D58E.toInt()) })
+                    }, LinearLayout.LayoutParams(MATCH_PARENT, dp(13)).apply { topMargin = dp(1) })
+                }
+            }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1.25f))
+        }, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT).apply { setMargins(dp(8), dp(31), dp(10), dp(5)) })
+    }
+
+    /** All of today's times, in the settings panel. */
+    private fun prayerPage() {
+        val p = prayerTimes() ?: return unlock { showPanel(); pickCity() }
+        val (date, times, next) = p
+        showPanel()
+        showPage(getString(R.string.row_prayer), (0 until PrayerTimes.COUNT).map { i ->
+            page(prayerNames[i] + if (i == next) "  ·  " + getString(R.string.prayer_next) else "", clock(times[i])) {}
+        } + page(getString(R.string.prayer_method), cityName(prefs) + "  " + date) {}, next, back = { closeLauncherSettings() })
+    }
+
+    /** Up to six titles for the featured spot: the newest films and series, taken in turn. */
+    private fun heroItems(): List<XItem> {
+        val out = ArrayList<XItem>()
+        val films = OUSWIS_MOVIES.filterNot { Titles.isPersian(it.name) }
+        val series = OUSWIS_SERIES.filterNot { Titles.isPersian(it.name) } // no Persian titles on the home (the viewer's choice)
+        for (i in 0 until 3) { films.getOrNull(i)?.let(out::add); series.getOrNull(i)?.let(out::add) }
+        // Arabic works first (an Arabic name), the rest after them, each group in its order
+        return out.distinctBy { Titles.workKey(it.name) }.sortedBy { if (Titles.hasArabic(it.name)) 0 else 1 }
+    }
+
+    /** A message where content would be, with an optional button. */
+    private fun emptyNote(parent: FrameLayout, message: String, button: String? = null, action: (() -> Unit)? = null) {
+        parent.addView(LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            addView(txt(message, 13f, lines = 2, alpha = 0.92f).apply { gravity = Gravity.CENTER; setPadding(dp(24), 0, dp(24), 0) })
+            if (button != null && action != null) addView(txt(button, 13f, bold = true).apply {
+                id = R.id.dashPlay
+                gravity = Gravity.CENTER
+                background = pillBg(18, true)
+                setPadding(dp(20), 0, dp(20), 0)
+                glow(this, 18)
+                setOnClickListener { action() }
+            }, LinearLayout.LayoutParams(WRAP_CONTENT, dp(32)).apply { topMargin = dp(8) })
+        }, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+    }
+
+    private fun xtreamNote(): String = when (OUSWIS_X_STATE) {
+        "loading" -> getString(R.string.dash_loading)
+        "error" -> getString(R.string.dash_x_error) + if (OUSWIS_X_ERROR.isNotEmpty()) "\n" + OUSWIS_X_ERROR else ""
+        else -> getString(R.string.dash_x_empty)
+    }
+
+    private var heroShown: String? = null
+    private val heroWide = java.util.concurrent.ConcurrentHashMap<String, String>() // a title's wide backdrop from its page
+    private var heroIds = ""
+
+    /** Rebuilds the featured spot only when what it shows changed, keeping focus in it if it was there. */
+    private fun dashHero() {
+        val hero = findViewById<FrameLayout>(R.id.dashHero) ?: return
+        val items = heroItems()
+        val ids = items.joinToString(",") { it.id + it.series }
+        if (ids != heroIds) { heroIds = ids; heroAt = 0 } // a new list: from its first (Arabic first) title
+        val key = "${xtream()?.server}|$OUSWIS_X_STATE|$OUSWIS_X_ERROR|$heroAt|$ids"
+        if (key == heroShown && hero.childCount > 0) return
+        if (heroShown?.isNotEmpty() == true && heroShown?.endsWith(ids) == false) android.util.Log.i("OUSWIS", "hero list: $heroShown -> $key")
+        heroShown = key
+        val hadFocus = hero.hasFocus()
+        hero.removeAllViews()
+        buildHero(hero, items)
+        if (hadFocus) dashHome()?.requestFocus()
+    }
+
+    private fun buildHero(hero: FrameLayout, items: List<XItem>) {
+        if (xtream() == null) {
+            emptyNote(hero, getString(R.string.dash_x_none), getString(R.string.xtream_account)) { unlock { showPanel(); xtreamPage() } }
+            return
+        }
+        if (items.isEmpty()) {
+            if (OUSWIS_X_STATE == "error") emptyNote(hero, xtreamNote(), getString(R.string.try_again)) { refreshOuswis(force = true) }
+            else emptyNote(hero, xtreamNote())
+            return
+        }
+        heroAt %= items.size
+        val x = items[heroAt]
+        for (side in listOf(-1, 1)) dash.findViewWithTag<ImageView>("heroPeek$side")?.let { peek ->
+            val other = if (items.size > 1) items[(heroAt + side + items.size) % items.size] else null
+            peek.setImageDrawable(null)
+            peek.visibility = if (other == null) View.INVISIBLE else View.VISIBLE
+            other?.let { o -> loadArgb(peek, o.backdrop.ifEmpty { o.image }, dp(80)) }
+        }
+        android.util.Log.i("OUSWIS", "hero: ${x.name} (${heroAt + 1}/${items.size})")
+        // The title's picture fills the whole card: its wide backdrop (the list's, else the one its own page in the
+        // panel gives), else its poster; never an empty card.
+        // The title (its picture, its name, Watch now) in one box inside the frame's gold edge, clipped to it: Left and
+        // Right slide it out and the next title in, inside the same frame, which stays still.
+        val box = FrameLayout(this).apply { tag = "heroSlide"; clip(this, 10) }
+        hero.addView(box, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT).apply { setMargins(dp(7), dp(7), dp(7), dp(7)) })
+        // the title's picture across the whole banner, faded dark towards the name on the left
+        val bg = ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
+        box.addView(bg, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT)) // across the whole banner
+        val acc = xtream()
+        posterIo.execute {
+            val wide = x.backdrop.ifEmpty { heroWide.getOrPut(x.id + x.series) { acc?.let { a -> try { Xtream.backdrop(a, x.id, x.series) } catch (e: Exception) { "" } }.orEmpty() } }
+            var b: Bitmap? = null
+            for (url in listOf(wide, x.image)) {
+                if (url.isEmpty()) continue
+                b = try { decode(url, dp(900), Bitmap.Config.ARGB_8888) } catch (e: Exception) { null }
+                if (b != null) break
+            }
+            val tone = b?.let { liveTone(it) }
+            ui.post {
+                if (bg.isAttachedToWindow && b != null) bg.setImageBitmap(b)
+                if (bg.isAttachedToWindow) heroGlowTo(if (motionOn) tone ?: HERO_GOLD else HERO_GOLD)
+            }
+        }
+        // A fixed, soft dark fade from the name (left) into the picture, which shows clear on the right.
+        box.addView(View(this).apply {
+            background = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
+                intArrayOf(0xF2070F24.toInt(), 0xE6070F24.toInt(), 0xB3070F24.toInt(), 0x59070F24, 0x14070F24, 0x00070F24, 0x26070F24))
+        }, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        // the name large on the left, and under it the kind, the year and the rating
+        box.addView(LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            val shownName = shownName(x)
+            addView(txt(shownName, if (shownName.length > 24) 22f else 28f, bold = true).apply {
+                gravity = Gravity.CENTER; setTextColor(0xFFF6E2B0.toInt()); setShadowLayer(dp(6).toFloat(), 0f, dp(2).toFloat(), 0xAA000000.toInt())
+            })
+            val meta = listOfNotNull(getString(if (x.series) R.string.dash_series_one else R.string.dash_movie_one), x.year.takeIf { it.isNotEmpty() },
+                x.rating.takeIf { it.isNotEmpty() }?.let { "★ $it" }).joinToString(getString(R.string.sep))
+            addView(txt(meta, 14f).apply { gravity = Gravity.CENTER; setTextColor(0xFFEDE3CC.toInt()) }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { topMargin = dp(3) })
+        }, FrameLayout.LayoutParams(px(760), WRAP_CONTENT, Gravity.LEFT or Gravity.CENTER_VERTICAL).apply { leftMargin = px(50) })
+        // the design's Watch now, gold, on the right (OK anywhere on the card plays the title)
+        box.addView(txt(getString(R.string.dash_watch), 15f, bold = true).apply {
+            gravity = Gravity.CENTER; setTextColor(0xFFF6E7C1.toInt()); background = frame(9)
+        }, FrameLayout.LayoutParams(px(270), px(66), Gravity.RIGHT or Gravity.CENTER_VERTICAL).apply { rightMargin = px(50) })
+        // The whole card is the button: OK plays the title; Right slides in the next title, Left the one before.
+        hero.addView(FrameLayout(this).apply {
+            id = R.id.dashPlay
+            nextFocusDownId = R.id.dashFirst
+            contentDescription = shownName(x) + " · " + getString(R.string.dash_watch)
+            glow(this, 18, 1f)
+            setOnClickListener { openItem(x) }
+            setOnKeyListener { _, code, e ->
+                val step = when (code) { KeyEvent.KEYCODE_DPAD_LEFT -> -1; KeyEvent.KEYCODE_DPAD_RIGHT -> 1; else -> 0 }
+                if (step == 0 || items.size < 2) return@setOnKeyListener false
+                if (e.action == KeyEvent.ACTION_DOWN) { android.util.Log.i("OUSWIS", "hero key: step=$step of ${items.size} at=$heroAt sliding=$heroSliding"); heroTurn(step, items.size) }
+                true
+            }
+        }, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+    }
+
+    private fun shownName(x: XItem) = Titles.arabicName(x.name)
+
+    /**
+     * The next (+1) or the previous (-1) title in the same frame: the shown one slides out, the new one slides in
+     * from the other side (a fifth of a second each way).
+     */
+    private fun heroTurn(step: Int, size: Int) {
+        val hero = findViewById<FrameLayout>(R.id.dashHero) ?: return
+        // a key during a slide (or the 9-second turn) never gets lost: the slide in progress ends where it is
+        if (heroSliding) { hero.findViewWithTag<View>("heroSlide")?.animate()?.cancel(); heroSliding = false }
+        val old = hero.findViewWithTag<View>("heroSlide")
+        heroAt = (heroAt + step + size) % size
+        android.util.Log.i("OUSWIS", "hero turn: to ${heroAt + 1}/$size box=${old?.width}")
+        if (old == null || old.width == 0) { dashHero(); return }
+        // Right: the shown title leaves to the left and the next comes in from the right; Left: the other way
+        val dir = -step
+        val w = old.width * 0.6f
+        heroSliding = true
+        ui.postDelayed({ heroSliding = false }, 700) // never stuck, whatever happens to the animation
+        old.animate().translationX(dir * w).alpha(0f).setDuration(170).setInterpolator(android.view.animation.AccelerateInterpolator()).withEndAction {
+            dashHero()
+            val now = hero.findViewWithTag<View>("heroSlide")
+            if (now == null) { heroSliding = false; return@withEndAction }
+            now.translationX = -dir * w
+            now.animate().translationX(0f).setDuration(220).setInterpolator(EMPH).withEndAction { heroSliding = false }.start()
+            ui.postDelayed({ now.translationX = 0f; now.alpha = 1f }, 600) // in place whatever stopped the slide
+        }.start()
+    }
+    private var heroSliding = false
+
+    /**
+     * A match: the channel the Arabic sites (Yallakora, then Filgoal) say carries it, found in the viewer's Xtream
+     * subscription, plays at once in the built-in player, its best copy first and the others in the player's quality
+     * list. Unknown (or not in the subscription): a line says so; never a list of channels.
+     */
+    private fun openMatch(m: Match) {
+        val acc = xtream() ?: return unlock { showPanel(); xtreamPage() }
+        val asked = SystemClock.elapsedRealtime()
+        // Worked out ahead (resolveMatchChannels): the player opens at once on the match's channel, no panel.
+        OUSWIS_MATCH_OPTS[m.key]?.takeIf { it.channels.isNotEmpty() }?.let { o ->
+            logMatchOpen(m, o, asked)
+            return playChannel(m, o.channels)
+        }
+        // Never a press without an answer: at once a page with the match and its channel while the channel is found.
+        val title = "${m.home} × ${m.away}"
+        showPanel()
+        showPage(title, listOf(page(getString(R.string.match_opening), channelLabel(m)) {}), back = { matchWanted = null; closeLauncherSettings() })
+        matchWanted = m
+        // one look-up at a time (this press is answered when the one under way ends); one that never answered (a
+        // stalled read) no longer blocks every later press
+        if (matchOpening && asked - matchOpeningAt < 25_000) return
+        matchOpening = true; matchOpeningAt = asked
+        ChannelHints.refreshIfStale(this)
+        ouswisIo.execute {
+            val result = try {
+                LiveTv.restore(liveFile, acc) // (the list kept from the last time: no waiting on the panel's long list)
+                if (LiveTv.channels.isEmpty()) { LiveTv.load(acc); LiveTv.save(liveFile, acc) } // (a fresh one comes in the background)
+                // the sites' answer, when they are being read now (at most 3 seconds: the press must open quickly)
+                while (SystemClock.elapsedRealtime() - asked < 3_000) {
+                    ChannelHints.refreshIfStale(this)
+                    if (!ChannelHints.busy()) break
+                    Thread.sleep(150)
+                }
+                LiveTv.options(this, m)
+            } catch (e: Throwable) {
+                android.util.Log.w("OUSWIS", "match channels: $e")
+                matchLogAdd(m, null, SystemClock.elapsedRealtime() - asked, e.javaClass.simpleName)
+                null
+            }
+            ui.post {
+                matchOpening = false
+                if (isFinishing) return@post
+                resolveMatchChannels() // everything is loaded now: the other matches' channels too
+                if (result != null) logMatchOpen(m, result, asked)
+                // another match pressed meanwhile: that one now (everything is loaded: at once)
+                val want = matchWanted
+                if (want != null && want.key != m.key) { openMatch(want); return@post }
+                // the viewer went back from the waiting page: nothing opens behind their back
+                if (want == null || settingsScrim.visibility != View.VISIBLE || findViewById<TextView>(R.id.settingsTitle).text.toString() != title) return@post
+                matchWanted = null
+                when {
+                    result != null && result.channels.isNotEmpty() -> { closeLauncherSettings(); playChannel(m, result.channels) }
+                    // only when the channel is unknown: a panel that says why (the site named none, or the subscription lacks it)
+                    result == null -> { showPanel(); showPage(title, listOf(page(getString(R.string.dash_x_error), getString(R.string.try_again)) { closeLauncherSettings(); openMatch(m) }), back = { closeLauncherSettings() }) }
+                    result.source == "none-rights" -> { showPanel(); showPage(title, listOf(page(getString(R.string.match_rights_channel, result.names.joinToString(" / "))) { closeLauncherSettings() },
+                        page(getString(R.string.match_not_in_subscription)) { closeLauncherSettings() }, closestLine(result.names)), back = { closeLauncherSettings() }) }
+                    result.names.isEmpty() -> { showPanel(); showPage(title, listOf(page(getString(R.string.match_site_no_channel)) { closeLauncherSettings() }), back = { closeLauncherSettings() }) }
+                    // one short line each (a row is one line: a title with a long value beside it was squeezed out)
+                    else -> { showPanel(); showPage(title, listOf(page(getString(R.string.match_site_channel, result.names.joinToString(" / "))) { closeLauncherSettings() },
+                        page(getString(R.string.match_not_in_subscription)) { closeLauncherSettings() }, closestLine(result.names)), back = { closeLauncherSettings() }) }
+                }
+            }
+        }
+    }
+
+    /**
+     * Under «not in your subscription»: how many sports channels were read from it, and the nearest names it has (same
+     * first word, e.g. every "STC …" one), so the viewer can see what the app looked through.
+     */
+    private fun closestLine(names: List<String>) = run {
+        val words = names.mapNotNull { n -> ChannelHints.hintKey(n).takeIf { it.length >= 3 }?.let { k -> Regex("^[a-z]+|^\\p{L}+").find(k)?.value?.take(5) } }.toSet()
+        val near = LiveTv.channels.filter { c -> val k = ChannelHints.hintKey(c.name); words.any { w -> w.isNotEmpty() && k.contains(w) } }
+            .map { LiveMatch.shown(it.name) }.distinct().take(3)
+        page(getString(R.string.match_sports_read, LiveTv.channels.size), near.joinToString(" / ").ifEmpty { "—" }) { closeLauncherSettings() }
+    }
+
+    private val liveFile by lazy { java.io.File(filesDir, "live-sports.tsv") }
+    private var matchOpening = false
+    private var matchOpeningAt = 0L
+    private var matchWanted: Match? = null
+
+    private fun logMatchOpen(m: Match, o: LiveTv.Options, asked: Long) {
+        android.util.Log.i("OUSWIS", "match open: ${SystemClock.elapsedRealtime() - asked} ms id=${m.key} source=${o.source} site=${o.names.joinToString(" / ")} names=${o.channels.joinToString(" / ") { it.name }}")
+        matchLogAdd(m, o, SystemClock.elapsedRealtime() - asked)
+    }
+
+    /**
+     * Settings → OUSWIS → the matches' log: the last 10 presses on a match, each with where its channel came from, the
+     * name expected and the channel found (or why none), so the viewer can see on the TV where a match went wrong.
+     */
+    private val matchLogFile by lazy { java.io.File(filesDir, "match-log.txt") }
+
+    private fun matchLogAdd(m: Match, o: LiveTv.Options?, ms: Long, error: String = "") {
+        val at = java.time.LocalTime.now().let { clock(it.hour * 60 + it.minute) }
+        val src = when (o?.source) {
+            "site" -> getString(R.string.match_src_site); "guide" -> getString(R.string.match_src_guide); "kooora" -> getString(R.string.match_src_kooora)
+            "rights", "none-rights" -> getString(R.string.match_src_rights); null -> getString(R.string.match_src_failed)
+            else -> getString(R.string.match_src_none)
+        }
+        val named = o?.names?.joinToString(" / ").orEmpty().ifEmpty { "—" }
+        val found = when {
+            o == null -> getString(R.string.dash_x_error) + if (error.isNotEmpty()) " ($error)" else ""
+            o.channels.isNotEmpty() -> LiveMatch.shown(o.channels[0].name)
+            o.names.isEmpty() -> getString(R.string.match_site_no_channel)
+            else -> getString(R.string.match_not_in_subscription)
+        }
+        val line = "$at  ${m.home} × ${m.away}\t$src · $named → $found · $ms ms"
+        io.execute {
+            try {
+                val old = if (matchLogFile.exists()) matchLogFile.readLines().filter { it.isNotBlank() } else emptyList()
+                matchLogFile.writeText((old + line.replace("\n", " ")).takeLast(10).joinToString("\n", postfix = "\n"))
+            } catch (e: Exception) { }
+        }
+    }
+
+    private fun crashLogPage() {
+        io.execute {
+            val lines = CrashLog.lines(this)
+            CrashLog.seen(this)
+            ui.post {
+                if (settingsScrim.visibility != View.VISIBLE) return@post
+                showPage(getString(R.string.crash_log), if (lines.isEmpty()) listOf(page(getString(R.string.crash_none)) {})
+                    else lines.take(60).map { l -> page(l.take(90), l.drop(90).take(90)) {} }, back = { renderSettings(CRASH_LOG_ROW) })
+            }
+        }
+    }
+
+    private fun matchLogPage() {
+        io.execute {
+            val lines = try { if (matchLogFile.exists()) matchLogFile.readLines().filter { it.isNotBlank() }.takeLast(10).reversed() else emptyList() } catch (e: Exception) { emptyList() }
+            ui.post {
+                if (settingsScrim.visibility != View.VISIBLE) return@post
+                showPage(getString(R.string.match_log), if (lines.isEmpty()) listOf(page(getString(R.string.match_log_none)) {})
+                    else lines.map { l -> page(l.substringBefore('\t'), l.substringAfter('\t', "")) {} }, back = { renderSettings(MATCH_LOG_ROW) })
+            }
+        }
+    }
+
+    /**
+     * Every listed match's channel, worked out in the background whenever the matches, the subscription's channels or
+     * the sites' answer change, and kept in a file, so pressing a match opens the player at once (after a restart too).
+     */
+    private fun resolveMatchChannels() {
+        val acc = xtream() ?: return
+        val list = OUSWIS_MATCHES
+        ouswisIo.execute {
+            try {
+                // (the sites' reading may be finishing: it tells its listeners just before it ends)
+                for (i in 0 until 50) { if (!ChannelHints.busy()) break; Thread.sleep(100) }
+                if (LiveTv.channels.isEmpty() || !ChannelHints.ready() || list.isEmpty()) return@execute
+                val out = HashMap(OUSWIS_MATCH_OPTS)
+                list.forEach { m -> out[m.key] = LiveTv.options(this, m) }
+                OUSWIS_MATCH_OPTS = out
+                val items = org.json.JSONObject()
+                out.forEach { (k, o) ->
+                    items.put(k, org.json.JSONObject().put("s", o.source).put("n", org.json.JSONArray(o.names))
+                        .put("c", org.json.JSONArray().apply { o.channels.forEach { put(org.json.JSONArray().put(it.id).put(it.name)) } }))
+                }
+                java.io.File(filesDir, "match-channels.json").writeText(org.json.JSONObject().put("who", acc.server + "|" + acc.user).put("items", items).toString())
+                android.util.Log.i("OUSWIS", "match channels: ${out.values.count { it.channels.isNotEmpty() }} of ${list.size} matches known ahead")
+                ui.post { dashMatches() } // a channel found through Kooora is written on the card
+            } catch (e: Throwable) {
+                android.util.Log.w("OUSWIS", "match channels: $e")
+            }
+        }
+    }
+
+    /** The answers saved by the last run (same account), so the first press after a restart is instant too. */
+    private fun restoreMatchChannels() {
+        val acc = xtream() ?: return
+        if (OUSWIS_MATCH_OPTS.isNotEmpty()) return
+        try {
+            val f = java.io.File(filesDir, "match-channels.json")
+            if (!f.exists()) return
+            val root = org.json.JSONObject(f.readText())
+            if (root.optString("who") != acc.server + "|" + acc.user) return
+            val items = root.getJSONObject("items")
+            val out = HashMap<String, LiveTv.Options>()
+            for (k in items.keys()) {
+                val o = items.getJSONObject(k)
+                val n = o.getJSONArray("n").let { a -> (0 until a.length()).map { a.getString(it) } }
+                val c = o.getJSONArray("c").let { a -> (0 until a.length()).map { a.getJSONArray(it).let { r -> LiveChannel(r.getString(0), r.getString(1), "") } } }
+                out[k] = LiveTv.Options(c, o.optString("s", if (c.isEmpty()) "none" else "site"), c.isNotEmpty(), n)
+            }
+            OUSWIS_MATCH_OPTS = out
+        } catch (e: Exception) { }
+    }
+
+    /** The carrying channel's best copy plays; its other copies are the player's quality choices. */
+    private fun playChannel(m: Match, copies: List<LiveChannel>) {
+        val acc = xtream() ?: return
+        val ch = copies[0]
+        android.util.Log.i("OUSWIS", "match play: ${ch.name}")
+        startActivity(PlayerActivity.intent(this, acc.liveUrl(ch.id), "${m.home} × ${m.away} · ${LiveMatch.shown(ch.name)}", live = true,
+            qualities = if (copies.size > 1) copies.map { LiveTv.qualityLabel(it.name).ifEmpty { getString(R.string.player_quality_plain) } to acc.liveUrl(it.id) } else emptyList()))
+    }
+
+    /** The match list: Yallakora's own (Arabic names, channel and time from one card); ESPN's only when the site gave none. */
+    private fun pickMatches(espn: List<Match>): List<Match> = SiteMatches.matches(ChannelHints.yallaRows()).ifEmpty { withSiteNames(espn) }
+
+    /**
+     * The channel written on a match's card: the site's (on its own card, or found by the teams' names), else the
+     * competition's rights holder, marked as expected. ESPN's American broadcasters never.
+     */
+    private fun channelLabel(m: Match): String {
+        val site = if (m.key.startsWith("yk:")) m.broadcasts.firstOrNull { it.isNotBlank() } else ChannelHints.channelsFor(m).firstOrNull()
+        if (site != null) return site
+        // not announced by the site: the channel Kooora's «where to watch» led to in the subscription, when worked out
+        OUSWIS_MATCH_OPTS[m.key]?.takeIf { it.source == "kooora" && it.channels.isNotEmpty() }?.let { return LiveMatch.shown(it.channels[0].name) }
+        return SiteMatches.rightsChannel(m.competition).orEmpty() // (the expected one, unmarked: the viewer's choice)
+    }
+
+    /** The teams as Yallakora writes them, on an Arabic screen (ESPN's English names otherwise stay). */
+    private fun withSiteNames(list: List<Match>): List<Match> {
+        if (Locale.getDefault().language != "ar") return list
+        return list.map { m ->
+            val n = ChannelHints.arabicNames(m) ?: return@map m
+            if (n[0] == m.home && n[1] == m.away) m
+            else Match(m.key, m.competition, n[0], n[1], m.homeLogo, m.awayLogo, m.kickoff, m.state, m.homeScore, m.awayScore, m.homeEn, m.awayEn, m.broadcasts)
+        }
+    }
+
+    /** Only the emulator test: its stand-in for the two sites (http://10.0.2.2:port), kept across restarts. */
+    private fun takeTestSites(i: Intent?) {
+        val base = i?.getStringExtra("ouswis_sites")
+        if (base != null && base.matches(Regex("http://10\\.0\\.2\\.2:\\d{2,5}"))) {
+            prefs.edit().putString("test_sites", base).apply()
+            if (base != ChannelHints.testBase) { OUSWIS_MATCH_OPTS = emptyMap(); java.io.File(filesDir, "match-channels.json").delete() }
+            ChannelHints.useTestBase(this, base)
+            ChannelHints.refreshIfStale(this)
+        } else if (ChannelHints.testBase == null) {
+            prefs.getString("test_sites", null)?.let { ChannelHints.testBase = it }
+        }
+    }
+
+    private fun openItem(x: XItem) {
+        val acc = xtream() ?: return
+        if (x.series) return openSeries(x.id, x.name)
+        // The built-in player, in this task: Back returns here with the focus still on this poster.
+        startActivity(PlayerActivity.intent(this, acc.movieUrl(x.id, x.ext), x.name))
+    }
+
+    private fun dayLabel(at: java.time.ZonedDateTime): String {
+        val today = java.time.LocalDate.now()
+        return when (at.toLocalDate()) {
+            today -> getString(R.string.today)
+            today.plusDays(1) -> getString(R.string.tomorrow)
+            else -> at.format(java.time.format.DateTimeFormatter.ofPattern("EEEE", Locale.getDefault()))
+        }
+    }
+
+    /**
+     * The matches card, as on the design: two whole matches at a time, the live ones first (score, «مباشر» in red),
+     * then the coming ones (time, «قادمة»), each with both teams' logos and names and its channel; Up and Down move
+     * through the rest inside the card.
+     */
+    private fun dashMatches() {
+        val card = findViewById<LinearLayout>(R.id.dashMatches) ?: return
+        val zone = java.time.ZoneId.systemDefault()
+        val today = java.time.LocalDate.now()
+        // live (truly on now) first, then the coming ones by time; one the site still marks as on long after its time
+        // is over and left out
+        val nowMs = System.currentTimeMillis()
+        val shown = (OUSWIS_MATCHES.filter { SiteMatches.liveNow(it, nowMs) } +
+            OUSWIS_MATCHES.filter { !SiteMatches.liveNow(it, nowMs) && it.state != "post" && it.kickoff > nowMs - 15 * 60_000L }.sortedBy { it.kickoff }).take(12)
+        // The live scores come again every 2 minutes: the card is built again only when something on it changed, and
+        // the match in focus keeps the focus.
+        val key = (if (shown.isEmpty()) matchNote() else "") + today + shown.joinToString("|") { it.key + SiteMatches.liveNow(it, nowMs) + it.homeScore + it.awayScore + it.home + it.away + channelLabel(it) }
+        if (key == matchesShown && card.childCount > 0) return
+        matchesShown = key
+        val hadFocus = card.hasFocus()
+        val focusedKey = (currentFocus?.takeIf { hadFocus }?.tag as? String)
+        card.removeAllViews()
+        card.addView(cardTitle(getString(R.string.matches_today), compact = true), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT)) // (room for larger logos)
+        if (shown.isEmpty()) {
+            card.addView(txt(matchNote(), 11f, alpha = 0.85f, lines = 5).apply { gravity = Gravity.CENTER }, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+            return
+        }
+        // Two whole matches at a time, never a slice of a third: Down from the second goes to the next two, Up from
+        // the first back to the two before. Each row is half the card's height, its names whole inside its gold frame.
+        val pages = (shown.size + 1) / 2
+        if (focusedKey != null) shown.indexOfFirst { it.key == focusedKey }.takeIf { it >= 0 }?.let { matchPage = it / 2 }
+        matchPage = matchPage.coerceIn(0, pages - 1)
+        val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        card.addView(list, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+        fun page(focusAt: Int) {
+            list.removeAllViews()
+            for (i in matchPage * 2 until minOf(shown.size, matchPage * 2 + 2)) {
+                val m = shown[i]
+                if (i % 2 == 1) list.addView(View(this).apply { setBackgroundColor(0x26E8C26A) }, LinearLayout.LayoutParams(MATCH_PARENT, dp(1)).apply { setMargins(dp(6), 0, dp(6), 0) })
+                val at = java.time.Instant.ofEpochMilli(m.kickoff).atZone(zone)
+                val live = SiteMatches.liveNow(m, nowMs) // «مباشر» and the score only for a match on now; the others their time
+                // As the design: a large logo at each side with the team's whole name under it, and in the middle a small
+                // «مباشر» (red) or «قادمة», the score or the time large (with its day: «غدًا 3:30 م»), and the channel.
+                list.addView(LinearLayout(this).apply {
+                    when (i) { 0 -> id = R.id.dashMatch1; 1 -> id = R.id.dashMatch2; 2 -> id = R.id.dashMatch3 }
+                    gravity = Gravity.CENTER_VERTICAL
+                    layoutDirection = View.LAYOUT_DIRECTION_LTR
+                    contentDescription = "${m.home} × ${m.away}"
+                    tag = m.key
+                    setPadding(dp(6), dp(4), dp(6), dp(4)) // the gold frame (a thin one here, 3dp) goes round the logos and names, never over them
+                    glow(this, 10, 1f, edge = 3)
+                    setOnClickListener { openMatch(m) }
+                    setOnKeyListener { _, code, e ->
+                        if (e.action != KeyEvent.ACTION_DOWN) false
+                        else if (code == KeyEvent.KEYCODE_DPAD_DOWN && i % 2 == 1 && matchPage < pages - 1) { matchPage++; page(0); true }
+                        else if (code == KeyEvent.KEYCODE_DPAD_UP && i % 2 == 0 && matchPage > 0) { matchPage--; page(1); true }
+                        else false
+                    }
+                    fun side(name: String, logo: String) = LinearLayout(context).apply {
+                        orientation = LinearLayout.VERTICAL
+                        gravity = Gravity.CENTER_HORIZONTAL
+                        addView(ImageView(context).apply { scaleType = ImageView.ScaleType.FIT_CENTER; loadArgb(this, logo, dp(72)) }, LinearLayout.LayoutParams(dp(34), 0, 1f))
+                        // the whole name: smaller when long, never cut
+                        addView(txt(name, 9f, bold = true).apply {
+                            gravity = Gravity.CENTER; ellipsize = null; includeFontPadding = false
+                            setAutoSizeTextTypeUniformWithConfiguration(5, 9, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
+                        }, LinearLayout.LayoutParams(MATCH_PARENT, dp(12)).apply { topMargin = dp(1) })
+                    }
+                    addView(side(m.home, m.homeLogo), LinearLayout.LayoutParams(0, MATCH_PARENT, 1f))
+                    addView(LinearLayout(context).apply {
+                        orientation = LinearLayout.VERTICAL
+                        gravity = Gravity.CENTER
+                        addView(txt(getString(if (live) R.string.match_live else R.string.match_upcoming), 7.5f, bold = true).apply {
+                            gravity = Gravity.CENTER; includeFontPadding = false; setTextColor(if (live) 0xFFFF5A6E.toInt() else 0xFFF3D9A4.toInt())
+                        }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+                        val big = if (live) "${m.homeScore} - ${m.awayScore}"
+                            else (if (at.toLocalDate() != today) dayLabel(at) + " " else "") + clock(at.hour * 60 + at.minute)
+                        addView(txt(big, if (live) 14f else 11.5f, bold = true).apply {
+                            gravity = Gravity.CENTER; ellipsize = null; includeFontPadding = false
+                            setTextColor(0xFFF6E7C1.toInt()); textDirection = if (live) View.TEXT_DIRECTION_LTR else View.TEXT_DIRECTION_RTL
+                            setAutoSizeTextTypeUniformWithConfiguration(7, if (live) 14 else 12, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
+                        }, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+                        // the channel on one small line, its short Arabic name («بي إن سبورت ١»), whole
+                        addView(txt(shortChannel(m), 8f).apply {
+                            gravity = Gravity.CENTER; includeFontPadding = false; textDirection = View.TEXT_DIRECTION_RTL; setTextColor(0xFFD8C8FF.toInt())
+                            ellipsize = null; maxLines = 1; contentDescription = channelLabel(m) // the whole name
+                            setAutoSizeTextTypeUniformWithConfiguration(6, 8, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
+                        }, LinearLayout.LayoutParams(MATCH_PARENT, dp(13)))
+                    }, LinearLayout.LayoutParams(dp(92), MATCH_PARENT))
+                    addView(side(m.away, m.awayLogo), LinearLayout.LayoutParams(0, MATCH_PARENT, 1f))
+                }, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+                // Watch now under the first match, between the two (it plays the first one)
+                if (i == 0) list.addView(txt(getString(R.string.dash_watch), 10f, bold = true).apply {
+                    id = R.id.dashMatchWatch
+                    gravity = Gravity.CENTER
+                    setTextColor(0xFFF6E7C1.toInt())
+                    background = frame(9)
+                    contentDescription = getString(R.string.dash_watch) + " · " + m.home + " × " + m.away
+                    glow(this, 10, 1.05f)
+                    setOnClickListener { openMatch(m) }
+                }, LinearLayout.LayoutParams(dp(104), dp(16)).apply { gravity = Gravity.CENTER_HORIZONTAL; setMargins(0, dp(1), 0, dp(1)) })
+            }
+            if (focusAt >= 0) list.getChildAt(if (focusAt == 0) 0 else list.childCount - 1)?.requestFocus()
+        }
+        page(-1)
+        if (hadFocus) (focusedKey?.let { card.findViewWithTag<View>(it) } ?: card.findViewById<View>(R.id.dashMatch1) ?: list.getChildAt(0) ?: dashHome())?.requestFocus()
+    }
+    /** Which two of the card's matches show (0: the first two). */
+    private var matchPage = 0
+    /** The channel's short Arabic name on an Arabic screen («F: SHAHID SPORT 1» is «شاهد سبورت ١»). */
+    private fun shortChannel(m: Match): String = channelLabel(m).let { if (Locale.getDefault().language == "ar") LiveTv.shortArabic(it) else it }
+    private var matchesShown = ""
+
+    private fun matchNote(): String = when (OUSWIS_MATCH_STATE) {
+        "loading" -> getString(R.string.dash_loading)
+        "error" -> getString(R.string.dash_matches_error) + Matches.lastError.takeIf { it.isNotEmpty() }?.let { "\n$it" }.orEmpty()
+        else -> getString(R.string.dash_matches_none)
+    }
+
+    /** The row under the featured spot: films and series (Home), films, series, or matches (Sport). */
+    private fun dashRow() {
+        val row = findViewById<LinearLayout>(R.id.dashRow) ?: return
+        val title = findViewById<TextView>(R.id.dashRowTitle)
+        val empty = findViewById<TextView>(R.id.dashRowEmpty)
+        title.text = getString(when (dashTab) { "movies" -> R.string.dash_movies; "series" -> R.string.dash_series; "sport" -> R.string.row_matches; else -> R.string.dash_row })
+        val items: List<Any> = when (dashTab) {
+            "movies" -> OUSWIS_MOVIES
+            "series" -> OUSWIS_SERIES
+            "sport" -> OUSWIS_MATCHES
+            else -> OUSWIS_MOVIES.zip(OUSWIS_SERIES).flatMap { listOf(it.first, it.second) } +
+                (if (OUSWIS_MOVIES.size > OUSWIS_SERIES.size) OUSWIS_MOVIES.drop(OUSWIS_SERIES.size) else OUSWIS_SERIES.drop(OUSWIS_MOVIES.size))
+        }.let { list ->
+            // one card per work (a panel lists the same film under several names or copies), Arabic works first
+            val works = list.filterIsInstance<XItem>()
+            if (works.isEmpty()) list else works.filterNot { Titles.isPersian(it.name) } // no Persian titles (the viewer's choice)
+                .distinctBy { Titles.workKey(it.name) }.sortedBy { if (Titles.hasArabic(it.name)) 0 else 1 }
+        }.take(13) // about 13 posters across, as the design
+        val key = dashTab + ":" + items.joinToString("|") { if (it is XItem) it.id + it.series else (it as Match).key + it.state + it.homeScore + it.awayScore + it.home + it.away + channelLabel(it) }
+        if (key == rowShown && row.childCount > 0) return
+        rowShown = key
+        val hadFocus = row.hasFocus()
+        row.removeAllViews()
+        if (items.isEmpty()) {
+            if (hadFocus) dashHome()?.requestFocus()
+            empty.visibility = View.VISIBLE
+            empty.text = if (dashTab == "sport") matchNote()
+                else if (xtream() == null) getString(R.string.dash_x_none) else xtreamNote()
+            return
+        }
+        empty.visibility = View.GONE
+        items.forEachIndexed { i, item ->
+            val card = if (item is XItem) posterCard(item) else matchCard(item as Match)
+            if (i == 0) card.id = R.id.dashFirst // Down from the featured spot lands here, not on the dock
+            row.addView(card, LinearLayout.LayoutParams(if (item is XItem) px(115) else px(258), px(172)).apply { if (i > 0) leftMargin = px(9) })
+        }
+        if (hadFocus) firstDashItem()?.requestFocus()
+    }
+
+    /**
+     * A poster (2:3) with its name inside at the bottom; in focus it grows (115 × 172 → 159 × 237 px), in a glowing gold
+     * frame, with «مشاهدة الآن» under its name, as the design.
+     */
+    private fun posterCard(x: XItem): View = FrameLayout(this).apply {
+        background = GradientDrawable().apply { cornerRadius = dp(7).toFloat(); setColor(0xFF101A33.toInt()) }
+        clip(this, 7)
+        addView(ImageView(context).apply { scaleType = ImageView.ScaleType.CENTER_CROP; loadArgb(this, x.image, px(160)) }, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        // the name inside, at the bottom, over a dark fade so it reads on any picture; Watch now under it in focus
+        val watch = txt(getString(R.string.dash_watch), 5.5f, bold = true).apply {
+            gravity = Gravity.CENTER; setTextColor(0xFFF6E7C1.toInt()); background = frame(9); visibility = View.GONE
+        }
+        addView(LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(dp(3), dp(12), dp(3), dp(4))
+            background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(0x00000000, 0xCC05080F.toInt(), 0xF005080F.toInt()))
+            addView(txt(Titles.arabicName(x.name), 7f, bold = true, lines = 2).apply { gravity = Gravity.CENTER })
+            addView(watch, LinearLayout.LayoutParams(MATCH_PARENT, dp(11)).apply { topMargin = dp(2) })
+        }, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.BOTTOM))
+        addView(View(context).apply { background = frame(7, ring = true) }, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT)) // the gold frame on every poster
+        contentDescription = x.name
+        if (Build.VERSION.SDK_INT >= 28) { outlineSpotShadowColor = 0xFFFFC25A.toInt(); outlineAmbientShadowColor = 0xFFE8C26A.toInt() }
+        glow(this, 7, 1.38f, ring = 0xFFFFDA6E.toInt()) { f -> watch.visibility = if (f) View.VISIBLE else View.GONE } // 115 × 172 → 159 × 237, a brighter gold
+        setOnClickListener { openItem(x) }
+    }
+
+    /**
+     * The match row's glass: dark and see-through (the home's waves show behind it; no live blur, for the box's
+     * speed), a faint diagonal gold sheen and a thin gold edge, as the cards above.
+     */
+    private fun matchGlass(live: Boolean): Drawable {
+        val r = dp(12).toFloat()
+        return LayerDrawable(arrayOf(
+            GradientDrawable().apply { cornerRadius = r; setColor(if (live) 0x9E101A3A.toInt() else 0x8C0B1430.toInt()) },
+            GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(0x00E8C26A, 0x1FE8C26A, 0x00E8C26A)).apply { cornerRadius = r },
+            GradientDrawable().apply { cornerRadius = r; setStroke(maxOf(1, dp(1)), 0xB3E8C26A.toInt()) },
+        ))
+    }
+
+    private fun matchCard(m: Match): View = ImageView(this).apply {
+        val zone = java.time.ZoneId.systemDefault()
+        val at = java.time.Instant.ofEpochMilli(m.kickoff).atZone(zone)
+        val live = SiteMatches.liveNow(m)
+        val centre = if (live) "${m.homeScore} - ${m.awayScore}" else clock(at.hour * 60 + at.minute)
+        val under = (if (live) getString(R.string.match_live) else dayLabel(at)) + shortChannel(m).takeIf { it.isNotEmpty() }?.let { " · $it" }.orEmpty()
+        val uri = "ouswis:game:${m.key}:$centre:$under"
+        OUSWIS_ARTS[uri] = ArtSpec.Game(m.competition, m.home, m.away, m.homeLogo, m.awayLogo, centre, under, live)
+        clip(this, 12)
+        background = matchGlass(live)
+        scaleType = ImageView.ScaleType.FIT_XY
+        contentDescription = "${m.home} × ${m.away}"
+        glow(this, 12, 1.08f, ring = 0xFFFFD97A.toInt()) // brighter gold than the thin edge it stands on
+        setOnClickListener { openMatch(m) }
+        tag = uri
+        posterIo.execute {
+            val b = try { ouswisArt(uri, dp(150), dp(80)) } catch (e: Exception) { null }
+            ui.post { if (tag == uri && b != null) setImageBitmap(b) }
+        }
+    }
+
+    /** The dock: All apps, Films, Series, the pinned apps (Settings → Menu apps), and Add. */
+    private fun dashDock() {
+        val dock = findViewById<LinearLayout>(R.id.dashDockRow) ?: return
+        // only the apps the viewer picked that are installed on this TV (as on the design), then +
+        val pinned = railApps().mapNotNull { pkg -> apps.firstOrNull { it.pkg == pkg } }.filter { !it.pkg.startsWith(HDMI) }.take(9)
+        val key = pinned.joinToString(",") { it.pkg } + apps.size
+        if (key == dockKey) return
+        dockKey = key
+        val hadFocus = dock.hasFocus()
+        dock.removeAllViews()
+        val tiles = ArrayList<View>()
+        // First, as on the design: OUSWIS, framed in gold; it opens the sections (films, series, sport, apps, settings).
+        // The app's own new icon, whole in the middle of a tile shaped like the others (16:9), on the icon's night blue;
+        // the padding keeps the gold focus frame round it, never over it.
+        tiles += FrameLayout(this).apply {
+            id = R.id.dashMenu
+            tag = Math.round(px(80) * 16f / 9f) // the tile's width
+            background = GradientDrawable().apply { cornerRadius = dp(11).toFloat(); setColor(0xFF010B17.toInt()) }
+            clip(this, 11)
+            addView(ImageView(context).apply {
+                setImageResource(R.drawable.ouswis_icon); scaleType = ImageView.ScaleType.FIT_CENTER; setPadding(dp(6), dp(6), dp(6), dp(6))
+            }, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+            contentDescription = "OUSWIS"
+            glow(this, 11, 1.12f, rise = 1)
+            if (Build.VERSION.SDK_INT >= 28) { outlineSpotShadowColor = 0xFFE8C26A.toInt(); outlineAmbientShadowColor = 0xFFE8C26A.toInt() }
+            setOnClickListener { sectionsMenu() }
+        }
+        // The picked apps: each app's banner fills a tile of the banner's own shape (wide), nothing cut and no band of
+        // another colour under it; an app without a banner shows its whole icon in the middle, on its own colour.
+        val tileH = px(80)
+        pinned.forEach { a ->
+            val banner = a.banner?.let { it.constantState?.newDrawable(resources) ?: it }
+            val shape = banner?.takeIf { it.intrinsicWidth > 0 && it.intrinsicHeight > 0 }?.let { it.intrinsicWidth.toFloat() / it.intrinsicHeight } ?: (16f / 9f)
+            tiles += FrameLayout(this).apply {
+                tag = Math.round(tileH * shape.coerceIn(1f, 2.4f)) // the tile's width
+                val pic = banner ?: (a.icon.constantState?.newDrawable(resources) ?: a.icon)
+                background = GradientDrawable().apply { cornerRadius = dp(11).toFloat(); setColor(if (banner != null) 0xFF101A33.toInt() else edgeColour(pic)) }
+                clip(this, 11)
+                addView(ImageView(context).apply {
+                    setImageDrawable(pic)
+                    if (banner != null) scaleType = ImageView.ScaleType.FIT_XY // the tile has the banner's shape: whole, not stretched
+                    else { scaleType = ImageView.ScaleType.FIT_CENTER; setPadding(dp(6), dp(6), dp(6), dp(6)) }
+                }, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+                contentDescription = a.label
+                // in focus it rises a little and glows in its own colour (its icon's), inside the gold frame
+                glow(this, 11, 1.12f, rise = 1)
+                if (Build.VERSION.SDK_INT >= 28) (cachedAccent(a) ?: 0xFFE8C26A.toInt()).let { c -> outlineSpotShadowColor = c; outlineAmbientShadowColor = c }
+                setOnClickListener { launch(a) }
+            }
+        }
+        tiles += LinearLayout(this).apply {
+            gravity = Gravity.CENTER
+            background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(0x66FFFFFF, 0x33FFFFFF)).apply { cornerRadius = dp(12).toFloat(); setStroke(dp(1), 0x80E8C26A.toInt()) }
+            clip(this, 12)
+            addView(txt("+", 22f, bold = true).apply { gravity = Gravity.CENTER; setTextColor(0xFFF6E7C1.toInt()) })
+            contentDescription = getString(R.string.dash_add)
+            glow(this, 12, 1.12f, rise = 1)
+            if (Build.VERSION.SDK_INT >= 28) { outlineSpotShadowColor = 0xFFE8C26A.toInt(); outlineAmbientShadowColor = 0xFFE8C26A.toInt() }
+            setOnClickListener { unlock { showPanel(); pickRailApps() } }
+        }
+        // Every tile fits in the bar, none cut at its edge: when the picked apps' banners are wider together than the
+        // bar, all tiles shrink by the same factor (each keeps its shape).
+        val room = px(1130) - dp(16)
+        val need = tiles.sumOf { ((it.tag as? Int) ?: px(82)) + px(16) }
+        val k = if (need > room) room.toFloat() / need else 1f
+        tiles.forEach { dock.addView(it, LinearLayout.LayoutParams(Math.round(((it.tag as? Int) ?: px(82)) * k), Math.round(tileH * k)).apply { val m = Math.round(px(8) * k); setMargins(m, 0, m, 0) }) } // OUSWIS and + square, the apps wide
+        if (hadFocus) dock.getChildAt(0)?.requestFocus()
+    }
+
+    /** The colour at a picture's edge (its corner), so a logo fitted whole into a square sits on its own colour. */
+    private fun edgeColour(d: Drawable): Int = try {
+        val b = Bitmap.createBitmap(24, 24, Bitmap.Config.ARGB_8888)
+        val copy = d.constantState?.newDrawable(resources) ?: d
+        val w = maxOf(copy.intrinsicWidth, 1); val h = maxOf(copy.intrinsicHeight, 1)
+        val sc = 24f / maxOf(w, h)
+        copy.setBounds(0, 0, (w * sc).toInt().coerceAtLeast(1), (h * sc).toInt().coerceAtLeast(1))
+        copy.draw(Canvas(b))
+        val c = b.getPixel(1, 1)
+        b.recycle()
+        if (Color.alpha(c) < 200) 0xF0182444.toInt() else c or 0xFF000000.toInt()
+    } catch (e: Exception) { 0xF0182444.toInt() }
+
+    /** The sections, from the OUSWIS tile (the design has no section bar): films, series, sport, apps, settings. */
+    private fun sectionsMenu() {
+        showPanel()
+        showPage("OUSWIS", listOf(
+            page(getString(R.string.dash_home)) { closeLauncherSettings(); setTab("home", focus = false); dashHome()?.requestFocus() },
+            page(getString(R.string.dash_movies)) { closeLauncherSettings(); setTab("movies") },
+            page(getString(R.string.dash_series)) { closeLauncherSettings(); setTab("series") },
+            page(getString(R.string.dash_sport)) { closeLauncherSettings(); setTab("sport") },
+            page(getString(R.string.row_apps)) { closeLauncherSettings(); openAllApps() },
+            page(getString(R.string.cd_settings)) { closeLauncherSettings(); unlock { openLauncherSettings() } },
+        ), back = { closeLauncherSettings() })
+    }
+
+    private fun isOuswisRow(key: String) = key.startsWith("o_")
+
+    /** Draws an OUSWIS card ("ouswis:…" picture address); null if it isn't one of ours. */
+    private fun ouswisArt(uri: String, w: Int = dp(200), h: Int = w * 9 / 16): Bitmap? {
+        val spec = OUSWIS_ARTS[uri] ?: return null
+        val art = GlassArt.render(this, spec, w, h, rtl) { url -> try { decode(url, dp(120), Bitmap.Config.ARGB_8888) } catch (e: Exception) { null } }
+        if (spec is ArtSpec.Game) return art // see-through over the card's glass, so it keeps its alpha
+        return art.copy(Bitmap.Config.RGB_565, false).also { art.recycle() }
+    }
+
+    /**
+     * A series' episodes in the settings panel, season by season; OK plays one in the TV's video player. Read on
+     * [watchIo] (never behind the background work), kept on disk after the first reading (shown at once next time,
+     * read again quietly), and after 15 seconds without an answer the page says what went wrong, with Try again.
+     */
+    private fun openSeries(id: String, title: String) {
+        val acc = xtream() ?: return
+        showPanel()
+        val cached = loadEpisodes(acc, id)
+        if (cached != null) showEpisodes(acc, title, cached)
+        else showPage(title, listOf(page(getString(R.string.dash_loading)) {}), back = { closeLauncherSettings() })
+        val asked = Any()
+        seriesAsked = asked
+        fun stillWaiting() = seriesAsked === asked && cached == null && settingsScrim.visibility == View.VISIBLE &&
+            findViewById<TextView>(R.id.settingsTitle).text.toString() == title
+        fun failed(why: String) = showPage(title, listOf(page(getString(R.string.dash_x_error), why) {},
+            page(getString(R.string.try_again)) { openSeries(id, title) }), back = { closeLauncherSettings() })
+        ui.postDelayed({ if (stillWaiting()) failed(getString(R.string.series_timeout)) }, 15_000)
+        watchIo.execute {
+            var error = ""
+            val t0 = SystemClock.elapsedRealtime()
+            val eps = try { Xtream.episodes(acc, id) } catch (e: Exception) { error = e.javaClass.simpleName + (e.message?.let { ": " + it.take(80) } ?: ""); null }
+            android.util.Log.i("OUSWIS", "series $id: ${eps?.size ?: error} in ${SystemClock.elapsedRealtime() - t0} ms${if (cached != null) " (kept list shown)" else ""}")
+            if (!eps.isNullOrEmpty()) saveEpisodes(acc, id, eps)
+            ui.post {
+                if (seriesAsked !== asked || settingsScrim.visibility != View.VISIBLE) return@post
+                val shown = findViewById<TextView>(R.id.settingsTitle).text.toString()
+                if (cached != null) return@post // the kept list is on screen: the fresh one is for next time
+                if (shown != title) return@post
+                when {
+                    eps == null -> failed(error)
+                    eps.isEmpty() -> showPage(title, listOf(page(getString(R.string.no_episodes)) { closeLauncherSettings() }), back = { closeLauncherSettings() })
+                    else -> showEpisodes(acc, title, eps)
+                }
+            }
+        }
+    }
+    private var seriesAsked: Any? = null
+
+    private fun showEpisodes(acc: XtreamAccount, title: String, eps: List<XEpisode>) {
+        val seasons = eps.groupBy { it.season }.toSortedMap()
+        fun episodes(season: Int, focus: Int = 0) {
+            val list = seasons[season].orEmpty()
+            showPage("$title · ${getString(R.string.season_n, season)}", list.map { e ->
+                page(getString(R.string.episode_n, e.number), e.title.takeIf { it.isNotEmpty() && !it.contains(title) }.orEmpty()) {
+                    closeLauncherSettings()
+                    startActivity(PlayerActivity.intent(this, acc.episodeUrl(e.id, e.ext), "$title · ${getString(R.string.season_n, e.season)} · ${getString(R.string.episode_n, e.number)}"))
+                }
+            }, focus, back = if (seasons.size > 1) ({ seasonsPage(title, seasons.keys.toList()) { episodes(it) } }) else ({ closeLauncherSettings() }))
+        }
+        if (seasons.size == 1) episodes(seasons.keys.first()) else seasonsPage(title, seasons.keys.toList()) { episodes(it) }
+    }
+
+    /** A series' episodes as last read, one file per account and series (id, season, number, extension, title). */
+    private fun episodesFile(acc: XtreamAccount, id: String) =
+        java.io.File(java.io.File(filesDir, "episodes").apply { mkdirs() }, Integer.toHexString((acc.server + "|" + acc.user).hashCode()) + "-" + id.filter { it.isLetterOrDigit() } + ".tsv")
+
+    private fun saveEpisodes(acc: XtreamAccount, id: String, eps: List<XEpisode>) = try {
+        episodesFile(acc, id).writeText(eps.joinToString("\n") { e -> listOf(e.id, e.season, e.number, e.ext, e.title.replace('\t', ' ').replace('\n', ' ')).joinToString("\t") })
+    } catch (e: Exception) { }
+
+    private fun loadEpisodes(acc: XtreamAccount, id: String): List<XEpisode>? = try {
+        episodesFile(acc, id).takeIf { it.exists() }?.readLines()?.mapNotNull { l ->
+            val f = l.split('\t'); if (f.size < 5) null else XEpisode(f[0], f[1].toIntOrNull() ?: 0, f[2].toIntOrNull() ?: 0, f[4], f[3])
+        }?.takeIf { it.isNotEmpty() }
+    } catch (e: Exception) { null }
+
+    private fun seasonsPage(title: String, seasons: List<Int>, pick: (Int) -> Unit) =
+        showPage(title, seasons.map { s -> page(getString(R.string.season_n, s)) { pick(s) } }, back = { closeLauncherSettings() })
+
+    /** Settings → OUSWIS → Xtream account: server, user name and password, checked before they're kept. */
+    private fun xtreamPage(status: String = "") {
+        fun field(hint: Int, value: String, password: Boolean) = EditText(this).apply {
+            id = View.generateViewId()
+            setText(value)
+            this.hint = getString(hint)
+            textSize = 14f
+            setTextColor(fg)
+            setHintTextColor(Color.argb(120, Color.red(fg), Color.green(fg), Color.blue(fg)))
+            isSingleLine = true
+            inputType = if (password) InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+                else InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
+            textDirection = View.TEXT_DIRECTION_LTR
+            imeOptions = EditorInfo.IME_ACTION_NEXT
+            setPadding(dp(14), 0, dp(14), 0)
+            background = GradientDrawable().apply {
+                cornerRadius = dp(8).toFloat()
+                setStroke(dp(1), Color.argb(80, Color.red(fg), Color.green(fg), Color.blue(fg)))
+            }
+        }
+        val server = field(R.string.xtream_server, prefs.getString("x_server", "")!!, false)
+        val user = field(R.string.xtream_user, prefs.getString("x_user", "")!!, false)
+        val pass = field(R.string.xtream_pass, prefs.getString("x_pass", "")!!, true)
+        val top = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, dp(4), 0, 0)
+            listOf(server, user, pass).forEach { addView(it, LinearLayout.LayoutParams(MATCH_PARENT, dp(44)).apply { bottomMargin = dp(6) }) }
+            if (status.isNotEmpty()) addView(label(status, 12f).apply { alpha = 0.7f; setPaddingRelative(dp(14), dp(4), 0, 0) })
+        }
+        server.nextFocusDownId = user.id
+        user.nextFocusUpId = server.id
+        user.nextFocusDownId = pass.id
+        pass.nextFocusUpId = user.id
+        val rows = listOfNotNull(
+            page(getString(R.string.xtream_save)) {
+                val acc = XtreamAccount(server.text.toString(), user.text.toString().trim(), pass.text.toString())
+                if (server.text.isBlank() || acc.user.isEmpty()) return@page
+                getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(pass.windowToken, 0)
+                xtreamPage(getString(R.string.xtream_checking))
+                ouswisIo.execute {
+                    val ok = Xtream.check(acc)
+                    ui.post {
+                        if (ok) {
+                            prefs.edit().putString("x_server", acc.server).putString("x_user", acc.user).putString("x_pass", acc.pass).apply()
+                            refreshOuswis(force = true)
+                        }
+                        if (settingsScrim.visibility == View.VISIBLE && findViewById<TextView>(R.id.settingsTitle).text.toString() == getString(R.string.xtream_account))
+                            if (ok) renderSettings(XTREAM_ROW) else xtreamPage(getString(R.string.xtream_failed))
+                    }
+                }
+            },
+            if (xtream() == null) null else page(getString(R.string.xtream_remove)) {
+                prefs.edit().remove("x_server").remove("x_user").remove("x_pass").apply()
+                refreshOuswis(force = true)
+                renderSettings(XTREAM_ROW)
+            },
+        )
+        showPage(getString(R.string.xtream_account), rows, top = top) { renderSettings(XTREAM_ROW) }
+        settingsList.getChildAt(1).nextFocusUpId = pass.id
+        pass.nextFocusDownId = settingsList.getChildAt(1).id
+        if (prefs.getString("x_server", null) == null && status.isEmpty()) server.requestFocus()
+    }
+
     // ---------- continue watching (Android TV Watch Next) ----------
 
     /** Fills every card row (Continue watching, 30nama, YouTube, Spotify, other apps' rows) from the TV's listings. */
     private fun refreshWatchNext() {
         if (checkSelfPermission(TV_LISTINGS) != PackageManager.PERMISSION_GRANTED) {
-            cardRows.values.forEach { showCards(it, emptyList()) }
+            cardRows.filterKeys { !isOuswisRow(it) }.values.forEach { showCards(it, emptyList()) }
             return
         }
         io.execute {
@@ -3468,7 +5367,7 @@ class MainActivity : Activity() {
                     val row = cardRows.getOrPut(key) { makeRow(rowLabel(key) ?: key) }
                     showCards(row, if (rowOff(key)) emptyList() else list)
                 }
-                for ((key, row) in cardRows) if (key !in lists) showCards(row, emptyList()) // stopped publishing
+                for ((key, row) in cardRows) if (key !in lists && !isOuswisRow(key)) showCards(row, emptyList()) // stopped publishing
                 applyRowOrder() // rows for newly found apps were just added at the end
             }
         }
@@ -3808,6 +5707,8 @@ class MainActivity : Activity() {
 
     /** Focus moved: open or close the menu, glide its row and track into place, rewind the row left, update the billboard. */
     private fun onHomeFocus(@Suppress("UNUSED_PARAMETER") old: View?, v: View?) {
+        if (::dash.isInitialized) { keyLogLine("focus -> ${viewName(v)}"); showBuild() }
+        if (v != null && inDash(v)) { if (railOpen) setRail(false); return } // OUSWIS home: none of Koolest's rail, rows or billboard
         val inRail = (v?.parent as? View)?.parent === railItems
         if (inRail != railOpen) setRail(inRail)
         val row = rowOf(v)
@@ -3910,6 +5811,7 @@ class MainActivity : Activity() {
     private fun saveRailApps(pkgs: List<String>) {
         prefs.edit().putString("rail_apps", pkgs.joinToString(",")).apply()
         buildRail()
+        if (::dash.isInitialized) dashDock()
     }
     /**
      * One menu item, 68 px tall (a little under 30nama's 72, so a dozen fit): a 40 px icon (text-3, the current one text-1 with a 4 × 28 accent bar at
@@ -4091,10 +5993,13 @@ class MainActivity : Activity() {
     }
     private val shelfTick = Runnable {
         val v = shelfFor
-        val uri = (v?.getTag(R.id.watchRow) as? Prog)?.image
+        val card = (v?.getTag(R.id.watchRow) as? Prog)?.image
+        // OUSWIS films and series show their poster full screen; prayer and match cards leave the wallpaper.
+        val ours = card?.startsWith("ouswis:") == true
+        val uri = if (!ours) card else (OUSWIS_ARTS[card] as? ArtSpec.Poster)?.image?.takeIf { it.isNotEmpty() } ?: return@Runnable showArt(null)
         // A screen-size copy of the picture when we have one; else the card's own while that one loads.
         uri?.let { heroArt.get(it) }?.let { return@Runnable showArt(it) }
-        artOf(v)?.let { showArt(it) }
+        if (!ours) artOf(v)?.let { showArt(it) }
         if (uri == null) return@Runnable
         posterIo.execute {
             val big = try {
@@ -4162,6 +6067,7 @@ class MainActivity : Activity() {
     /** Cross-fades the billboard art to [art] (no dip to the wallpaper between cards); [swap] sharpens the same picture in place. */
     private fun showArt(art: Bitmap?, swap: Boolean = false) {
         val wallpaper = findViewById<View>(R.id.wallpaper)
+        if (::dash.isInitialized) { wallpaper.visibility = View.VISIBLE; return } // the OUSWIS home keeps its wallpaper
         updateBackdrop(art ?: wallpaperBmp)
         if (art == null) {
             wallpaper.visibility = View.VISIBLE
@@ -4200,6 +6106,10 @@ class MainActivity : Activity() {
     }
 
     private fun open(p: Prog) {
+        if (p.pkg == OUSWIS_PKG) {
+            p.intent?.takeIf { it.startsWith(SERIES_SCHEME) }?.let { return openSeries(it.removePrefix(SERIES_SCHEME), p.title) }
+            if (p.intent == null) return // prayer and match cards: the billboard says it all
+        }
         prefs.edit().putLong("t_${p.pkg}", System.currentTimeMillis()).putInt("n_${p.pkg}", prefs.getInt("n_${p.pkg}", 0) + 1).apply()
         val card = try {
             Intent.parseUri(p.intent, Intent.URI_INTENT_SCHEME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -4262,6 +6172,7 @@ class MainActivity : Activity() {
     }
 
     private fun decodeSampled(uri: String, minWidth: Int, config: Bitmap.Config): Bitmap? {
+        if (uri.startsWith("ouswis:")) return ouswisArt(uri)
         val bytes = openStream(uri).use { it.readBytes() }
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
@@ -4345,7 +6256,9 @@ class MainActivity : Activity() {
         const val CITY_ROW = 14 // positions in the settings list (see renderSettings), not where they show
         /** Settings groups: name, a hint of what's in it, and its settings (positions in renderSettings' list) in show order. */
         val SETTINGS_GROUPS = listOf(
-            Triple(R.string.look, R.string.look_hint, listOf(LANG_ROW, 1, 2, 3, 4, 5)),
+            Triple(R.string.ouswis_group, R.string.ouswis_hint, listOf(VERSION_ROW, XTREAM_ROW, OUSWIS_REFRESH_ROW, KEYS_ROW, MATCH_LOG_ROW, CRASH_LOG_ROW)),
+            Triple(R.string.look, R.string.look_hint, listOf(LANG_ROW, MOTION_ROW, 1, 2, 3, 4, 5)),
+            Triple(R.string.bg_title, R.string.bg_hint, listOf(BG_ROW)), // its own page of pictures (settingsHome)
             Triple(R.string.home_screen, R.string.home_screen_hint, listOf(ROWS_ROW, 0, 22, HOME_MUSIC_ROW, BAR_DATES_ROW, 6, 7, 8, 9)),
             Triple(R.string.row_continue, R.string.continue_hint, listOf(PER_APP_ROW, 11, 10)),
             Triple(R.string.weather, R.string.weather_hint, listOf(12, 13, 14)),
@@ -4356,12 +6269,47 @@ class MainActivity : Activity() {
             Triple(R.string.about, R.string.about_hint, listOf(ABOUT_ROW)), // its own page too, not in renderSettings' list
         )
         const val LANG_ROW = 32
+        const val XTREAM_ROW = 36
+        const val OUSWIS_REFRESH_ROW = 37
+        const val KEYS_ROW = 38
+        const val VERSION_ROW = 39
+        const val MOTION_ROW = 40
+        const val MATCH_LOG_ROW = 41
+        const val CRASH_LOG_ROW = 42
+        const val PAGE_H = 800 // dp: the home's page (the screen is 540)
+        const val HERO_GOLD = 0xFFE8C26A.toInt()
+        /** The "package" of OUSWIS's own cards (films, series, matches, prayer times). */
+        const val OUSWIS_PKG = "io.ouswis.glasstv.rows"
+        const val SERIES_SCHEME = "ouswis-series:"
+        @Volatile var OUSWIS_MOVIES: List<XItem> = emptyList()
+        @Volatile var OUSWIS_SERIES: List<XItem> = emptyList()
+        @Volatile var OUSWIS_MATCHES: List<Match> = emptyList()
+        /** ESPN's list, kept only for when the site can't be read. */
+        @Volatile var OUSWIS_ESPN: List<Match> = emptyList()
+        /** Each match's channel, worked out ahead (match key → the channel's copies and what the sites call it). */
+        @Volatile var OUSWIS_MATCH_OPTS: Map<String, LiveTv.Options> = emptyMap()
+        @Volatile var OUSWIS_X_AT = 0L
+        @Volatile var OUSWIS_MATCHES_AT = 0L
+        @Volatile var OUSWIS_X_STATE = "none" // none, loading, ok, error
+        @Volatile var OUSWIS_X_ERROR = ""
+        @Volatile var OUSWIS_MATCH_STATE = "loading" // loading, ok, error
+        /** What each OUSWIS card picture shows, by its "ouswis:…" address (kept across screen rebuilds). */
+        val OUSWIS_ARTS = java.util.concurrent.ConcurrentHashMap<String, ArtSpec>()
         const val REMOTE_ROW = 33
         const val PER_APP_ROW = 34
         const val SMOOTH_VOLUME_ROW = 35
+        const val BG_ROW = 101 // never an index into renderSettings' list: settingsHome opens backgroundPage() instead
+        /** The home's backgrounds (Settings → Background), in the viewer's order; the first is the original. */
+        val HOME_BGS = intArrayOf(R.drawable.home_background, R.drawable.home_bg_02, R.drawable.home_bg_03, R.drawable.home_bg_04,
+            R.drawable.home_bg_05, R.drawable.home_bg_06, R.drawable.home_bg_07, R.drawable.home_bg_08, R.drawable.home_bg_09,
+            R.drawable.home_bg_10, R.drawable.home_bg_11, R.drawable.home_bg_12, R.drawable.home_bg_13)
+        val HOME_BG_THUMBS = intArrayOf(R.drawable.home_bg_01_thumb, R.drawable.home_bg_02_thumb, R.drawable.home_bg_03_thumb,
+            R.drawable.home_bg_04_thumb, R.drawable.home_bg_05_thumb, R.drawable.home_bg_06_thumb, R.drawable.home_bg_07_thumb,
+            R.drawable.home_bg_08_thumb, R.drawable.home_bg_09_thumb, R.drawable.home_bg_10_thumb, R.drawable.home_bg_11_thumb,
+            R.drawable.home_bg_12_thumb, R.drawable.home_bg_13_thumb)
         const val ABOUT_ROW = 100 // never an index into renderSettings' list: settingsHome opens about() instead
         /** Each language by its own name; "" (the TV's language) is added in front where they're listed. */
-        val LANGUAGES = linkedMapOf("en" to "English", "fr" to "Français", "fa" to "فارسی")
+        val LANGUAGES = linkedMapOf("ar" to "العربية", "en" to "English", "fr" to "Français", "fa" to "فارسی")
         const val ADB_SETUP_ROW = 24
         const val ONLY_LAUNCHER_ROW = 25
         const val DATES_ROW = 26
@@ -4427,15 +6375,17 @@ class MainActivity : Activity() {
         /** Minutes between folder photos. */
         val PHOTO_EVERY = listOf(1, 5, 10, 15, 30, 60, 1440)
         const val CHOSEN = "✓"
-        const val SITE_URL = "https://koolest.parsakp.com"
+        const val SITE_URL = "https://github.com/vipkash13-prog/OUSWIS-Glass-TV"
+        const val UPSTREAM_URL = "https://github.com/KoolestTVLauncher/Koolest-TV-Launcher" // GPL-3.0 original this is built on
+        const val APK_NAME = "OUSWIS-Glass-TV.apk" // the asset every release carries; the in-app updater downloads it
         const val SPONSORS_URL = "https://github.com/sponsors/benymaxparsa"
         const val COFFEE_URL = "https://buymeacoffee.com/parsakamalipour"
-        const val REPO = "KoolestTVLauncher/Koolest-TV-Launcher" // this repo's releases, which the in-app updater installs
-        const val ACCENT = 0xFFF0454A.toInt() // 30nama red: progress, switches on, the current PIN box
+        const val REPO = "vipkash13-prog/OUSWIS-Glass-TV" // this repo's releases, which the in-app updater installs
+        const val ACCENT = 0xFF8B5CF6.toInt() // OUSWIS violet: progress, switches on, the current PIN box
         const val UNSPLASH = "online:Unsplash photos" // a new photo every "Photo changes", see onlinePhoto
         const val PHOTO_TRIES = 6
         const val RAIL_GAP = 12 // dp between the menu's groups: Search/Home, the apps, All apps
-        const val UPDATE_STATUS = "dev.koolest.UPDATE_STATUS"
+        const val UPDATE_STATUS = "io.ouswis.glasstv.UPDATE_STATUS"
         const val WRITE_EPG ="com.android.providers.tv.permission.WRITE_EPG_DATA"
         /** Opened from the top bar instead (Android TV's, and the phone one that some TV boxes have). */
         val SETTINGS_APPS = setOf("com.android.tv.settings", "com.android.settings")
@@ -4443,10 +6393,11 @@ class MainActivity : Activity() {
         val BUNDLED_WALLPAPERS = linkedMapOf(
             "Rockies (day)" to R.drawable.wallpaper,
             "Rockies (dusk)" to R.drawable.wallpaper_dark,
+            "OUSWIS night" to R.drawable.wallpaper_ouswis,
         )
         val WALLPAPER_NAMES = mapOf(
             "plain:Pure black" to R.string.wp_pure_black, "plain:Soft white" to R.string.wp_soft_white,
-            "res:Rockies (day)" to R.string.wp_rockies_day, "res:Rockies (dusk)" to R.string.wp_rockies_dusk, UNSPLASH to R.string.wp_unsplash,
+            "res:Rockies (day)" to R.string.wp_rockies_day, "res:Rockies (dusk)" to R.string.wp_rockies_dusk, "res:OUSWIS night" to R.string.wp_ouswis_night, UNSPLASH to R.string.wp_unsplash,
         )
         val PIN_KEYS = setOf(
             KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT,

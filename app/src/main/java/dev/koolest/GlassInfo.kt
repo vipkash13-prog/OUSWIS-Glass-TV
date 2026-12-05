@@ -67,13 +67,45 @@ internal fun degrees(n: Int) = "\u202A%d°\u202C".format(n)
 
 /** Where the weather is for: the city picked in settings, or the IP's (re-checked every 6 hours). */
 internal fun locate(prefs: SharedPreferences) {
-    if (prefs.getBoolean("geo_manual", false) || System.currentTimeMillis() - prefs.getLong("geo_time", 0) < 6 * 3600_000L) return
-    val geo = fetchJson("https://ipwho.is/?fields=success,city,latitude,longitude")
-    if (geo.optBoolean("success")) prefs.edit()
-        .putString("geo_city", geo.getString("city"))
-        .putFloat("geo_lat", geo.getDouble("latitude").toFloat())
-        .putFloat("geo_lon", geo.getDouble("longitude").toFloat())
-        .putLong("geo_time", System.currentTimeMillis()).apply()
+    if (prefs.getBoolean("geo_manual", false)) return
+    if (System.currentTimeMillis() - prefs.getLong("geo_time", 0) >= 6 * 3600_000L) {
+        val geo = fetchJson("https://ipwho.is/?fields=success,city,latitude,longitude")
+        if (geo.optBoolean("success")) prefs.edit()
+            .putString("geo_city", geo.getString("city"))
+            .remove("geo_city_ar")
+            .putFloat("geo_lat", geo.getDouble("latitude").toFloat())
+            .putFloat("geo_lon", geo.getDouble("longitude").toFloat())
+            .putLong("geo_time", System.currentTimeMillis()).apply()
+    }
+    if (!prefs.contains("geo_city_ar")) try { arabicCity(prefs) } catch (e: Exception) { android.util.Log.w("OUSWIS", "city in Arabic: $e") }
+}
+
+/**
+ * The IP's city in Arabic ("Jeddah" is «جدة»), from Open-Meteo's place names (the weather's own source, keyless):
+ * the place of that name nearest to the IP's coordinates.
+ */
+private fun arabicCity(prefs: SharedPreferences) {
+    val city = prefs.getString("geo_city", null)?.takeIf { it.isNotBlank() } ?: return
+    val lat = prefs.getFloat("geo_lat", 0f).toDouble()
+    val lon = prefs.getFloat("geo_lon", 0f).toDouble()
+    val res = fetchJson("https://geocoding-api.open-meteo.com/v1/search?count=10&language=ar&format=json&name=" + java.net.URLEncoder.encode(city, "UTF-8"))
+        .optJSONArray("results") ?: return prefs.edit().putString("geo_city_ar", "").apply()
+    var best = ""
+    var far = Double.MAX_VALUE
+    for (i in 0 until res.length()) {
+        val r = res.getJSONObject(i)
+        val d = Math.hypot(r.optDouble("latitude") - lat, r.optDouble("longitude") - lon)
+        if (d < far && d < 1.0) { far = d; best = r.optString("name") }
+    }
+    android.util.Log.i("OUSWIS", "city in Arabic: $city → ${best.ifEmpty { "(none of ${res.length()} names near)" }}")
+    prefs.edit().putString("geo_city_ar", best).apply()
+}
+
+/** The city's name for the screen: in Arabic when the app is (and the Arabic name is known), else as the IP gave it. */
+internal fun cityName(prefs: SharedPreferences): String {
+    val city = prefs.getString("geo_city", null).orEmpty()
+    if (java.util.Locale.getDefault().language != "ar" || prefs.getBoolean("geo_manual", false)) return city
+    return prefs.getString("geo_city_ar", null)?.takeIf { it.isNotBlank() } ?: city
 }
 
 /**

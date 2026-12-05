@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The home's mark beside the name: a play triangle in gold glass (an outline and a lighter inner face). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="32dp" android:height="32dp" android:viewportWidth="32" android:viewportHeight="32">
+    <path android:strokeWidth="2.6" android:strokeLineJoin="round" android:fillColor="#00000000"
+        android:pathData="M7,4.5C7,2.6 9.1,1.4 10.7,2.4L27.4,13.9C28.9,14.9 28.9,17.1 27.4,18.1L10.7,29.6C9.1,30.6 7,29.4 7,27.5Z">
+        <aapt:attr name="android:strokeColor">
+            <gradient android:type="linear" android:startX="7" android:startY="2" android:endX="28" android:endY="30"
+                android:startColor="#FFF6E2B0" android:endColor="#FFB8863B" />
+        </aapt:attr>
+    </path>
+    <path android:pathData="M11.5,9.5L22.5,16L11.5,22.5Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="linear" android:startX="11" android:startY="9" android:endX="22" android:endY="23"
+                android:startColor="#CCF3D9A4" android:endColor="#66B8863B" />
+        </aapt:attr>
+    </path>
+</vector>

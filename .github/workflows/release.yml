@@ -1,0 +1,187 @@
+name: Build APK
+
+# Every push to a feature branch builds a signed preview APK and publishes it as a pre-release with a direct link.
+# A push to main only checks that it builds. An official release (tag v<versionName>, the one the in-app updater
+# installs) is made only by running this workflow by hand on main with "official" ticked.
+on:
+  push:
+    branches: [main, 'feature/**']
+  workflow_dispatch:
+    inputs:
+      official:
+        description: 'Publish an official release (main only)'
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: apk-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      OUSWIS_VERSION_CODE: ${{ github.run_number }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+
+      - name: Unit tests
+        run: ./gradlew testSideloadDebugUnitTest
+
+      # The fixed release key. Without it no APK is published: an APK signed with another key would not install
+      # over the official one later.
+      - name: Signing key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.OUSWIS_KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            echo "::error::Missing secret OUSWIS_KEYSTORE_BASE64 (and the password/alias secrets). Add them in Settings > Secrets and variables > Actions."
+            exit 1
+          fi
+          echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
+          echo "OUSWIS_KEYSTORE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+
+      - name: Release APK
+        env:
+          OUSWIS_STORE_PASSWORD: ${{ secrets.OUSWIS_STORE_PASSWORD }}
+          OUSWIS_KEY_ALIAS: ${{ secrets.OUSWIS_KEY_ALIAS }}
+          OUSWIS_KEY_PASSWORD: ${{ secrets.OUSWIS_KEY_PASSWORD }}
+        run: ./gradlew assembleSideloadRelease
+
+      # Proves the APK carries the fixed key, not the debug fallback.
+      - name: Check signature
+        id: sig
+        run: |
+          apk=$(ls app/build/outputs/apk/sideload/release/*.apk | head -1)
+          cp "$apk" OUSWIS-Glass-TV.apk
+          signer=$("$ANDROID_HOME"/build-tools/$(ls "$ANDROID_HOME"/build-tools | sort -V | tail -1)/apksigner verify --print-certs OUSWIS-Glass-TV.apk)
+          echo "$signer"
+          echo "$signer" | grep -q "CN=OUSWIS Glass TV" || { echo "::error::APK is not signed with the OUSWIS release key"; exit 1; }
+          echo "VERSION_NAME=$(grep -oP 'versionName = "\K[^"]+' app/build.gradle.kts)" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: OUSWIS-Glass-TV-${{ github.run_number }}
+          path: OUSWIS-Glass-TV.apk
+          retention-days: 1
+    outputs:
+      version_name: ${{ steps.sig.outputs.VERSION_NAME }}
+
+  # The remote on a real Android TV system image: focus at start, arrows, OK and Back (tools/remote-test.sh).
+  # Nothing is published unless this passes.
+  remote:
+    needs: apk
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v4
+        with:
+          name: OUSWIS-Glass-TV-${{ github.run_number }}
+      - name: Previous build, for the update check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag=$(gh release list -R "$GITHUB_REPOSITORY" --limit 1 --json tagName --jq '.[0].tagName')
+          echo "previous build: $tag"
+          gh release download "$tag" -R "$GITHUB_REPOSITORY" -p OUSWIS-Glass-TV.apk -O prev.apk
+      - name: Image tools for the frame check, and a test film (English and Arabic sound, Arabic subtitles)
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq python3-pil ffmpeg
+          printf '1\n00:00:01,000 --> 00:00:58,000\nترجمة عربية للاختبار\n' > subs.srt
+          ffmpeg -loglevel error -y -f lavfi -i testsrc=size=640x360:rate=25 -f lavfi -i sine=frequency=440:sample_rate=44100 \
+            -f lavfi -i sine=frequency=660:sample_rate=44100 -i subs.srt -t 60 -map 0:v -map 1:a -map 2:a -map 3:s \
+            -c:v libx264 -preset veryfast -pix_fmt yuv420p -c:a aac -c:s mov_text \
+            -metadata:s:a:0 language=eng -metadata:s:a:1 language=ara -metadata:s:s:0 language=ara -movflags +faststart test-media.mp4
+          ls -la test-media.mp4
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Remote test (Android TV emulator)
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 30
+          target: android-tv
+          arch: x86
+          profile: tv_1080p
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: bash tools/remote-test.sh OUSWIS-Glass-TV.apk remote-test-out prev.apk
+      - name: Remote test in Arabic, the TV's language
+        uses: reactivecircus/android-emulator-runner@v2
+        # the emulator itself has dropped off here mid-test (adb: device offline); more memory and cores for it, and a
+        # step that stops in 35 minutes instead of hanging until the job's limit
+        timeout-minutes: 35
+        with:
+          api-level: 33
+          target: android-tv
+          arch: x86
+          profile: tv_1080p
+          ram-size: 4096M
+          cores: 4
+          disable-animations: true
+          # (its renderer crashed with swiftshader: "RenderThread: segfault" in the machine's kernel log)
+          emulator-options: -no-window -gpu swangle_indirect -noaudio -no-boot-anim -camera-back none
+          script: bash tools/remote-test.sh OUSWIS-Glass-TV.apk remote-test-ar prev.apk ar-SA
+      - name: The machine's memory and kernel messages, when the emulator dropped off
+        if: failure() || cancelled()
+        run: |
+          free -m
+          sudo dmesg | grep -iE 'oom|killed process|qemu|emulator|segfault' | tail -20 || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: remote-test-${{ github.run_number }}
+          path: |
+            remote-test-out
+            remote-test-ar
+          retention-days: 1
+
+  publish:
+    needs: [apk, remote]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: OUSWIS-Glass-TV-${{ github.run_number }}
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: remote-test-${{ github.run_number }}
+          path: shots
+
+      - name: Preview release (feature branches)
+        if: startsWith(github.ref, 'refs/heads/feature/')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="preview-${{ github.run_number }}"
+          shot=$(ls shots/remote-test-ar/home.png shots/remote-test-out/home.png 2>/dev/null | head -1); [ -n "$shot" ] && cp "$shot" home.png
+          shot2=$(ls shots/remote-test-ar/home2.png shots/remote-test-out/home2.png 2>/dev/null | head -1); [ -n "$shot2" ] && cp "$shot2" home2.png
+          shot3=$(ls shots/remote-test-ar/matches.png shots/remote-test-out/matches.png 2>/dev/null | head -1); [ -n "$shot3" ] && cp "$shot3" matches.png
+          shot4=$(ls shots/remote-test-ar/card.png shots/remote-test-out/card.png 2>/dev/null | head -1); [ -n "$shot4" ] && cp "$shot4" card.png
+          shot5=$(ls shots/remote-test-ar/backgrounds.png shots/remote-test-out/backgrounds.png 2>/dev/null | head -1); [ -n "$shot5" ] && cp "$shot5" backgrounds.png
+          shot6=$(ls shots/remote-test-ar/backgrounds2.png shots/remote-test-out/backgrounds2.png 2>/dev/null | head -1); [ -n "$shot6" ] && cp "$shot6" backgrounds2.png
+          gh release create "$tag" OUSWIS-Glass-TV.apk $([ -f home.png ] && echo home.png) $([ -f home2.png ] && echo home2.png) $([ -f matches.png ] && echo matches.png) $([ -f card.png ] && echo card.png) $([ -f backgrounds.png ] && echo backgrounds.png) $([ -f backgrounds2.png ] && echo backgrounds2.png) --prerelease --target "$GITHUB_SHA" -R "$GITHUB_REPOSITORY" \
+            --title "Preview ${{ github.run_number }} (${GITHUB_REF_NAME})" \
+            --notes "Test build from ${GITHUB_REF_NAME} @ ${GITHUB_SHA::7}, versionCode ${{ github.run_number }}. Remote test passed. Not an official release."
+
+      - name: Official release (main, by hand)
+        if: github.ref == 'refs/heads/main' && inputs.official
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION_NAME: ${{ needs.apk.outputs.version_name }}
+        run: |
+          gh release create "v$VERSION_NAME" OUSWIS-Glass-TV.apk --target "$GITHUB_SHA" -R "$GITHUB_REPOSITORY" \
+            --title "OUSWIS Glass TV $VERSION_NAME" --notes "versionCode ${{ github.run_number }}"
