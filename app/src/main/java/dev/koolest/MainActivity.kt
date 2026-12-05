@@ -3768,7 +3768,7 @@ class MainActivity : Activity() {
      * The focus frame on every OUSWIS item, gold as on the design: a 5 dp gold ring with a 2 dp white line inside, and
      * a lift. The white line reads on any picture, and the remote test looks for it on screen.
      */
-    private fun glow(v: View, radius: Int, lift: Float = 1.08f, rise: Int = 0, ring: Int = 0xFFE8C26A.toInt(), onFocus: ((Boolean) -> Unit)? = null, edge: Int = 5) {
+    private fun glow(v: View, radius: Int, lift: Float = 1.08f, rise: Int = 0, ring: Int = 0xFFE8C26A.toInt(), edge: Int = 5, onFocus: ((Boolean) -> Unit)? = null) {
         v.isFocusable = true
         val r = dp(radius).toFloat()
         val frameRing = LayerDrawable(arrayOf(
