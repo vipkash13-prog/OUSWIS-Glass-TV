@@ -446,4 +446,11 @@
     <string name="crash_note">L\'application s\'est fermée : Réglages → OUSWIS → Journal des pannes</string>
     <string name="bg_title">Arrière-plan</string>
     <string name="bg_hint">13 images derrière l’accueil</string>
+    <string name="xtream_fill">Saisissez l’adresse du serveur, le nom d’utilisateur et le mot de passe</string>
+    <string name="xtream_retry">Réessayer</string>
+    <string name="xtream_error">Erreur : %1$s</string>
+    <string name="xtream_err_timeout">pas de réponse en 15 secondes</string>
+    <string name="xtream_err_auth">nom d’utilisateur ou mot de passe refusé</string>
+    <string name="xtream_err_url">adresse du serveur invalide</string>
+    <string name="xtream_err_host">serveur introuvable</string>
 </resources>

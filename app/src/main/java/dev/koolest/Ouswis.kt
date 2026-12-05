@@ -346,6 +346,24 @@ internal object Xtream {
     private fun json(url: String) = JSONObject(open(url).use { it.readBytes().decodeToString() })
 
     /** Whether the account signs in (the panel answers user_info.auth = 1). */
+    /**
+     * Signs in once, within [limitMs] all told: null when the panel accepts the account, else why not, in plain words
+     * (the error itself: no answer in time, the server not found, its HTTP code, or the name or password refused).
+     */
+    fun checkWhy(a: XtreamAccount, limitMs: Int = 15000): String? = try {
+        val c = (URL(a.api()).openConnection() as HttpURLConnection).apply {
+            connectTimeout = limitMs; readTimeout = limitMs; setRequestProperty("User-Agent", "OUSWIS-Glass-TV")
+        }
+        val code = c.responseCode
+        if (code != 200) "HTTP $code" else {
+            val info = JSONObject(c.inputStream.use { it.readBytes().decodeToString() }).optJSONObject("user_info")
+            if (info?.optInt("auth", 0) == 1) null else "auth=0"
+        }
+    } catch (e: java.net.SocketTimeoutException) { "timeout"
+    } catch (e: java.net.UnknownHostException) { "host: ${e.message ?: ""}"
+    } catch (e: java.net.MalformedURLException) { "url"
+    } catch (e: Exception) { "${e.javaClass.simpleName}: ${e.message ?: ""}".take(120) }
+
     fun check(a: XtreamAccount): Boolean = try {
         json(a.api()).optJSONObject("user_info")?.optInt("auth", 0) == 1
     } catch (e: Exception) {

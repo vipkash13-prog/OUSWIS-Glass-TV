@@ -5285,7 +5285,7 @@ class MainActivity : Activity() {
         showPage(title, seasons.map { s -> page(getString(R.string.season_n, s)) { pick(s) } }, back = { closeLauncherSettings() })
 
     /** Settings → OUSWIS → Xtream account: server, user name and password, checked before they're kept. */
-    private fun xtreamPage(status: String = "") {
+    private fun xtreamPage(status: String = "", typed: Triple<String, String, String>? = null, retry: Boolean = false) {
         fun field(hint: Int, value: String, password: Boolean) = EditText(this).apply {
             id = View.generateViewId()
             setText(value)
@@ -5304,47 +5304,74 @@ class MainActivity : Activity() {
                 setStroke(dp(1), Color.argb(80, Color.red(fg), Color.green(fg), Color.blue(fg)))
             }
         }
-        val server = field(R.string.xtream_server, prefs.getString("x_server", "")!!, false)
-        val user = field(R.string.xtream_user, prefs.getString("x_user", "")!!, false)
-        val pass = field(R.string.xtream_pass, prefs.getString("x_pass", "")!!, true)
+        // what was typed stays in the fields while it's checked and after a failure, to be corrected
+        val server = field(R.string.xtream_server, typed?.first ?: prefs.getString("x_server", "")!!, false)
+        val user = field(R.string.xtream_user, typed?.second ?: prefs.getString("x_user", "")!!, false)
+        val pass = field(R.string.xtream_pass, typed?.third ?: prefs.getString("x_pass", "")!!, true)
         val top = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(0, dp(4), 0, 0)
             listOf(server, user, pass).forEach { addView(it, LinearLayout.LayoutParams(MATCH_PARENT, dp(44)).apply { bottomMargin = dp(6) }) }
-            if (status.isNotEmpty()) addView(label(status, 12f).apply { alpha = 0.7f; setPaddingRelative(dp(14), dp(4), 0, 0) })
+            if (status.isNotEmpty()) addView(label(status, 12f).apply { alpha = 0.7f; maxLines = 3; setPaddingRelative(dp(14), dp(4), 0, 0) })
         }
         server.nextFocusDownId = user.id
         user.nextFocusUpId = server.id
         user.nextFocusDownId = pass.id
         pass.nextFocusUpId = user.id
-        val rows = listOfNotNull(
-            page(getString(R.string.xtream_save)) {
-                val acc = XtreamAccount(server.text.toString(), user.text.toString().trim(), pass.text.toString())
-                if (server.text.isBlank() || acc.user.isEmpty()) return@page
-                getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(pass.windowToken, 0)
-                xtreamPage(getString(R.string.xtream_checking))
-                ouswisIo.execute {
-                    val ok = Xtream.check(acc)
+        val save = {
+            val now = Triple(server.text.toString(), user.text.toString(), pass.text.toString())
+            val acc = XtreamAccount(now.first, now.second.trim(), now.third)
+            getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(pass.windowToken, 0)
+            // all three, or no check at all
+            if (now.first.isBlank() || now.second.isBlank() || now.third.isEmpty()) xtreamPage(getString(R.string.xtream_fill), now)
+            else {
+                val run = ++xtreamCheck
+                xtreamPage(getString(R.string.xtream_checking), now)
+                xtreamChecking = true
+                // its own thread (not the catalogue's, which a big panel can keep busy), and 15 seconds at most
+                Thread {
+                    val why = Xtream.checkWhy(acc, 15000)
                     ui.post {
-                        if (ok) {
+                        if (run != xtreamCheck) return@post // Back, or another try, since
+                        xtreamChecking = false
+                        if (why == null) {
                             prefs.edit().putString("x_server", acc.server).putString("x_user", acc.user).putString("x_pass", acc.pass).apply()
                             refreshOuswis(force = true)
                         }
                         if (settingsScrim.visibility == View.VISIBLE && findViewById<TextView>(R.id.settingsTitle).text.toString() == getString(R.string.xtream_account))
-                            if (ok) renderSettings(XTREAM_ROW) else xtreamPage(getString(R.string.xtream_failed))
+                            if (why == null) renderSettings(XTREAM_ROW)
+                            else xtreamPage(getString(R.string.xtream_failed) + "\n" + getString(R.string.xtream_error, xtreamReason(why)), now, retry = true)
                     }
-                }
-            },
+                }.apply { isDaemon = true }.start()
+            }
+        }
+        val rows = listOfNotNull(
+            page(getString(R.string.xtream_save)) { save() },
+            if (retry) page(getString(R.string.xtream_retry)) { save() } else null,
             if (xtream() == null) null else page(getString(R.string.xtream_remove)) {
                 prefs.edit().remove("x_server").remove("x_user").remove("x_pass").apply()
                 refreshOuswis(force = true)
                 renderSettings(XTREAM_ROW)
             },
         )
-        showPage(getString(R.string.xtream_account), rows, top = top) { renderSettings(XTREAM_ROW) }
+        // Back closes the panel, even while it checks (the check's answer is then left unused)
+        showPage(getString(R.string.xtream_account), rows, top = top) {
+            if (xtreamChecking) { xtreamCheck++; xtreamChecking = false; closeLauncherSettings() } else renderSettings(XTREAM_ROW)
+        }
         settingsList.getChildAt(1).nextFocusUpId = pass.id
         pass.nextFocusDownId = settingsList.getChildAt(1).id
         if (prefs.getString("x_server", null) == null && status.isEmpty()) server.requestFocus()
+        if (retry) settingsList.getChildAt(2)?.requestFocus()
+        if (status == getString(R.string.xtream_fill)) listOf(server, user, pass).firstOrNull { it.text.isBlank() }?.requestFocus() // the first one left empty
+    }
+    private var xtreamCheck = 0
+    private var xtreamChecking = false
+    private fun xtreamReason(why: String) = when {
+        why == "timeout" -> getString(R.string.xtream_err_timeout)
+        why == "auth=0" -> getString(R.string.xtream_err_auth)
+        why == "url" -> getString(R.string.xtream_err_url)
+        why.startsWith("host:") -> getString(R.string.xtream_err_host)
+        else -> why
     }
 
     // ---------- continue watching (Android TV Watch Next) ----------

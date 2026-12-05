@@ -461,4 +461,11 @@
         <item>Aurora</item>
         <item>Golden night</item>
     </string-array>
+    <string name="xtream_fill">Type the server address, the user name and the password</string>
+    <string name="xtream_retry">Retry</string>
+    <string name="xtream_error">Error: %1$s</string>
+    <string name="xtream_err_timeout">no answer within 15 seconds</string>
+    <string name="xtream_err_auth">the user name or password was refused</string>
+    <string name="xtream_err_url">the server address is not valid</string>
+    <string name="xtream_err_host">the server was not found</string>
 </resources>

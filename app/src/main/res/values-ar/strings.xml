@@ -472,4 +472,11 @@
         <item>الشفق</item>
         <item>الليل الذهبي</item>
     </string-array>
+    <string name="xtream_fill">اكتب عنوان الخادم واسم المستخدم وكلمة المرور</string>
+    <string name="xtream_retry">إعادة المحاولة</string>
+    <string name="xtream_error">الخطأ: %1$s</string>
+    <string name="xtream_err_timeout">لم يُجب الخادم خلال ١٥ ثانية</string>
+    <string name="xtream_err_auth">رفض الخادم اسم المستخدم أو كلمة المرور</string>
+    <string name="xtream_err_url">عنوان الخادم غير صحيح</string>
+    <string name="xtream_err_host">لم يُعثر على الخادم</string>
 </resources>

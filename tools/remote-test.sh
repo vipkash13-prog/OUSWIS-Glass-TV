@@ -325,6 +325,33 @@ if [ -f test-media.mp4 ]; then
   case "$(focus)" in EditText*) ;; *) fail "the server field has no focus ($(focus))" ;; esac
   # Where the on-screen keyboard still shows (it takes the arrows), Back hides it first, as on the TV.
   hideime() { sleep 1; adb shell dumpsys input_method | grep -q 'mInputShown=true' && { adb shell input keyevent KEYCODE_BACK; sleep 1; }; true; }
+  xdump() { adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1; adb shell cat /sdcard/ui.xml; }
+  # 1. Save with the fields empty: no check, a word on what to type, the focus back in the first empty field
+  for i in 1 2 3; do adb shell input keyevent KEYCODE_DPAD_DOWN; sleep 0.4; done
+  adb shell input keyevent KEYCODE_DPAD_CENTER; sleep 2
+  x=$(xdump)
+  echo "$x" | grep -qE 'اكتب عنوان الخادم واسم المستخدم وكلمة المرور|Type the server address' && ! echo "$x" | grep -qE 'جارٍ التحقق|Checking' \
+    && pass "Save with empty fields asks for all three and checks nothing" || fail "Save with empty fields: no request to fill them, or a check started"
+  case "$(focus)" in EditText*) ;; *) fail "after the empty Save the focus is not in a field ($(focus))" ;; esac
+  # 2. A server that doesn't answer (a closed port): the error itself within 15 s, the fields kept, «إعادة المحاولة»
+  adb shell input text "10.0.2.2:8999"; hideime; adb shell input keyevent KEYCODE_DPAD_DOWN; sleep 0.5
+  adb shell input text "u"; hideime; adb shell input keyevent KEYCODE_DPAD_DOWN; sleep 0.5
+  adb shell input text "p"; hideime; adb shell input keyevent KEYCODE_DPAD_DOWN; sleep 1
+  adb shell input keyevent KEYCODE_DPAD_CENTER
+  t0=$(date +%s); x=""
+  for i in $(seq 1 20); do sleep 1; x=$(xdump); echo "$x" | grep -qE 'الخطأ:|Error:' && break; done
+  took=$(( $(date +%s) - t0 ))
+  echo "$x" | grep -qE 'الخطأ:|Error:' && [ $took -le 20 ] && pass "a failed check shows its error in ${took}s ($(echo "$x" | grep -oE '(الخطأ|Error):[^"]*' | head -1))" || fail "a failed check showed no error within 20s"
+  echo "$x" | grep -q 'text="10.0.2.2:8999"' && pass "the typed server stays in its field after the failure" || fail "the fields were emptied after the failure"
+  echo "$x" | grep -qE 'إعادة المحاولة|Retry' && pass "«إعادة المحاولة» is offered" || fail "no «إعادة المحاولة» after the failure"
+  # 3. Back while it checks closes the panel
+  adb shell input keyevent KEYCODE_DPAD_CENTER; sleep 0.3   # (on «إعادة المحاولة»: checking again)
+  adb shell input keyevent KEYCODE_BACK; sleep 1.5
+  [ "$(visible settingsScrim)" = no ] && pass "Back while checking closes the panel" || fail "Back while checking did not close the panel"
+  # back to the page, the server corrected (the user name and password are not kept: nothing was saved)
+  adb shell input keyevent KEYCODE_DPAD_CENTER; sleep 2   # the home's Xtream account button, still in focus
+  [ "$(visible settingsScrim)" = yes ] || { start; sleep 4; adb shell input keyevent KEYCODE_DPAD_CENTER; sleep 2; }
+  case "$(focus)" in EditText*) ;; *) fail "the Xtream page has no field in focus again ($(focus))" ;; esac
   adb shell input text "10.0.2.2:8000"; hideime; adb shell input keyevent KEYCODE_DPAD_DOWN; sleep 0.5
   adb shell input text "u"; hideime; adb shell input keyevent KEYCODE_DPAD_DOWN; sleep 0.5
   adb shell input text "p"; hideime; adb shell input keyevent KEYCODE_DPAD_DOWN; sleep 1

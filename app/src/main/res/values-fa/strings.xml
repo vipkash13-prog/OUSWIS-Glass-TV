@@ -447,4 +447,11 @@
     <string name="crash_note">برنامه دفعه قبل بسته شد: تنظیمات ← OUSWIS ← گزارش خطاها</string>
     <string name="bg_title">پس‌زمینه</string>
     <string name="bg_hint">۱۳ تصویر پشت صفحه اصلی</string>
+    <string name="xtream_fill">نشانی سرور، نام کاربری و رمز را بنویسید</string>
+    <string name="xtream_retry">تلاش دوباره</string>
+    <string name="xtream_error">خطا: %1$s</string>
+    <string name="xtream_err_timeout">سرور در ۱۵ ثانیه پاسخ نداد</string>
+    <string name="xtream_err_auth">نام کاربری یا رمز پذیرفته نشد</string>
+    <string name="xtream_err_url">نشانی سرور درست نیست</string>
+    <string name="xtream_err_host">سرور پیدا نشد</string>
 </resources>
