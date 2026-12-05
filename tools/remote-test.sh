@@ -333,21 +333,27 @@ if [ -f test-media.mp4 ]; then
   echo "$x" | grep -qE 'اكتب عنوان الخادم واسم المستخدم وكلمة المرور|Type the server address' && ! echo "$x" | grep -qE 'جارٍ التحقق|Checking' \
     && pass "Save with empty fields asks for all three and checks nothing" || fail "Save with empty fields: no request to fill them, or a check started"
   case "$(focus)" in EditText*) ;; *) fail "after the empty Save the focus is not in a field ($(focus))" ;; esac
-  # 2. A server that doesn't answer (a closed port): the error itself within 15 s, the fields kept, «إعادة المحاولة»
-  adb shell input text "10.0.2.2:8999"; hideime; adb shell input keyevent KEYCODE_DPAD_DOWN; sleep 0.5
+  # 2. A server that takes the connection and never answers (port 8998 here): the error itself at 15 s, the
+  #    fields kept, «إعادة المحاولة»
+  python3 -c 'import socket,time
+s=socket.socket(); s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1); s.bind(("0.0.0.0", 8998)); s.listen(8); c=[]
+while True: c.append(s.accept()[0])' > /dev/null 2>&1 &
+  HANG=$!; sleep 1
+  adb shell input text "10.0.2.2:8998"; hideime; adb shell input keyevent KEYCODE_DPAD_DOWN; sleep 0.5
   adb shell input text "u"; hideime; adb shell input keyevent KEYCODE_DPAD_DOWN; sleep 0.5
   adb shell input text "p"; hideime; adb shell input keyevent KEYCODE_DPAD_DOWN; sleep 1
   adb shell input keyevent KEYCODE_DPAD_CENTER
   t0=$(date +%s); x=""
-  for i in $(seq 1 20); do sleep 1; x=$(xdump); echo "$x" | grep -qE 'الخطأ:|Error:' && break; done
+  for i in $(seq 1 25); do sleep 1; x=$(xdump); echo "$x" | grep -qE 'الخطأ:|Error:' && break; done
   took=$(( $(date +%s) - t0 ))
-  echo "$x" | grep -qE 'الخطأ:|Error:' && [ $took -le 20 ] && pass "a failed check shows its error in ${took}s ($(echo "$x" | grep -oE '(الخطأ|Error):[^"]*' | head -1))" || fail "a failed check showed no error within 20s"
-  echo "$x" | grep -q 'text="10.0.2.2:8999"' && pass "the typed server stays in its field after the failure" || fail "the fields were emptied after the failure"
+  echo "$x" | grep -qE 'الخطأ:|Error:' && [ $took -le 21 ] && pass "a failed check shows its error in ${took}s ($(echo "$x" | grep -oE '(الخطأ|Error):[^"]*' | head -1))" || fail "a failed check showed no error within 21s"
+  echo "$x" | grep -q 'text="10.0.2.2:8998"' && pass "the typed server stays in its field after the failure" || fail "the fields were emptied after the failure"
   echo "$x" | grep -qE 'إعادة المحاولة|Retry' && pass "«إعادة المحاولة» is offered" || fail "no «إعادة المحاولة» after the failure"
   # 3. Back while it checks closes the panel
   adb shell input keyevent KEYCODE_DPAD_CENTER; sleep 0.3   # (on «إعادة المحاولة»: checking again)
   adb shell input keyevent KEYCODE_BACK; sleep 1.5
   [ "$(visible settingsScrim)" = no ] && pass "Back while checking closes the panel" || fail "Back while checking did not close the panel"
+  kill $HANG 2>/dev/null
   # back to the page, the server corrected (the user name and password are not kept: nothing was saved)
   adb shell input keyevent KEYCODE_DPAD_CENTER; sleep 2   # the home's Xtream account button, still in focus
   [ "$(visible settingsScrim)" = yes ] || { start; sleep 4; adb shell input keyevent KEYCODE_DPAD_CENTER; sleep 2; }
