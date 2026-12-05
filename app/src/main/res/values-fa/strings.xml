@@ -454,4 +454,11 @@
     <string name="xtream_err_auth">نام کاربری یا رمز پذیرفته نشد</string>
     <string name="xtream_err_url">نشانی سرور درست نیست</string>
     <string name="xtream_err_host">سرور پیدا نشد</string>
+    <string name="match_src_yalla">یلاکوره</string>
+    <string name="match_src_filgoal">فیلگل</string>
+    <string name="match_number_from">شماره از: %1$s</string>
+    <string name="match_number_guessed">شماره قطعی نیست: دو بازی هم‌زمان روی یک کانال</string>
+    <string name="player_hint_channels">▲▼ کانال‌های شبکه · نگه داشتن دکمه وسط: صدا و زیرنویس</string>
+    <string name="match_wait_list">کانال‌های اشتراک شما هنوز بارگیری نشده</string>
+    <string name="match_wait_unknown">کانال پخش‌کننده هنوز معلوم نیست</string>
 </resources>

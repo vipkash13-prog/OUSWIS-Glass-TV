@@ -489,7 +489,13 @@ while True: c.append(s.accept()[0])' > /dev/null 2>&1 &
     openmatch
     ev=$(echo "$mo" | sed -n 's/.* id=[^ ]*:\([0-9]*\) .*/\1/p'); got=$(echo "$mo" | sed -n 's/.* source=//p')
     [ -n "$ev" ] || fail "no event id in: $mo"
-    [ "$got" = "$(want $ev)" ] || fail "match $ev opened \"$got\", the site names \"$(want $ev)\""
+    # (another match at the same time named on the same channel: moved within the network, the log says so)
+    if [ "$got" != "$(want $ev)" ]; then
+      case "$mo" in *"spread=unsure"*|*"spread=guide"*)
+        case "$got" in *"names=AR| beIN SPORTS "*|*"names=beIN SPORTS "*|*"names=SA| THMANYAH"*) pass "match $ev shares its time and the site's channel with another: moved within the network (${got#* names=})" ;;
+          *) fail "match $ev was moved out of its network: $got" ;; esac ;;
+        *) fail "match $ev opened \"$got\", the site names \"$(want $ev)\"" ;; esac
+    fi
     [ "$(visible settingsScrim)" = no ] || fail "match $ev: a panel opened before the player"
     pass "match $ev opens its own channel: $(echo "$got" | sed -n 's/^site site=\([^=]*\) names=.*/\1/p')"
     sleep 5
@@ -498,14 +504,20 @@ while True: c.append(s.accept()[0])' > /dev/null 2>&1 &
     adb logcat -d -s OUSWIS-PLAYER:I | grep -q 'live' || fail "the player did not open it as a live channel"
     adb logcat -d -s OUSWIS-PLAYER:I | grep -q ' ready' || fail "the channel never got ready: $(adb logcat -d -s OUSWIS-PLAYER:I | tail -3)"
     if [ "${1:-}" = quality ]; then
-      adb shell input keyevent KEYCODE_DPAD_DOWN; sleep 2
+      adb shell input keyevent KEYCODE_MENU; sleep 2   # (on a match ▲▼ go through the network's channels; the menu is Menu or OK held)
       adb logcat -d -s OUSWIS-PLAYER:I | grep -q 'menu: 4 qualities' || fail "the menu does not offer the four copies: $(adb logcat -d -s OUSWIS-PLAYER:I | grep menu | tail -1)"
       for i in 1 2 3 4 5 6 7 8; do adb shell input keyevent KEYCODE_DPAD_UP; done
       adb shell input keyevent KEYCODE_DPAD_DOWN; sleep 1; adb shell input keyevent KEYCODE_DPAD_CENTER; sleep 6
       adb logcat -d -s OUSWIS-PLAYER:I | grep -q 'picked quality FHD' || fail "picking FHD did not switch: $(adb logcat -d -s OUSWIS-PLAYER:I | tail -3)"
       [ "$(adb logcat -d -s OUSWIS-PLAYER:I | grep -c ' ready')" -ge 2 ] || fail "after switching to FHD the channel did not get ready again"
       pass "beIN SPORTS 1: one channel, its four copies in the quality list; FHD picked and playing"
+      # Up: the network's next channel, named on the bar (beIN SPORTS 1 → 2), and it plays (Back closes the menu first)
       adb shell input keyevent KEYCODE_BACK; sleep 1
+      adb shell input keyevent KEYCODE_DPAD_UP; sleep 6
+      sw=$(adb logcat -d -s OUSWIS-PLAYER:I | grep -o 'channel: .*' | tail -1)
+      case "$sw" in *"2 ("*|*"٢ ("*) pass "Up in the player goes to the network's next channel ($sw)" ;; *) fail "Up in the player did not go to beIN SPORTS 2 ($sw)" ;; esac
+      adb shell input keyevent KEYCODE_DPAD_DOWN; sleep 3
+      case "$(adb logcat -d -s OUSWIS-PLAYER:I | grep -o 'channel: .*' | tail -1)" in *"1 ("*|*"١ ("*) pass "Down goes back to beIN SPORTS 1" ;; *) fail "Down did not go back to beIN SPORTS 1" ;; esac
     fi
     adb shell input keyevent KEYCODE_BACK; sleep 3
     case "$(adb shell dumpsys window | grep -m1 'mCurrentFocus')" in *"dev.koolest.MainActivity"*) ;; *) fail "BACK did not leave the channel" ;; esac
@@ -546,14 +558,19 @@ while True: c.append(s.accept()[0])' > /dev/null 2>&1 &
   played=$ev; played_names=$got
   # the card names the channel that carries the match
   chname=$(echo "$got" | sed -n 's/^site site=\([^=]*\) names=.*/\1/p')
+  # (or the channel that opens, as the card now writes it: «SA| THMANYAH 1 HD» is THMANYAH 1)
+  chalt=$(echo "$got" | sed -n 's/.* names=\([^/]*\).*/\1/p' | sed -E 's/^[A-Z]{2,3}\| ?//; s/ (HD|FHD|SD|4K) *$//')
+  [ -n "$chalt" ] || chalt="(no channel name)"
+  # (its number not sure, another match at the same time on the same channel: the card writes the network alone)
+  case "$mo" in *"spread=unsure"*) chalt=$(echo "$chalt" | sed -E 's/ *[0-9]+$//') ;; esac
   # (a few tries: back from the player, the home may be redrawing its cards)
   named=no
   for i in 1 2 3 4 5; do
     d=$(adb shell uiautomator dump /sdcard/ui.xml 2>&1 | tr -d '\r')
-    adb shell cat /sdcard/ui.xml | grep -q -e "text=\"[^\"]*$chname" -e "content-desc=\"[^\"]*$chname" && { named=yes; break; }
+    adb shell cat /sdcard/ui.xml | grep -q -e "text=\"[^\"]*$chname" -e "content-desc=\"[^\"]*$chname" -e "content-desc=\"[^\"]*$chalt\"" && { named=yes; break; }
     sleep 2
   done
-  [ $named = yes ] && pass "the match card names its channel ($chname)" || {
+  [ $named = yes ] && pass "the match card names its channel ($chname / $chalt)" || {
     echo "dump: $d"; echo "texts with ·: $(adb shell cat /sdcard/ui.xml | grep -o 'text="[^"]*·[^"]*"' | head -6 | tr '\n' ' ')"
     fail "the match card does not name its channel ($chname)"; }
   # Arabic screen (every run now: the app is Arabic by default): the teams as the site writes them
@@ -613,14 +630,49 @@ while True: c.append(s.accept()[0])' > /dev/null 2>&1 &
   sites 8003
   tomatch
   # (short, in Arabic: «ثمانية ١»; the whole name in its description)
-  for i in $(seq 1 20); do adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1; adb shell cat /sdcard/ui.xml | grep -q 'text="ثمانية ١"' && break; sleep 2; done
-  adb shell cat /sdcard/ui.xml | grep -q 'text="ثمانية ١"' && pass "the card names the rights holder, short and in Arabic: «ثمانية ١»" || fail "the card does not name the rights holder as expected"
+  # (or «ثمانية» alone: Saudi matches at the same time, all on the rights holder, leave its number unsure)
+  for i in $(seq 1 20); do adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1; adb shell cat /sdcard/ui.xml | grep -qE 'text="ثمانية( ١)?"' && break; sleep 2; done
+  adb shell cat /sdcard/ui.xml | grep -qE 'text="ثمانية( ١)?"' && pass "the card names the rights holder, short and in Arabic: «$(adb shell cat /sdcard/ui.xml | grep -oE 'text="ثمانية( ١)?"' | head -1 | cut -d'"' -f2)»" || fail "the card does not name the rights holder as expected"
   tomid
   openmatch
   case "$mo" in *"source=rights site=ثمانية 1 names=SA| THMANYAH 1 HD") ;; *) fail "the Saudi league's rights holder was not used: $mo" ;; esac
   sleep 5
   case "$(adb shell dumpsys window | grep -m1 'mCurrentFocus')" in *PlayerActivity*) pass "channel not announced: the rights holder (ثمانية 1) plays at once" ;; *) fail "the rights holder's channel did not open in the player" ;; esac
+  # A live channel whose stream stops (as a panel restarting it at midnight): the player stays and opens it again,
+  # never back to the home (the stand-in stream is a 60 s file)
+  sleep 70
+  case "$(adb shell dumpsys window | grep -m1 'mCurrentFocus')" in *PlayerActivity*) ;; *) fail "the player closed when the live stream stopped" ;; esac
+  adb logcat -d -s OUSWIS-PLAYER:I | grep -q 'live ended: reconnecting' && pass "a live stream that stops is opened again; the player stays" || fail "the stopped live stream was not opened again"
   adb shell input keyevent KEYCODE_BACK; sleep 3
+
+  # Not announced, in the Italian league: its rights holder STC TV SPORTS 1, which this panel has only as «SPO: STC 1 ᴿᴬᵂ»
+  # (SPORT 4K section), never the heading «##### STARZPLAY SPORT F #####» beside it.
+  sites 8004
+  tomatch
+  tomid
+  openmatch
+  case "$mo" in *"source=rights site=STC TV SPORTS 1 names=SPO: STC 1 ᴿᴬᵂ"*) pass "an Italian match opens STC's channel «SPO: STC 1 ᴿᴬᵂ», not the heading ($mo)" ;;
+    *) fail "the Italian match did not open «SPO: STC 1 ᴿᴬᵂ»: $mo" ;; esac
+  case "$mo" in *"#####"*) fail "a section heading was offered as a channel: $mo" ;; esac
+  sleep 5
+  case "$(adb shell dumpsys window | grep -m1 'mCurrentFocus')" in *PlayerActivity*) pass "the Italian match plays at once" ;; *) fail "the Italian match's channel did not open in the player" ;; esac
+  adb shell input keyevent KEYCODE_BACK; sleep 3
+
+  # A match whose look-up never answers (the test's «ouswis_stall»): the waiting page gives up after 10 s, with the
+  # reason and «إعادة المحاولة»
+  adb shell am start -W -n $PKG/dev.koolest.MainActivity --ez ouswis_stall true > /dev/null; sleep 2
+  tomatch
+  adb logcat -c; adb shell input keyevent KEYCODE_DPAD_CENTER; sleep 4
+  adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
+  adb shell cat /sdcard/ui.xml | grep -qE 'جارٍ فتح|Opening' && pass "the waiting page shows while the channel is looked up" || fail "no waiting page"
+  sleep 9
+  adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
+  w=$(adb logcat -d -s OUSWIS:I | grep -o 'match wait: .*' | tail -1)
+  adb shell cat /sdcard/ui.xml | grep -qE 'إعادة المحاولة|Retry' && [ -n "$w" ] && pass "after 10 s the waiting page gives the reason and «إعادة المحاولة» ($w)" \
+    || fail "the waiting page did not give up after 10 s ($w)"
+  adb shell input keyevent KEYCODE_BACK; sleep 1
+  adb shell am start -W -n $PKG/dev.koolest.MainActivity --ez ouswis_stall false > /dev/null; sleep 2
+  adb shell am force-stop $PKG; sleep 1
 
   # A series opened while the subscription's sports channels are still loading (a slow panel: its live list answers
   # 25 s late) shows its episodes within 10 seconds: they're read on their own threads, never queued behind that.

@@ -271,7 +271,12 @@ internal object LiveTv {
     }
 
     /** [channels]: the carrying channel's copies in the subscription, best first (the first one plays); [names]: what the sites call it. */
-    class Options(val channels: List<LiveChannel>, val source: String, val sure: Boolean, val names: List<String> = emptyList()) {
+    /**
+     * [origin]: which site named the channel («yallakora», «filgoal»), for the log; [guessed]: two matches at the same
+     * time were given the same channel and no guide settled it: the card writes the network alone («بي إن سبورت»).
+     */
+    class Options(val channels: List<LiveChannel>, val source: String, val sure: Boolean, val names: List<String> = emptyList(),
+                  val origin: String = "", val guessed: Boolean = false) {
         /** Not announced: the competition's rights holder in our region. */
         val rights get() = source == "rights"
     }
@@ -284,19 +289,39 @@ internal object LiveTv {
     fun options(c: Context, m: Match): Options = options(m, channels)
 
     /** [options] on a given channel list (the rules alone, for the tests too). */
-    fun options(m: Match, all: List<LiveChannel>, g: Map<String, List<Programme>> = guides, now: Long = System.currentTimeMillis()): Options {
+    fun options(m: Match, allIn: List<LiveChannel>, g: Map<String, List<Programme>> = guides, now: Long = System.currentTimeMillis()): Options {
+        val all = allIn.filterNot { separator(it.name) } // a section's heading («##### STARZPLAY SPORT F #####») is no channel
+        return checked(m, picked(m, all, g, now), all, g, now)
+    }
+
+    /**
+     * The guides have the last word: when the picked channel's own guide doesn't name the match and another channel of
+     * the same network's does, that one (the number a site gave can be wrong: «beIN 1» for a match on beIN 5).
+     */
+    private fun checked(m: Match, o: Options, all: List<LiveChannel>, g: Map<String, List<Programme>>, now: Long): Options {
+        val ch = o.channels.firstOrNull() ?: return o
+        if (eventChannel(ch.name) || g.isEmpty()) return o
+        fun carries(c: LiveChannel) = g[c.id].orEmpty().any { LiveMatch.carries(it, m.kickoff, now, m.homeEn, m.home, m.awayEn, m.away) }
+        if (o.channels.any { carries(it) }) return o
+        val k = aliasKey(ch.name)
+        val hit = familyChannels(family(ch.name), all).firstOrNull { aliasKey(it.name) != k && familyCopies(aliasKey(it.name), all).any { c -> carries(c) } } ?: return o
+        return Options(familyCopies(aliasKey(hit.name), all), "guide", true, o.names, o.origin)
+    }
+
+    private fun picked(m: Match, all: List<LiveChannel>, g: Map<String, List<Programme>>, now: Long): Options {
         // Yallakora's channel first (its own card, else its row by the teams' names); not announced there, Kooora's
         // «where to watch»; then Filgoal's; then the competition's rights holder.
         val yalla = m.broadcasts.filter { m.key.startsWith("yk:") && it.isNotBlank() }.ifEmpty { ChannelHints.channelsFor(m, ChannelHints.YALLA) }
         if (yalla.isEmpty()) kooora(m, all, g, now)?.let { return it }
         val named = yalla.ifEmpty { ChannelHints.channelsFor(m, ChannelHints.FILGOAL) }
+        val origin = if (yalla.isNotEmpty()) "yallakora" else if (named.isNotEmpty()) "filgoal" else ""
         // The subscription's own guide outranks the site's number within the same network: a site once named ثمانية 3
         // for a match the panel's ثمانية 2 was showing (its guide says which match each channel plays now).
         byGuide(m, all, named, g, now)?.let { return it }
         if (named.isNotEmpty()) {
             // a network named without its number («ثمانية»): its channel whose guide names the match, else its number 1
             val copies = carrier(named, all).ifEmpty { named.firstNotNullOfOrNull { platform(it, m, all, g, now) }.orEmpty() }
-            return Options(copies, if (copies.isEmpty()) "none" else "site", copies.isNotEmpty(), named)
+            return Options(copies, if (copies.isEmpty()) "none" else "site", copies.isNotEmpty(), named, origin)
         }
         // not announced yet: the competition's rights holder
         val rights = SiteMatches.rightsChannels(m.competition).ifEmpty { return Options(emptyList(), "none", false, emptyList()) }
@@ -306,6 +331,59 @@ internal object LiveTv {
         }
         return Options(emptyList(), "none-rights", false, rights)
     }
+
+    /** One channel's copies (its key, "bein5"), regular ones only, in the order to try. */
+    fun familyCopies(key: String, all: List<LiveChannel> = channels) =
+        all.filter { !separator(it.name) && aliasKey(it.name) == key && !eventChannel(it.name) }.distinctBy { it.id }.sortedBy { copyOrder(it) }
+
+    /** A network's numbered channels (bein1, bein2…), each its best copy, by number: for the player's Up and Down. */
+    fun familyChannels(fam: String, all: List<LiveChannel> = channels): List<LiveChannel> =
+        if (fam.isEmpty()) emptyList() else all.filter { !separator(it.name) && !eventChannel(it.name) }.groupBy { aliasKey(it.name) }
+            .filterKeys { k -> k.length > fam.length && k.startsWith(fam) && k.substring(fam.length).all { c -> c.isDigit() } }
+            .toSortedMap(compareBy { it.substring(fam.length).toInt() }).values.map { v -> v.minByOrNull { copyOrder(it) }!! }
+
+    /** The network of a channel: "bein" for «beIN SPORTS 5 HD» ("" for none known). */
+    fun family(name: String) = aliasKey(name).trimEnd { it.isDigit() }
+
+    /**
+     * Two matches at the same time (kickoffs within 100 minutes, neither over) never on one channel. Where they meet,
+     * the channel's own guide says which of them it shows; each other one goes to the network's channel whose guide
+     * names it. Left unsettled, a match keeps a free number of its network (Up and Down in the player correct it) and
+     * is marked guessed: the card then writes the network alone. Only reads the guides already fetched.
+     */
+    fun spread(list: List<Match>, out: MutableMap<String, Options>, all: List<LiveChannel> = channels,
+               g: Map<String, List<Programme>> = guides, now: Long = System.currentTimeMillis()) {
+        fun first(m: Match) = out[m.key]?.channels?.firstOrNull()?.let { aliasKey(it.name) }.orEmpty()
+        fun carries(chKey: String, m: Match) = familyCopies(chKey, all).any { c ->
+            g[c.id].orEmpty().any { LiveMatch.carries(it, m.kickoff, now, m.homeEn, m.home, m.awayEn, m.away) } }
+        val live = list.filter { it.state != "post" }
+        for (m in live) {
+            val k = first(m)
+            if (k.isEmpty() || k.trimEnd { it.isDigit() } == k) continue // a numbered channel of a known network only
+            val rivals = live.filter { it.key != m.key && Math.abs(it.kickoff - m.kickoff) < 100 * 60_000L && first(it) == k }
+            if (rivals.isEmpty()) continue
+            val group = listOf(m) + rivals
+            // the one the channel's guide names keeps it (a guide naming them all at once settles nothing: the sites stand)
+            val named = group.filter { carries(k, it) }
+            if (named.size > 1) continue
+            val keeper = named.firstOrNull()
+            for (x in group) {
+                if (x === keeper) continue
+                val o = out[x.key] ?: continue
+                val fam = family(o.channels[0].name)
+                val taken = live.filter { it.key != x.key && Math.abs(it.kickoff - x.kickoff) < 100 * 60_000L }.map { first(it) }.toSet()
+                val byGuide = familyChannels(fam, all).map { aliasKey(it.name) }.firstOrNull { it != k && it !in taken && carries(it, x) }
+                if (byGuide != null) { out[x.key] = Options(familyCopies(byGuide, all), "guide", true, o.names, o.origin); moved(x, k, byGuide, "guide"); continue }
+                if (keeper == null && x === group.first()) { out[x.key] = Options(o.channels, o.source, o.sure, o.names, o.origin, guessed = true); moved(x, k, k, "unsure"); continue }
+                val free = familyChannels(fam, all).map { aliasKey(it.name) }.firstOrNull { it !in taken && it != k } ?: k
+                out[x.key] = Options(familyCopies(free, all).ifEmpty { o.channels }, o.source, o.sure, o.names, o.origin, guessed = true)
+                moved(x, k, free, "unsure")
+            }
+        }
+    }
+
+    private fun moved(m: Match, from: String, to: String, why: String) =
+        try { android.util.Log.i("OUSWIS", "match spread: ${m.key.substringAfter(':')} $from -> $to ($why)") } catch (e: Throwable) { } // (no Log in unit tests)
 
     /** Kooora's platforms for the match, in its order: the first the subscription carries, as [platform] picks it. */
     fun kooora(m: Match, all: List<LiveChannel>, g: Map<String, List<Programme>>, now: Long): Options? {
@@ -320,6 +398,15 @@ internal object LiveTv {
     fun platform(p: String, m: Match, all: List<LiveChannel>, g: Map<String, List<Programme>>, now: Long): List<LiveChannel>? {
         val key = aliasKey(p)
         val fam = key.trimEnd { it.isDigit() }
+        // a platform, not a channel («Starz Play App», «stc tv»): STC's sports channels and STARZPLAY's, by their guides,
+        // else STC TV SPORTS 1, else STARZPLAY SPORTS 1
+        if (key == fam && (fam == "stctv" || fam == "starzplay")) {
+            fun carries(ch: LiveChannel) = g[ch.id].orEmpty().any { LiveMatch.carries(it, m.kickoff, now, m.homeEn, m.home, m.awayEn, m.away) }
+            val members = familyChannels("stctv", all) + familyChannels("starzplay", all)
+            val hit = members.firstOrNull { familyCopies(aliasKey(it.name), all).any { c -> carries(c) } }
+            val k = hit?.let { aliasKey(it.name) } ?: listOf("stctv1", "starzplay1").firstOrNull { one -> members.any { aliasKey(it.name) == one } }
+            if (k != null) return familyCopies(k, all)
+        }
         if (fam.isNotEmpty() && key == fam) {
             val members = all.filter { aliasKey(it.name).let { k -> k != fam && k.trimEnd { c -> c.isDigit() } == fam } }
             fun carries(ch: LiveChannel) = g[ch.id].orEmpty().any { LiveMatch.carries(it, m.kickoff, now, m.homeEn, m.home, m.awayEn, m.away) }
@@ -357,10 +444,20 @@ internal object LiveTv {
 
     /** Which copy first (as OUSWIS TV): quality (HD, then FHD, unmarked, SD; RAW, LQ, 4K and H.265 last), then an Arabic or unprefixed name before a foreign one. */
     /** STC's own sections («STC EXCLUSIVE ᴴᴰ», «… ʰᵉᵛᶜ») carry the copies that play: theirs first, then the others. */
-    private fun sectionRank(c: LiveChannel) = if (LiveMatch.plain(c.category).lowercase(Locale.ROOT).contains("stc exclusive")) 0L else 1_000_000_000L
+    /** Then the SPORT 4K section's short names for STC's channels («SPO: STC 1 ᴿᴬᵂ»), then the rest. */
+    private fun sectionRank(c: LiveChannel) = when {
+        LiveMatch.plain(c.category).lowercase(Locale.ROOT).contains("stc exclusive") -> 0L
+        SPO_STC.containsMatchIn(LiveMatch.plain(c.name)) -> 1_000_000_000L
+        else -> 2_000_000_000L
+    }
+    private val SPO_STC = Regex("(?i)^\\s*spo\\s*[|:]\\s*stc\\b")
 
     /** Which copy first: STC's own sections, then [copyRank]. */
     fun copyOrder(c: LiveChannel): Long = sectionRank(c) + copyRank(c.name)
+
+    /** A section's heading among the channels: a name with a run of the same mark («#####», «====», «----»). */
+    fun separator(name: String) = SEPARATOR.containsMatchIn(name)
+    private val SEPARATOR = Regex("([#=\\-_*~+])\\1{2,}")
 
     /** A pay-per-view or one-event channel («THMANYAH MINASA PPV 38»): only when its own guide names the match. */
     fun eventChannel(name: String) = EVENT.containsMatchIn(LiveMatch.plain(name))
@@ -375,13 +472,17 @@ internal object LiveTv {
     }
 
     /** The subscription's copies of the first channel the sites name that it has: the exact name first, then the loose one. */
-    fun carrier(names: List<String>, all: List<LiveChannel>): List<LiveChannel> {
+    fun carrier(names: List<String>, allIn: List<LiveChannel>): List<LiveChannel> {
+        val all = allIn.filterNot { separator(it.name) }
         for (pass in 0..2) {
             for (raw in names) {
                 val key = when (pass) { 0 -> ChannelHints.hintKey(raw); 1 -> ChannelHints.looseKey(raw); else -> aliasKey(raw) }
                 if (key.length < 4) continue
                 val pool = all.filter { !eventChannel(it.name) && (when (pass) { 0 -> ChannelHints.hintKey(it.name); 1 -> ChannelHints.looseKey(it.name); else -> aliasKey(it.name) }) == key }
-                if (pool.isNotEmpty()) return pool.distinctBy { it.id }.sortedBy { copyOrder(it) }
+                // (STC's short names, «SPO: STC 1 ᴿᴬᵂ», are copies of the same channel: in the list after STC EXCLUSIVE's)
+                val spo = aliasKey(raw).takeIf { it.isNotEmpty() }?.let { ak ->
+                    all.filter { !eventChannel(it.name) && SPO_STC.containsMatchIn(LiveMatch.plain(it.name)) && aliasKey(it.name) == ak } }.orEmpty()
+                if (pool.isNotEmpty()) return (pool + spo).distinctBy { it.id }.sortedBy { copyOrder(it) }
             }
         }
         return emptyList()
@@ -399,7 +500,8 @@ internal object LiveTv {
         "shahid" to Regex("shahid|شاهد"),
         // STC's own sports channels and STARZPLAY's (Italy's league in the viewer's region), in Latin or Arabic letters
         "starzplay" to Regex("starz ?play|ستارز ?بلاي|ستارزبلاي"),
-        "stctv" to Regex("\\bstc ?tv\\b|\\bstc ?sports?\\b|اس ?تي ?سي"),
+        // («STC 1» and «SPO: STC 1 ᴿᴬᵂ» are STC TV SPORTS 1, as «STC SPORT 1 GOBX»)
+        "stctv" to Regex("\\bstc ?tv\\b|\\bstc ?sports?\\b|\\bstc ?(?=\\d)|اس ?تي ?سي"),
     )
     private val EXTRAS = listOf("extra" to Regex("\\bx?tra\\b|\\bextra\\b|اكسترا"), "max" to Regex("\\bmax\\b|ماكس"),
         "premium" to Regex("premium|بريميوم"), "news" to Regex("\\bnews\\b|اخباري"), "plus" to Regex("\\bplus\\b|بلس"))

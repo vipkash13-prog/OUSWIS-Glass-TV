@@ -1,6 +1,7 @@
 package dev.koolest
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -128,6 +129,36 @@ class SiteMatchesTest {
         for (n in listOf("STC: STARZPLAY SPORTS 1 ʰᵉᵛᶜ", "STARZPLAY SPORTS 1", "Starz Play Sports 1", "ستارز بلاي 1", "ستارزبلاي سبورت 1"))
             assertEquals(n, "starzplay1", LiveTv.aliasKey(n))
         assertEquals("thmanyah1", LiveTv.aliasKey("STC: THMANYAH.1 ʰᵉᵛᶜ"))
+    }
+
+    /**
+     * Fiorentina × Inter opened the section heading «##### STARZPLAY SPORT F #####»: headings are never channels, and
+     * «SPO: STC 1 ᴿᴬᵂ» (the SPORT 4K section) is STC TV SPORTS 1, after STC EXCLUSIVE's copies, before the others.
+     */
+    @Test fun headingsAreNoChannelsAndStcsShortNamesAreItsChannels() {
+        for (n in listOf("##### STARZPLAY SPORT F #####", "==== beIN ====", "---- SPORTS ----", "### STC EXCLUSIVE ʰᵉᵛᶜ ###"))
+            assertTrue(n, LiveTv.separator(n))
+        for (n in listOf("SPO: STC 1 ᴿᴬᵂ", "beIN SPORTS 1 HD", "STC: STC TV SPORTS 1 ʰᵉᵛᶜ", "AR| ROTANA-CINEMA"))
+            assertFalse(n, LiveTv.separator(n))
+        for ((n, k) in listOf("SPO: STC 1 ᴿᴬᵂ" to "stctv1", "SPO: STC 2 ᴿᴬᵂ" to "stctv2", "SPO: STC 3 ᴿᴬᵂ" to "stctv3", "SPO: STC 4 ᴿᴬᵂ" to "stctv4",
+                "SPO: STC SPORT 1 GOBX ᴿᴬᵂ" to "stctv1", "STC SPORT 2 GOBX" to "stctv2", "STC 1" to "stctv1"))
+            assertEquals(n, k, LiveTv.aliasKey(n))
+        val inter = Match("yk:9", "الدوري الإيطالي", "فيورنتينا", "إنتر ميلان", "", "", 0L, "pre", "", "")
+        val sport4k = "SPORT 4K ▶ رياضة"
+        val panel = listOf(
+            LiveChannel("1", "##### STARZPLAY SPORT F #####", sport4k),
+            LiveChannel("2", "SPO: STC 1 ᴿᴬᵂ", sport4k),
+            LiveChannel("3", "SPO: STC 2 ᴿᴬᵂ", sport4k),
+            LiveChannel("4", "##### SPORT 4K #####", sport4k),
+        )
+        val o = LiveTv.options(inter, panel, emptyMap(), 0L)
+        assertEquals("rights" to listOf("2"), o.source to o.channels.map { it.id })
+        // a heading is never picked, whatever name asks for it
+        assertTrue(LiveTv.carrier(listOf("STARZPLAY"), panel).isEmpty())
+        assertTrue(LiveTv.carrier(listOf("STARZPLAY SPORTS 1"), panel).isEmpty())
+        // the order of copies: STC EXCLUSIVE's, then «SPO: STC 1», then the rest
+        val more = panel + listOf(LiveChannel("5", "AR| STC TV SPORTS 1 HD", "Sports"), LiveChannel("6", "STC: STC TV SPORTS 1 ᴴᴰ", "STC EXCLUSIVE ᴴᴰ"))
+        assertEquals(listOf("6", "2", "5"), LiveTv.options(inter, more, emptyMap(), 0L).channels.map { it.id })
     }
 
     /** The viewer's two STC sections, each with the same channels, "ᴴᴰ" and "ʰᵉᵛᶜ": read as sports, the HD copy first. */

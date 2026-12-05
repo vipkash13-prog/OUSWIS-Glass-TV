@@ -1640,6 +1640,7 @@ class MainActivity : Activity() {
     private fun page(title: String, value: String = "", action: () -> Unit) = Triple(title, value, action)
 
     private fun showPage(title: String, rows: List<Triple<String, String, () -> Unit>>, focus: Int = 0, top: View? = null, back: (() -> Unit)?) {
+        if (title != matchWaitTitle) matchWait++ // another page: the match's waiting page is gone, its timer with it
         pageExit?.invoke()
         pageExit = null
         pageBack = back
@@ -3852,12 +3853,12 @@ class MainActivity : Activity() {
      * The focus frame on every OUSWIS item, gold as on the design: a 5 dp gold ring with a 2 dp white line inside, and
      * a lift. The white line reads on any picture, and the remote test looks for it on screen.
      */
-    private fun glow(v: View, radius: Int, lift: Float = 1.08f, rise: Int = 0, ring: Int = 0xFFE8C26A.toInt(), edge: Int = 5, onFocus: ((Boolean) -> Unit)? = null) {
+    private fun glow(v: View, radius: Int, lift: Float = 1.08f, rise: Int = 0, ring: Int = 0xFFE8C26A.toInt(), edge: Int = 5, white: Boolean = true, onFocus: ((Boolean) -> Unit)? = null) {
         v.isFocusable = true
         val r = dp(radius).toFloat()
         val frameRing = LayerDrawable(arrayOf(
             GradientDrawable().apply { cornerRadius = r; setStroke(dp(edge), ring) }, // the design's gold frame
-            GradientDrawable().apply { cornerRadius = (r - dp(edge - 2)).coerceAtLeast(0f); setStroke(dp(2), Color.WHITE) },
+            GradientDrawable().apply { cornerRadius = (r - dp(edge - 2)).coerceAtLeast(0f); setStroke(if (white) dp(2) else 0, Color.WHITE) },
         )).apply { setLayerInset(1, dp(edge - 2), dp(edge - 2), dp(edge - 2), dp(edge - 2)); alpha = 0 }
         v.foreground = frameRing
         v.setOnFocusChangeListener { _, f ->
@@ -4648,7 +4649,7 @@ class MainActivity : Activity() {
         val acc = xtream() ?: return unlock { showPanel(); xtreamPage() }
         val asked = SystemClock.elapsedRealtime()
         // Worked out ahead (resolveMatchChannels): the player opens at once on the match's channel, no panel.
-        OUSWIS_MATCH_OPTS[m.key]?.takeIf { it.channels.isNotEmpty() }?.let { o ->
+        OUSWIS_MATCH_OPTS[m.key]?.takeIf { it.channels.isNotEmpty() && !testStall }?.let { o ->
             logMatchOpen(m, o, asked)
             return playChannel(m, o.channels)
         }
@@ -4657,6 +4658,26 @@ class MainActivity : Activity() {
         showPanel()
         showPage(title, listOf(page(getString(R.string.match_opening), channelLabel(m)) {}), back = { matchWanted = null; closeLauncherSettings() })
         matchWanted = m
+        // never more than 10 seconds of waiting: then why (as far as known) and «إعادة المحاولة». (By a token of this
+        // page, not its title: nothing but another page or another press stops it.)
+        matchWaitTitle = title
+        val wait = ++matchWait
+        ui.postDelayed({
+            if (wait != matchWait || settingsScrim.visibility != View.VISIBLE) return@postDelayed
+            matchWanted = null
+            matchOpening = false // (a retry starts a fresh look-up; the late one's answer is left unused)
+            val o = OUSWIS_MATCH_OPTS[m.key]
+            val why = when {
+                LiveTv.channels.isEmpty() -> getString(R.string.match_wait_list)
+                o == null -> getString(R.string.match_wait_unknown)
+                o.names.isEmpty() && o.channels.isEmpty() -> getString(R.string.match_site_no_channel)
+                o.channels.isEmpty() -> getString(R.string.match_not_in_subscription)
+                else -> getString(R.string.match_wait_unknown)
+            }
+            android.util.Log.i("OUSWIS", "match wait: 10 s, $why")
+            matchLogAdd(m, o, SystemClock.elapsedRealtime() - asked, why)
+            showPage(title, listOf(page(why) { closeLauncherSettings() }, page(getString(R.string.xtream_retry)) { openMatch(m) }), focus = 1, back = { closeLauncherSettings() })
+        }, 10_000)
         // one look-up at a time (this press is answered when the one under way ends); one that never answered (a
         // stalled read) no longer blocks every later press
         if (matchOpening && asked - matchOpeningAt < 25_000) return
@@ -4672,7 +4693,11 @@ class MainActivity : Activity() {
                     if (!ChannelHints.busy()) break
                     Thread.sleep(150)
                 }
-                LiveTv.options(this, m)
+                if (testStall) Thread.sleep(30_000)
+                // never the channel another match at the same time has (unless the guide says it's this one)
+                val mine = HashMap(OUSWIS_MATCH_OPTS).apply { put(m.key, LiveTv.options(this@MainActivity, m)) }
+                LiveTv.spread(OUSWIS_MATCHES.let { l -> if (l.any { it.key == m.key }) l else l + m }, mine)
+                mine[m.key]
             } catch (e: Throwable) {
                 android.util.Log.w("OUSWIS", "match channels: $e")
                 matchLogAdd(m, null, SystemClock.elapsedRealtime() - asked, e.javaClass.simpleName)
@@ -4680,6 +4705,7 @@ class MainActivity : Activity() {
             }
             ui.post {
                 matchOpening = false
+                if (matchWanted === m) matchWait++ // answered in time: the 10-second limit no longer applies
                 if (isFinishing) return@post
                 resolveMatchChannels() // everything is loaded now: the other matches' channels too
                 if (result != null) logMatchOpen(m, result, asked)
@@ -4719,9 +4745,13 @@ class MainActivity : Activity() {
     private var matchOpening = false
     private var matchOpeningAt = 0L
     private var matchWanted: Match? = null
+    private var matchWait = 0
+    private var matchWaitTitle = ""
+    /** Test only (the emulator's «ouswis_stall» extra): a match's look-up that never answers. */
+    private var testStall = false
 
     private fun logMatchOpen(m: Match, o: LiveTv.Options, asked: Long) {
-        android.util.Log.i("OUSWIS", "match open: ${SystemClock.elapsedRealtime() - asked} ms id=${m.key} source=${o.source} site=${o.names.joinToString(" / ")} names=${o.channels.joinToString(" / ") { it.name }}")
+        android.util.Log.i("OUSWIS", "match open: ${SystemClock.elapsedRealtime() - asked} ms spread=${if (o.guessed) "unsure" else if (o.source == "guide") "guide" else "-"} id=${m.key} source=${o.source} site=${o.names.joinToString(" / ")} names=${o.channels.joinToString(" / ") { it.name }}")
         matchLogAdd(m, o, SystemClock.elapsedRealtime() - asked)
     }
 
@@ -4745,7 +4775,18 @@ class MainActivity : Activity() {
             o.names.isEmpty() -> getString(R.string.match_site_no_channel)
             else -> getString(R.string.match_not_in_subscription)
         }
-        val line = "$at  ${m.home} × ${m.away}\t$src · $named → $found · $ms ms"
+        // where the channel's number came from: Yallakora, Filgoal, Kooora, the guide, the rights holder, or unsettled
+        val number = when {
+            o == null || o.channels.isEmpty() -> ""
+            o.guessed -> " · " + getString(R.string.match_number_guessed)
+            else -> " · " + getString(R.string.match_number_from, when {
+                o.origin == "yallakora" -> getString(R.string.match_src_yalla)
+                o.origin == "filgoal" -> getString(R.string.match_src_filgoal)
+                else -> src
+            })
+        }
+        val version = try { packageManager.getPackageInfo(packageName, 0).longVersionCode } catch (e: Exception) { 0L }
+        val line = "$at · v$version  ${m.home} × ${m.away}\t$src · $named → $found$number · $ms ms"
         io.execute {
             try {
                 val old = if (matchLogFile.exists()) matchLogFile.readLines().filter { it.isNotBlank() } else emptyList()
@@ -4791,10 +4832,11 @@ class MainActivity : Activity() {
                 if (LiveTv.channels.isEmpty() || !ChannelHints.ready() || list.isEmpty()) return@execute
                 val out = HashMap(OUSWIS_MATCH_OPTS)
                 list.forEach { m -> out[m.key] = LiveTv.options(this, m) }
+                LiveTv.spread(list, out) // two matches at the same time never on one channel
                 OUSWIS_MATCH_OPTS = out
                 val items = org.json.JSONObject()
                 out.forEach { (k, o) ->
-                    items.put(k, org.json.JSONObject().put("s", o.source).put("n", org.json.JSONArray(o.names))
+                    items.put(k, org.json.JSONObject().put("s", o.source).put("o", o.origin).put("g", o.guessed).put("n", org.json.JSONArray(o.names))
                         .put("c", org.json.JSONArray().apply { o.channels.forEach { put(org.json.JSONArray().put(it.id).put(it.name)) } }))
                 }
                 java.io.File(filesDir, "match-channels.json").writeText(org.json.JSONObject().put("who", acc.server + "|" + acc.user).put("items", items).toString())
@@ -4821,7 +4863,7 @@ class MainActivity : Activity() {
                 val o = items.getJSONObject(k)
                 val n = o.getJSONArray("n").let { a -> (0 until a.length()).map { a.getString(it) } }
                 val c = o.getJSONArray("c").let { a -> (0 until a.length()).map { a.getJSONArray(it).let { r -> LiveChannel(r.getString(0), r.getString(1), "") } } }
-                out[k] = LiveTv.Options(c, o.optString("s", if (c.isEmpty()) "none" else "site"), c.isNotEmpty(), n)
+                out[k] = LiveTv.Options(c, o.optString("s", if (c.isEmpty()) "none" else "site"), c.isNotEmpty(), n, o.optString("o"), o.optBoolean("g"))
             }
             OUSWIS_MATCH_OPTS = out
         } catch (e: Exception) { }
@@ -4832,19 +4874,30 @@ class MainActivity : Activity() {
         val acc = xtream() ?: return
         val ch = copies[0]
         android.util.Log.i("OUSWIS", "match play: ${ch.name}")
+        // At once: the player opens on the match's channel; Up and Down there go through the network's channels
+        // (beIN 1 → 2 → 3), which the player itself works out in the background (a long list took 4 s here, frozen)
         startActivity(PlayerActivity.intent(this, acc.liveUrl(ch.id), "${m.home} × ${m.away} · ${LiveMatch.shown(ch.name)}", live = true,
-            qualities = if (copies.size > 1) copies.map { LiveTv.qualityLabel(it.name).ifEmpty { getString(R.string.player_quality_plain) } to acc.liveUrl(it.id) } else emptyList()))
+            qualities = if (copies.size > 1) copies.map { LiveTv.qualityLabel(it.name).ifEmpty { getString(R.string.player_quality_plain) } to acc.liveUrl(it.id) } else emptyList(),
+            base = "${m.home} × ${m.away}").putExtra("channelName", ch.name).putExtra("liveUrl0", acc.liveUrl("0")))
     }
 
     /** The match list: Yallakora's own (Arabic names, channel and time from one card); ESPN's only when the site gave none. */
-    private fun pickMatches(espn: List<Match>): List<Match> = SiteMatches.matches(ChannelHints.yallaRows()).ifEmpty { withSiteNames(espn) }
+    private fun pickMatches(espn: List<Match>): List<Match> =
+        // (the new day's page never drops a match still being played: it stays until it's over)
+        SiteMatches.keepRunning(OUSWIS_MATCHES, SiteMatches.matches(ChannelHints.yallaRows()).ifEmpty { withSiteNames(espn) })
 
     /**
      * The channel written on a match's card: the site's (on its own card, or found by the teams' names), else the
      * competition's rights holder, marked as expected. ESPN's American broadcasters never.
      */
     private fun channelLabel(m: Match): String {
-        val site = if (m.key.startsWith("yk:")) m.broadcasts.firstOrNull { it.isNotBlank() } else ChannelHints.channelsFor(m).firstOrNull()
+        // two matches at the same time named on one channel, unsettled by the guides: the network alone («بي إن سبورت»)
+        OUSWIS_MATCH_OPTS[m.key]?.takeIf { it.guessed && it.channels.isNotEmpty() }?.let { o ->
+            return LiveMatch.shown(o.channels[0].name).replace(Regex("\\s*\\d+\\b"), "").trim() }
+        // the channel that opens, once worked out: never a platform's name («Starz Play App») nor a number the guides corrected
+        OUSWIS_MATCH_OPTS[m.key]?.channels?.firstOrNull()?.let { return LiveMatch.shown(it.name) }
+        val site = (if (m.key.startsWith("yk:")) m.broadcasts.firstOrNull { it.isNotBlank() } else ChannelHints.channelsFor(m).firstOrNull())
+            ?.takeUnless { Regex("(?i)\\bapp\\b|تطبيق").containsMatchIn(it) } // a platform's app is no channel
         if (site != null) return site
         // not announced by the site: the channel Kooora's «where to watch» led to in the subscription, when worked out
         OUSWIS_MATCH_OPTS[m.key]?.takeIf { it.source == "kooora" && it.channels.isNotEmpty() }?.let { return LiveMatch.shown(it.channels[0].name) }
@@ -4863,6 +4916,7 @@ class MainActivity : Activity() {
 
     /** Only the emulator test: its stand-in for the two sites (http://10.0.2.2:port), kept across restarts. */
     private fun takeTestSites(i: Intent?) {
+        if (i?.hasExtra("ouswis_stall") == true) testStall = i.getBooleanExtra("ouswis_stall", false)
         val base = i?.getStringExtra("ouswis_sites")
         if (base != null && base.matches(Regex("http://10\\.0\\.2\\.2:\\d{2,5}"))) {
             prefs.edit().putString("test_sites", base).apply()
@@ -5129,10 +5183,11 @@ class MainActivity : Activity() {
             background = GradientDrawable().apply { cornerRadius = dp(11).toFloat(); setColor(0xFF010B17.toInt()) }
             clip(this, 11)
             addView(ImageView(context).apply {
-                setImageResource(R.drawable.ouswis_icon); scaleType = ImageView.ScaleType.FIT_CENTER; setPadding(dp(6), dp(6), dp(6), dp(6))
+                // the wide banner whole in its tile of the same shape (16:9), as YouTube's: nothing cut, nothing enlarged
+                setImageResource(R.drawable.ouswis_banner); scaleType = ImageView.ScaleType.FIT_XY
             }, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
             contentDescription = "OUSWIS"
-            glow(this, 11, 1.12f, rise = 1)
+            glow(this, 11, 1.12f, rise = 1, white = false) // the gold frame alone in focus (no white line inside the banner's own)
             if (Build.VERSION.SDK_INT >= 28) { outlineSpotShadowColor = 0xFFE8C26A.toInt(); outlineAmbientShadowColor = 0xFFE8C26A.toInt() }
             setOnClickListener { sectionsMenu() }
         }

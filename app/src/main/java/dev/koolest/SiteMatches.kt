@@ -28,6 +28,21 @@ internal object SiteMatches {
     fun liveNow(m: Match, now: Long = System.currentTimeMillis()) =
         m.state == "in" && m.kickoff <= now + 5 * 60_000L && m.kickoff > now - 210 * 60_000L
 
+    /**
+     * After midnight the site's page is the new day's: a match of the old list that began and hasn't had the time to
+     * end (2½ hours from its kickoff, extra time included) and isn't over stays, before the new day's matches.
+     */
+    fun keepRunning(old: List<Match>, fresh: List<Match>, now: Long = System.currentTimeMillis()): List<Match> {
+        // (only from the same source as the new list: ESPN's English matches never ride along with the site's Arabic ones)
+        val sources = fresh.map { it.key.substringBefore(':') }.toSet()
+        val carried = old.filter { o ->
+            o.state != "post" && o.kickoff <= now && o.kickoff > now - 150 * 60_000L && o.key.substringBefore(':') in sources &&
+                fresh.none { it.key == o.key || (it.home == o.home && it.away == o.away) ||
+                    (it.homeEn.isNotEmpty() && it.homeEn == o.homeEn && it.awayEn == o.awayEn) }
+        }
+        return if (carried.isEmpty()) fresh else carried + fresh
+    }
+
     /** The site's matches as the app's matches: live, or starting from 15 minutes ago to a week ahead, by kickoff. */
     fun matches(rows: List<ChannelHints.Row>, now: Long = System.currentTimeMillis()): List<Match> {
         val out = ArrayList<Match>()
