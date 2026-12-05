@@ -4657,6 +4657,23 @@ class MainActivity : Activity() {
         showPanel()
         showPage(title, listOf(page(getString(R.string.match_opening), channelLabel(m)) {}), back = { matchWanted = null; closeLauncherSettings() })
         matchWanted = m
+        // never more than 10 seconds of waiting: then why (as far as known) and «إعادة المحاولة»
+        ui.postDelayed({
+            if (matchWanted !== m || settingsScrim.visibility != View.VISIBLE || findViewById<TextView>(R.id.settingsTitle).text.toString() != title) return@postDelayed
+            matchWanted = null
+            matchOpening = false // (a retry starts a fresh look-up; the late one's answer is left unused)
+            val o = OUSWIS_MATCH_OPTS[m.key]
+            val why = when {
+                LiveTv.channels.isEmpty() -> getString(R.string.match_wait_list)
+                o == null -> getString(R.string.match_wait_unknown)
+                o.names.isEmpty() && o.channels.isEmpty() -> getString(R.string.match_site_no_channel)
+                o.channels.isEmpty() -> getString(R.string.match_not_in_subscription)
+                else -> getString(R.string.match_wait_unknown)
+            }
+            android.util.Log.i("OUSWIS", "match wait: 10 s, $why")
+            matchLogAdd(m, o, SystemClock.elapsedRealtime() - asked, why)
+            showPage(title, listOf(page(why) { closeLauncherSettings() }, page(getString(R.string.xtream_retry)) { openMatch(m) }), focus = 1, back = { closeLauncherSettings() })
+        }, 10_000)
         // one look-up at a time (this press is answered when the one under way ends); one that never answered (a
         // stalled read) no longer blocks every later press
         if (matchOpening && asked - matchOpeningAt < 25_000) return
@@ -4866,7 +4883,10 @@ class MainActivity : Activity() {
         // two matches at the same time named on one channel, unsettled by the guides: the network alone («بي إن سبورت»)
         OUSWIS_MATCH_OPTS[m.key]?.takeIf { it.guessed && it.channels.isNotEmpty() }?.let { o ->
             return LiveMatch.shown(o.channels[0].name).replace(Regex("\\s*\\d+\\b"), "").trim() }
-        val site = if (m.key.startsWith("yk:")) m.broadcasts.firstOrNull { it.isNotBlank() } else ChannelHints.channelsFor(m).firstOrNull()
+        // the channel that opens, once worked out: never a platform's name («Starz Play App») nor a number the guides corrected
+        OUSWIS_MATCH_OPTS[m.key]?.channels?.firstOrNull()?.let { return LiveMatch.shown(it.name) }
+        val site = (if (m.key.startsWith("yk:")) m.broadcasts.firstOrNull { it.isNotBlank() } else ChannelHints.channelsFor(m).firstOrNull())
+            ?.takeUnless { Regex("(?i)\\bapp\\b|تطبيق").containsMatchIn(it) } // a platform's app is no channel
         if (site != null) return site
         // not announced by the site: the channel Kooora's «where to watch» led to in the subscription, when worked out
         OUSWIS_MATCH_OPTS[m.key]?.takeIf { it.source == "kooora" && it.channels.isNotEmpty() }?.let { return LiveMatch.shown(it.channels[0].name) }

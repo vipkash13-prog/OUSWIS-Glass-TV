@@ -473,4 +473,6 @@
     <string name="match_number_from">number from: %1$s</string>
     <string name="match_number_guessed">number not sure: two matches at the same time on one channel</string>
     <string name="player_hint_channels">▲▼ the network\'s channels · hold OK: sound and subtitles</string>
+    <string name="match_wait_list">Your subscription\'s channels haven\'t loaded yet</string>
+    <string name="match_wait_unknown">The channel carrying it isn\'t known yet</string>
 </resources>

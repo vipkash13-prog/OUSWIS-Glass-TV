@@ -48,6 +48,34 @@ class SpreadTest {
         assertFalse(out[forest.key]!!.guessed || out[later.key]!!.guessed)
     }
 
+    /** The site said beIN SPORTS 1; the subscription's guides show the match on beIN SPORTS 5: beIN 5 opens. */
+    @Test fun theGuideCorrectsTheSitesNumber() {
+        val site = match("ft:1", "Nottingham Forest", "Brighton")
+        val g = mapOf("1" to prog("Manchester United vs Coventry"), "5" to prog("Nottingham Forest vs Brighton"))
+        val wrong = Match("ft:1", "الدوري الإنجليزي", "Nottingham Forest", "Brighton", "", "", kick, "pre", "", "",
+            homeEn = "Nottingham Forest", awayEn = "Brighton", broadcasts = listOf("beIN SPORTS 1"))
+        // (Yallakora's own card: its key starts with yk:)
+        val yk = Match("yk:9", wrong.competition, wrong.home, wrong.away, "", "", kick, "pre", "", "", homeEn = wrong.homeEn, awayEn = wrong.awayEn, broadcasts = wrong.broadcasts)
+        val o = LiveTv.options(yk, panel, g, kick)
+        assertEquals("guide" to "5", o.source to o.channels[0].id)
+        // with no guide naming it, the site's number stands
+        assertEquals("1", LiveTv.options(yk, panel, emptyMap(), kick).channels[0].id)
+        assertEquals(site.key, "ft:1")
+    }
+
+    /** Kooora's «Starz Play App» (a platform): STC's and STARZPLAY's sports channels, never a section heading. */
+    @Test fun aPlatformIsItsSportsChannels() {
+        val p = listOf(LiveChannel("1", "##### STARZPLAY SPORT F #####", "SPORT 4K"), LiveChannel("2", "SPO: STC 1 ᴿᴬᵂ", "SPORT 4K"),
+            LiveChannel("3", "SPO: STC 2 ᴿᴬᵂ", "SPORT 4K"), LiveChannel("4", "STARZPLAY SPORTS 1", "Sports"))
+        val frosinone = match("yk:5", "Frosinone", "Inter")
+        assertEquals("2", LiveTv.platform("Starz Play App", frosinone, p, emptyMap(), kick)!![0].id)
+        assertEquals("2", LiveTv.platform("stc tv", frosinone, p, emptyMap(), kick)!![0].id)
+        // its guide names the match on STC 2: that one
+        assertEquals("3", LiveTv.platform("Starz Play App", frosinone, p, mapOf("3" to prog("Frosinone vs Inter")), kick)!![0].id)
+        // only STARZPLAY's channel in the subscription: it
+        assertEquals("4", LiveTv.platform("Starz Play App", frosinone, p.filter { it.id == "1" || it.id == "4" }, emptyMap(), kick)!![0].id)
+    }
+
     @Test fun theNetworksChannelsForThePlayer() {
         assertEquals(listOf("1", "2", "3", "4", "5", "6"), LiveTv.familyChannels("bein", panel).map { it.id })
         assertEquals("bein", LiveTv.family("AR| beIN SPORTS 5 HD"))

@@ -484,4 +484,6 @@
     <string name="match_number_from">الرقم من: %1$s</string>
     <string name="match_number_guessed">رقم غير مؤكد: مباراتان في الوقت نفسه على قناة واحدة</string>
     <string name="player_hint_channels">▲▼ قنوات الشبكة · اضغط مطوّلًا على موافق: الصوت والترجمة</string>
+    <string name="match_wait_list">لم تُحمَّل قنوات اشتراكك بعد</string>
+    <string name="match_wait_unknown">لم يُعرف الناقل بعد</string>
 </resources>

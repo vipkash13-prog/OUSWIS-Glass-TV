@@ -291,6 +291,24 @@ internal object LiveTv {
     /** [options] on a given channel list (the rules alone, for the tests too). */
     fun options(m: Match, allIn: List<LiveChannel>, g: Map<String, List<Programme>> = guides, now: Long = System.currentTimeMillis()): Options {
         val all = allIn.filterNot { separator(it.name) } // a section's heading («##### STARZPLAY SPORT F #####») is no channel
+        return checked(m, picked(m, all, g, now), all, g, now)
+    }
+
+    /**
+     * The guides have the last word: when the picked channel's own guide doesn't name the match and another channel of
+     * the same network's does, that one (the number a site gave can be wrong: «beIN 1» for a match on beIN 5).
+     */
+    private fun checked(m: Match, o: Options, all: List<LiveChannel>, g: Map<String, List<Programme>>, now: Long): Options {
+        val ch = o.channels.firstOrNull() ?: return o
+        if (eventChannel(ch.name) || g.isEmpty()) return o
+        fun carries(c: LiveChannel) = g[c.id].orEmpty().any { LiveMatch.carries(it, m.kickoff, now, m.homeEn, m.home, m.awayEn, m.away) }
+        if (o.channels.any { carries(it) }) return o
+        val k = aliasKey(ch.name)
+        val hit = familyChannels(family(ch.name), all).firstOrNull { aliasKey(it.name) != k && familyCopies(aliasKey(it.name), all).any { c -> carries(c) } } ?: return o
+        return Options(familyCopies(aliasKey(hit.name), all), "guide", true, o.names, o.origin)
+    }
+
+    private fun picked(m: Match, all: List<LiveChannel>, g: Map<String, List<Programme>>, now: Long): Options {
         // Yallakora's channel first (its own card, else its row by the teams' names); not announced there, Kooora's
         // «where to watch»; then Filgoal's; then the competition's rights holder.
         val yalla = m.broadcasts.filter { m.key.startsWith("yk:") && it.isNotBlank() }.ifEmpty { ChannelHints.channelsFor(m, ChannelHints.YALLA) }
@@ -374,6 +392,15 @@ internal object LiveTv {
     fun platform(p: String, m: Match, all: List<LiveChannel>, g: Map<String, List<Programme>>, now: Long): List<LiveChannel>? {
         val key = aliasKey(p)
         val fam = key.trimEnd { it.isDigit() }
+        // a platform, not a channel («Starz Play App», «stc tv»): STC's sports channels and STARZPLAY's, by their guides,
+        // else STC TV SPORTS 1, else STARZPLAY SPORTS 1
+        if (key == fam && (fam == "stctv" || fam == "starzplay")) {
+            fun carries(ch: LiveChannel) = g[ch.id].orEmpty().any { LiveMatch.carries(it, m.kickoff, now, m.homeEn, m.home, m.awayEn, m.away) }
+            val members = familyChannels("stctv", all) + familyChannels("starzplay", all)
+            val hit = members.firstOrNull { familyCopies(aliasKey(it.name), all).any { c -> carries(c) } }
+            val k = hit?.let { aliasKey(it.name) } ?: listOf("stctv1", "starzplay1").firstOrNull { one -> members.any { aliasKey(it.name) == one } }
+            if (k != null) return familyCopies(k, all)
+        }
         if (fam.isNotEmpty() && key == fam) {
             val members = all.filter { aliasKey(it.name).let { k -> k != fam && k.trimEnd { c -> c.isDigit() } == fam } }
             fun carries(ch: LiveChannel) = g[ch.id].orEmpty().any { LiveMatch.carries(it, m.kickoff, now, m.homeEn, m.home, m.awayEn, m.away) }

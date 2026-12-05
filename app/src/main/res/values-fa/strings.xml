@@ -459,4 +459,6 @@
     <string name="match_number_from">شماره از: %1$s</string>
     <string name="match_number_guessed">شماره قطعی نیست: دو بازی هم‌زمان روی یک کانال</string>
     <string name="player_hint_channels">▲▼ کانال‌های شبکه · نگه داشتن دکمه وسط: صدا و زیرنویس</string>
+    <string name="match_wait_list">کانال‌های اشتراک شما هنوز بارگیری نشده</string>
+    <string name="match_wait_unknown">کانال پخش‌کننده هنوز معلوم نیست</string>
 </resources>

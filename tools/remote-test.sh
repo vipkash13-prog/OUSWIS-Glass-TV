@@ -505,13 +505,13 @@ while True: c.append(s.accept()[0])' > /dev/null 2>&1 &
       adb logcat -d -s OUSWIS-PLAYER:I | grep -q 'picked quality FHD' || fail "picking FHD did not switch: $(adb logcat -d -s OUSWIS-PLAYER:I | tail -3)"
       [ "$(adb logcat -d -s OUSWIS-PLAYER:I | grep -c ' ready')" -ge 2 ] || fail "after switching to FHD the channel did not get ready again"
       pass "beIN SPORTS 1: one channel, its four copies in the quality list; FHD picked and playing"
-      # Up: the network's next channel, named on the bar (beIN SPORTS 1 → 2), and it plays
+      # Up: the network's next channel, named on the bar (beIN SPORTS 1 → 2), and it plays (Back closes the menu first)
+      adb shell input keyevent KEYCODE_BACK; sleep 1
       adb shell input keyevent KEYCODE_DPAD_UP; sleep 6
       sw=$(adb logcat -d -s OUSWIS-PLAYER:I | grep -o 'channel: .*' | tail -1)
       case "$sw" in *"2 ("*|*"٢ ("*) pass "Up in the player goes to the network's next channel ($sw)" ;; *) fail "Up in the player did not go to beIN SPORTS 2 ($sw)" ;; esac
       adb shell input keyevent KEYCODE_DPAD_DOWN; sleep 3
       case "$(adb logcat -d -s OUSWIS-PLAYER:I | grep -o 'channel: .*' | tail -1)" in *"1 ("*|*"١ ("*) pass "Down goes back to beIN SPORTS 1" ;; *) fail "Down did not go back to beIN SPORTS 1" ;; esac
-      adb shell input keyevent KEYCODE_BACK; sleep 1
     fi
     adb shell input keyevent KEYCODE_BACK; sleep 3
     case "$(adb shell dumpsys window | grep -m1 'mCurrentFocus')" in *"dev.koolest.MainActivity"*) ;; *) fail "BACK did not leave the channel" ;; esac
