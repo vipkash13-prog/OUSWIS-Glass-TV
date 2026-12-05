@@ -100,6 +100,20 @@ class PlayerActivity : Activity() {
         channelAt = intent.getIntExtra("channelAt", -1)
         base = intent.getStringExtra("base").orEmpty()
         if (channelLabels.size != channelUrls.size || channelUrls.size < 2 || channelAt !in channelUrls.indices) { channelLabels = emptyList(); channelUrls = emptyList() }
+        // A match's channel: its network's channels for Up and Down, worked out here off the main thread
+        val chName = intent.getStringExtra("channelName").orEmpty()
+        val url0 = intent.getStringExtra("liveUrl0").orEmpty()
+        if (chName.isNotEmpty() && url0.endsWith("/0.ts")) Thread {
+            try {
+                val siblings = LiveTv.familyChannels(LiveTv.family(chName)).takeIf { it.size > 1 }.orEmpty()
+                val at = siblings.indexOfFirst { LiveTv.aliasKey(it.name) == LiveTv.aliasKey(chName) }
+                if (at < 0) return@Thread
+                val arabic = java.util.Locale.getDefault().language == "ar"
+                val labels = siblings.map { if (arabic) LiveTv.shortArabic(it.name) else LiveMatch.shown(it.name) }
+                val urls = siblings.map { url0.removeSuffix("0.ts") + it.id + ".ts" }
+                main.post { if (!isFinishing && channelUrls.isEmpty()) { channelLabels = labels; channelUrls = urls; channelAt = at; bar.invalidate() } }
+            } catch (e: Throwable) { }
+        }.apply { isDaemon = true }.start()
         root = FrameLayout(this).apply { setBackgroundColor(0xFF000000.toInt()); layoutDirection = View.LAYOUT_DIRECTION_LTR }
         surface = SurfaceView(this)
         root.addView(surface, FrameLayout.LayoutParams(-1, -1, Gravity.CENTER))

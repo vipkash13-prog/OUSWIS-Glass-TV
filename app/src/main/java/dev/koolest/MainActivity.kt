@@ -3853,12 +3853,12 @@ class MainActivity : Activity() {
      * The focus frame on every OUSWIS item, gold as on the design: a 5 dp gold ring with a 2 dp white line inside, and
      * a lift. The white line reads on any picture, and the remote test looks for it on screen.
      */
-    private fun glow(v: View, radius: Int, lift: Float = 1.08f, rise: Int = 0, ring: Int = 0xFFE8C26A.toInt(), edge: Int = 5, onFocus: ((Boolean) -> Unit)? = null) {
+    private fun glow(v: View, radius: Int, lift: Float = 1.08f, rise: Int = 0, ring: Int = 0xFFE8C26A.toInt(), edge: Int = 5, white: Boolean = true, onFocus: ((Boolean) -> Unit)? = null) {
         v.isFocusable = true
         val r = dp(radius).toFloat()
         val frameRing = LayerDrawable(arrayOf(
             GradientDrawable().apply { cornerRadius = r; setStroke(dp(edge), ring) }, // the design's gold frame
-            GradientDrawable().apply { cornerRadius = (r - dp(edge - 2)).coerceAtLeast(0f); setStroke(dp(2), Color.WHITE) },
+            GradientDrawable().apply { cornerRadius = (r - dp(edge - 2)).coerceAtLeast(0f); setStroke(if (white) dp(2) else 0, Color.WHITE) },
         )).apply { setLayerInset(1, dp(edge - 2), dp(edge - 2), dp(edge - 2), dp(edge - 2)); alpha = 0 }
         v.foreground = frameRing
         v.setOnFocusChangeListener { _, f ->
@@ -4874,13 +4874,11 @@ class MainActivity : Activity() {
         val acc = xtream() ?: return
         val ch = copies[0]
         android.util.Log.i("OUSWIS", "match play: ${ch.name}")
-        // Up and Down in the player: the network's channels (beIN 1 → 2 → 3), each named, to correct a wrong number
-        val siblings = LiveTv.familyChannels(LiveTv.family(ch.name)).takeIf { it.size > 1 }.orEmpty()
-        val arabic = Locale.getDefault().language == "ar"
+        // At once: the player opens on the match's channel; Up and Down there go through the network's channels
+        // (beIN 1 → 2 → 3), which the player itself works out in the background (a long list took 4 s here, frozen)
         startActivity(PlayerActivity.intent(this, acc.liveUrl(ch.id), "${m.home} × ${m.away} · ${LiveMatch.shown(ch.name)}", live = true,
             qualities = if (copies.size > 1) copies.map { LiveTv.qualityLabel(it.name).ifEmpty { getString(R.string.player_quality_plain) } to acc.liveUrl(it.id) } else emptyList(),
-            channels = siblings.map { (if (arabic) LiveTv.shortArabic(it.name) else LiveMatch.shown(it.name)) to acc.liveUrl(it.id) },
-            channelAt = siblings.indexOfFirst { LiveTv.aliasKey(it.name) == LiveTv.aliasKey(ch.name) }, base = "${m.home} × ${m.away}"))
+            base = "${m.home} × ${m.away}").putExtra("channelName", ch.name).putExtra("liveUrl0", acc.liveUrl("0")))
     }
 
     /** The match list: Yallakora's own (Arabic names, channel and time from one card); ESPN's only when the site gave none. */
@@ -5185,10 +5183,11 @@ class MainActivity : Activity() {
             background = GradientDrawable().apply { cornerRadius = dp(11).toFloat(); setColor(0xFF010B17.toInt()) }
             clip(this, 11)
             addView(ImageView(context).apply {
-                setImageResource(R.drawable.ouswis_banner); scaleType = ImageView.ScaleType.CENTER_CROP // the wide banner fills it, as YouTube's
+                // the wide banner whole in its tile of the same shape (16:9), as YouTube's: nothing cut, nothing enlarged
+                setImageResource(R.drawable.ouswis_banner); scaleType = ImageView.ScaleType.FIT_XY
             }, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
             contentDescription = "OUSWIS"
-            glow(this, 11, 1.12f, rise = 1)
+            glow(this, 11, 1.12f, rise = 1, white = false) // the gold frame alone in focus (no white line inside the banner's own)
             if (Build.VERSION.SDK_INT >= 28) { outlineSpotShadowColor = 0xFFE8C26A.toInt(); outlineAmbientShadowColor = 0xFFE8C26A.toInt() }
             setOnClickListener { sectionsMenu() }
         }
