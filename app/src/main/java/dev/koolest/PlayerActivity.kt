@@ -132,7 +132,9 @@ class PlayerActivity : Activity() {
         p.addListener(object : Player.Listener {
             override fun onPlaybackStateChanged(state: Int) {
                 if (state == Player.STATE_READY) { error = ""; main.removeCallbacks(nextCopy); log("ready, ${p.duration / 1000} s"); if (!started) { started = true; bar.show(false) } }
-                if (state == Player.STATE_ENDED) finish()
+                // A live channel never ends by itself: when its stream stops (a panel restarting it, at midnight
+                // say), it's opened again; only a film or an episode closes the player at its end.
+                if (state == Player.STATE_ENDED) { if (live) { log("live ended: reconnecting"); main.postDelayed({ open(0) }, 1000) } else finish() }
                 bar.invalidate()
             }
             override fun onIsPlayingChanged(playing: Boolean) { log(if (playing) "playing" else "paused"); bar.invalidate() }

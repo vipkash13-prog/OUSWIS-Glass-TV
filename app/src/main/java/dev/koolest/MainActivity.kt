@@ -4873,7 +4873,9 @@ class MainActivity : Activity() {
     }
 
     /** The match list: Yallakora's own (Arabic names, channel and time from one card); ESPN's only when the site gave none. */
-    private fun pickMatches(espn: List<Match>): List<Match> = SiteMatches.matches(ChannelHints.yallaRows()).ifEmpty { withSiteNames(espn) }
+    private fun pickMatches(espn: List<Match>): List<Match> =
+        // (the new day's page never drops a match still being played: it stays until it's over)
+        SiteMatches.keepRunning(OUSWIS_MATCHES, SiteMatches.matches(ChannelHints.yallaRows()).ifEmpty { withSiteNames(espn) })
 
     /**
      * The channel written on a match's card: the site's (on its own card, or found by the teams' names), else the
@@ -5171,7 +5173,7 @@ class MainActivity : Activity() {
             background = GradientDrawable().apply { cornerRadius = dp(11).toFloat(); setColor(0xFF010B17.toInt()) }
             clip(this, 11)
             addView(ImageView(context).apply {
-                setImageResource(R.drawable.ouswis_icon); scaleType = ImageView.ScaleType.FIT_CENTER; setPadding(dp(6), dp(6), dp(6), dp(6))
+                setImageResource(R.drawable.ouswis_banner); scaleType = ImageView.ScaleType.CENTER_CROP // the wide banner fills it, as YouTube's
             }, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
             contentDescription = "OUSWIS"
             glow(this, 11, 1.12f, rise = 1)

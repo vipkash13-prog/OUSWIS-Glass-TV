@@ -638,6 +638,11 @@ while True: c.append(s.accept()[0])' > /dev/null 2>&1 &
   case "$mo" in *"source=rights site=ثمانية 1 names=SA| THMANYAH 1 HD") ;; *) fail "the Saudi league's rights holder was not used: $mo" ;; esac
   sleep 5
   case "$(adb shell dumpsys window | grep -m1 'mCurrentFocus')" in *PlayerActivity*) pass "channel not announced: the rights holder (ثمانية 1) plays at once" ;; *) fail "the rights holder's channel did not open in the player" ;; esac
+  # A live channel whose stream stops (as a panel restarting it at midnight): the player stays and opens it again,
+  # never back to the home (the stand-in stream is a 60 s file)
+  sleep 70
+  case "$(adb shell dumpsys window | grep -m1 'mCurrentFocus')" in *PlayerActivity*) ;; *) fail "the player closed when the live stream stopped" ;; esac
+  adb logcat -d -s OUSWIS-PLAYER:I | grep -q 'live ended: reconnecting' && pass "a live stream that stops is opened again; the player stays" || fail "the stopped live stream was not opened again"
   adb shell input keyevent KEYCODE_BACK; sleep 3
 
   # Not announced, in the Italian league: its rights holder STC TV SPORTS 1, which this panel has only as «SPO: STC 1 ᴿᴬᵂ»
