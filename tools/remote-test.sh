@@ -630,8 +630,9 @@ while True: c.append(s.accept()[0])' > /dev/null 2>&1 &
   sites 8003
   tomatch
   # (short, in Arabic: «ثمانية ١»; the whole name in its description)
-  for i in $(seq 1 20); do adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1; adb shell cat /sdcard/ui.xml | grep -q 'text="ثمانية ١"' && break; sleep 2; done
-  adb shell cat /sdcard/ui.xml | grep -q 'text="ثمانية ١"' && pass "the card names the rights holder, short and in Arabic: «ثمانية ١»" || fail "the card does not name the rights holder as expected"
+  # (or «ثمانية» alone: Saudi matches at the same time, all on the rights holder, leave its number unsure)
+  for i in $(seq 1 20); do adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1; adb shell cat /sdcard/ui.xml | grep -qE 'text="ثمانية( ١)?"' && break; sleep 2; done
+  adb shell cat /sdcard/ui.xml | grep -qE 'text="ثمانية( ١)?"' && pass "the card names the rights holder, short and in Arabic: «$(adb shell cat /sdcard/ui.xml | grep -oE 'text="ثمانية( ١)?"' | head -1 | cut -d'"' -f2)»" || fail "the card does not name the rights holder as expected"
   tomid
   openmatch
   case "$mo" in *"source=rights site=ثمانية 1 names=SA| THMANYAH 1 HD") ;; *) fail "the Saudi league's rights holder was not used: $mo" ;; esac
