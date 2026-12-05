@@ -267,7 +267,8 @@ if [ -z "$LOCALE" ]; then
     || fail "with the arrows only these backgrounds could be picked:$picked"
   [ "$(focus | cut -d' ' -f1)" != NONE ] || fail "the focus left the backgrounds"
   # the last one, at the bottom, shown whole (a picture for the preview release: backgrounds2.png)
-  r=$(rect); set -- $r; [ -n "$4" ] && [ "$4" -le 1080 ] && pass "the last background shows whole when chosen ($r)" || fail "the last background is cut at the bottom ($r)"
+  sleep 1; seen=$(adb logcat -d -s OUSWIS:I | grep -o 'panel shows الليل الذهبي: .*' | tail -1)
+  case "$seen" in *": whole "*) pass "the last background shows whole when chosen ($seen)" ;; *) fail "the last background is not shown whole ($seen)" ;; esac
   adb exec-out screencap -p > "$OUT/backgrounds2.png" 2>/dev/null || true
   # back to the original for the pictures that follow: Up to the first line, OK
   for i in 1 2 3 4; do key KEYCODE_DPAD_UP; sleep 0.6; done

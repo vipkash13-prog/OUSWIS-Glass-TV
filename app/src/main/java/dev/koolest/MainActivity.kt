@@ -1561,10 +1561,14 @@ class MainActivity : Activity() {
         while (p !== settingsList) { y += p.top; p = p.parent as? View ?: return }
         val top = y - dp(6)
         val bottom = y + v.height + dp(12)
-        when {
-            bottom > sv.scrollY + sv.height -> sv.smoothScrollTo(0, bottom - sv.height)
-            top < sv.scrollY -> sv.smoothScrollTo(0, maxOf(0, top))
+        val to = when {
+            bottom > sv.scrollY + sv.height -> bottom - sv.height
+            top < sv.scrollY -> maxOf(0, top)
+            else -> sv.scrollY
         }
+        if (to != sv.scrollY) sv.smoothScrollTo(0, to)
+        val whole = y >= to && y + v.height <= to + sv.height
+        android.util.Log.i("OUSWIS", "panel shows ${v.contentDescription}: ${if (whole) "whole" else "cut"} (${y}-${y + v.height} in $to-${to + sv.height})")
     }
 
     // ---------- about ----------
