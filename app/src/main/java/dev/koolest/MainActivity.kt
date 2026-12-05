@@ -3768,13 +3768,13 @@ class MainActivity : Activity() {
      * The focus frame on every OUSWIS item, gold as on the design: a 5 dp gold ring with a 2 dp white line inside, and
      * a lift. The white line reads on any picture, and the remote test looks for it on screen.
      */
-    private fun glow(v: View, radius: Int, lift: Float = 1.08f, rise: Int = 0, ring: Int = 0xFFE8C26A.toInt(), onFocus: ((Boolean) -> Unit)? = null) {
+    private fun glow(v: View, radius: Int, lift: Float = 1.08f, rise: Int = 0, ring: Int = 0xFFE8C26A.toInt(), onFocus: ((Boolean) -> Unit)? = null, edge: Int = 5) {
         v.isFocusable = true
         val r = dp(radius).toFloat()
         val frameRing = LayerDrawable(arrayOf(
-            GradientDrawable().apply { cornerRadius = r; setStroke(dp(5), ring) }, // the design's gold frame
-            GradientDrawable().apply { cornerRadius = (r - dp(3)).coerceAtLeast(0f); setStroke(dp(2), Color.WHITE) },
-        )).apply { setLayerInset(1, dp(3), dp(3), dp(3), dp(3)); alpha = 0 }
+            GradientDrawable().apply { cornerRadius = r; setStroke(dp(edge), ring) }, // the design's gold frame
+            GradientDrawable().apply { cornerRadius = (r - dp(edge - 2)).coerceAtLeast(0f); setStroke(dp(2), Color.WHITE) },
+        )).apply { setLayerInset(1, dp(edge - 2), dp(edge - 2), dp(edge - 2), dp(edge - 2)); alpha = 0 }
         v.foreground = frameRing
         v.setOnFocusChangeListener { _, f ->
             onFocus?.invoke(f)
@@ -4831,95 +4831,90 @@ class MainActivity : Activity() {
             card.addView(txt(matchNote(), 11f, alpha = 0.85f, lines = 5).apply { gravity = Gravity.CENTER }, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
             return
         }
+        // Two whole matches at a time, never a slice of a third: Down from the second goes to the next two, Up from
+        // the first back to the two before. Each row is half the card's height, its names whole inside its gold frame.
+        val pages = (shown.size + 1) / 2
+        if (focusedKey != null) shown.indexOfFirst { it.key == focusedKey }.takeIf { it >= 0 }?.let { matchPage = it / 2 }
+        matchPage = matchPage.coerceIn(0, pages - 1)
         val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        shown.forEachIndexed { i, m ->
-            if (i > 1) list.addView(View(this).apply { setBackgroundColor(0x26E8C26A) }, LinearLayout.LayoutParams(MATCH_PARENT, dp(1)).apply { setMargins(dp(6), 0, dp(6), 0) })
-            val at = java.time.Instant.ofEpochMilli(m.kickoff).atZone(zone)
-            val live = SiteMatches.liveNow(m, nowMs) // «مباشر» and the score only for a match on now; the others their time
-            // As the design: a large logo at each side with the team's whole name under it, and in the middle a small
-            // «مباشر» (red) or «قادمة», the score or the time large (with its day: «غدًا 3:30 م»), and the channel.
-            list.addView(LinearLayout(this).apply {
-                when (i) { 0 -> id = R.id.dashMatch1; 1 -> id = R.id.dashMatch2; 2 -> id = R.id.dashMatch3 }
-                gravity = Gravity.CENTER_VERTICAL
-                layoutDirection = View.LAYOUT_DIRECTION_LTR
-                contentDescription = "${m.home} × ${m.away}"
-                tag = m.key
-                setPadding(dp(2), dp(1), dp(2), dp(1)) // the gold frame goes round the text, never over it
-                glow(this, 10, 1f)
-                setOnClickListener { openMatch(m) }
-                fun side(name: String, logo: String) = LinearLayout(context).apply {
-                    orientation = LinearLayout.VERTICAL
-                    gravity = Gravity.CENTER_HORIZONTAL
-                    addView(ImageView(context).apply { loadArgb(this, logo, dp(72)) }, LinearLayout.LayoutParams(dp(34), dp(34)))
-                    // the whole name: smaller when long, never cut
-                    addView(txt(name, 9f, bold = true).apply {
-                        gravity = Gravity.CENTER; ellipsize = null; includeFontPadding = false
-                        setAutoSizeTextTypeUniformWithConfiguration(5, 9, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
-                    }, LinearLayout.LayoutParams(MATCH_PARENT, dp(11)).apply { topMargin = dp(1) })
-                }
-                addView(side(m.home, m.homeLogo), LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-                addView(LinearLayout(context).apply {
-                    orientation = LinearLayout.VERTICAL
-                    gravity = Gravity.CENTER_HORIZONTAL
-                    addView(txt(getString(if (live) R.string.match_live else R.string.match_upcoming), 7.5f, bold = true).apply {
-                        gravity = Gravity.CENTER; includeFontPadding = false; setTextColor(if (live) 0xFFFF5A6E.toInt() else 0xFFF3D9A4.toInt())
-                    }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-                    val big = if (live) "${m.homeScore} - ${m.awayScore}"
-                        else (if (at.toLocalDate() != today) dayLabel(at) + " " else "") + clock(at.hour * 60 + at.minute)
-                    addView(txt(big, if (live) 14f else 11.5f, bold = true).apply {
-                        gravity = Gravity.CENTER; ellipsize = null; includeFontPadding = false
-                        setTextColor(0xFFF6E7C1.toInt()); textDirection = if (live) View.TEXT_DIRECTION_LTR else View.TEXT_DIRECTION_RTL
-                        setAutoSizeTextTypeUniformWithConfiguration(7, if (live) 14 else 12, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
-                    }, LinearLayout.LayoutParams(MATCH_PARENT, dp(17)))
-                    // the channel on one small line («beIN SPORTS 1»)
-                    addView(txt(channelLabel(m), 7f).apply {
-                        gravity = Gravity.CENTER; includeFontPadding = false; textDirection = View.TEXT_DIRECTION_RTL; setTextColor(0xFFD8C8FF.toInt())
-                    }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-                }, LinearLayout.LayoutParams(dp(92), WRAP_CONTENT))
-                addView(side(m.away, m.awayLogo), LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-            }, LinearLayout.LayoutParams(MATCH_PARENT, dp(48)))
-            // Watch now under the first match, between the two (it plays the first one)
-            if (i == 0) list.addView(txt(getString(R.string.dash_watch), 10f, bold = true).apply {
-                id = R.id.dashMatchWatch
-                gravity = Gravity.CENTER
-                setTextColor(0xFFF6E7C1.toInt())
-                background = frame(9)
-                contentDescription = getString(R.string.dash_watch) + " · " + m.home + " × " + m.away
-                glow(this, 10, 1.05f)
-                setOnClickListener { openMatch(m) }
-            }, LinearLayout.LayoutParams(dp(104), dp(16)).apply { gravity = Gravity.CENTER_HORIZONTAL; setMargins(0, 0, 0, dp(1)) })
+        card.addView(list, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+        fun page(focusAt: Int) {
+            list.removeAllViews()
+            for (i in matchPage * 2 until minOf(shown.size, matchPage * 2 + 2)) {
+                val m = shown[i]
+                if (i % 2 == 1) list.addView(View(this).apply { setBackgroundColor(0x26E8C26A) }, LinearLayout.LayoutParams(MATCH_PARENT, dp(1)).apply { setMargins(dp(6), 0, dp(6), 0) })
+                val at = java.time.Instant.ofEpochMilli(m.kickoff).atZone(zone)
+                val live = SiteMatches.liveNow(m, nowMs) // «مباشر» and the score only for a match on now; the others their time
+                // As the design: a large logo at each side with the team's whole name under it, and in the middle a small
+                // «مباشر» (red) or «قادمة», the score or the time large (with its day: «غدًا 3:30 م»), and the channel.
+                list.addView(LinearLayout(this).apply {
+                    when (i) { 0 -> id = R.id.dashMatch1; 1 -> id = R.id.dashMatch2; 2 -> id = R.id.dashMatch3 }
+                    gravity = Gravity.CENTER_VERTICAL
+                    layoutDirection = View.LAYOUT_DIRECTION_LTR
+                    contentDescription = "${m.home} × ${m.away}"
+                    tag = m.key
+                    setPadding(dp(6), dp(4), dp(6), dp(4)) // the gold frame (a thin one here, 3dp) goes round the logos and names, never over them
+                    glow(this, 10, 1f, edge = 3)
+                    setOnClickListener { openMatch(m) }
+                    setOnKeyListener { _, code, e ->
+                        if (e.action != KeyEvent.ACTION_DOWN) false
+                        else if (code == KeyEvent.KEYCODE_DPAD_DOWN && i % 2 == 1 && matchPage < pages - 1) { matchPage++; page(0); true }
+                        else if (code == KeyEvent.KEYCODE_DPAD_UP && i % 2 == 0 && matchPage > 0) { matchPage--; page(1); true }
+                        else false
+                    }
+                    fun side(name: String, logo: String) = LinearLayout(context).apply {
+                        orientation = LinearLayout.VERTICAL
+                        gravity = Gravity.CENTER_HORIZONTAL
+                        addView(ImageView(context).apply { scaleType = ImageView.ScaleType.FIT_CENTER; loadArgb(this, logo, dp(72)) }, LinearLayout.LayoutParams(dp(34), 0, 1f))
+                        // the whole name: smaller when long, never cut
+                        addView(txt(name, 9f, bold = true).apply {
+                            gravity = Gravity.CENTER; ellipsize = null; includeFontPadding = false
+                            setAutoSizeTextTypeUniformWithConfiguration(5, 9, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
+                        }, LinearLayout.LayoutParams(MATCH_PARENT, dp(12)).apply { topMargin = dp(1) })
+                    }
+                    addView(side(m.home, m.homeLogo), LinearLayout.LayoutParams(0, MATCH_PARENT, 1f))
+                    addView(LinearLayout(context).apply {
+                        orientation = LinearLayout.VERTICAL
+                        gravity = Gravity.CENTER
+                        addView(txt(getString(if (live) R.string.match_live else R.string.match_upcoming), 7.5f, bold = true).apply {
+                            gravity = Gravity.CENTER; includeFontPadding = false; setTextColor(if (live) 0xFFFF5A6E.toInt() else 0xFFF3D9A4.toInt())
+                        }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+                        val big = if (live) "${m.homeScore} - ${m.awayScore}"
+                            else (if (at.toLocalDate() != today) dayLabel(at) + " " else "") + clock(at.hour * 60 + at.minute)
+                        addView(txt(big, if (live) 14f else 11.5f, bold = true).apply {
+                            gravity = Gravity.CENTER; ellipsize = null; includeFontPadding = false
+                            setTextColor(0xFFF6E7C1.toInt()); textDirection = if (live) View.TEXT_DIRECTION_LTR else View.TEXT_DIRECTION_RTL
+                            setAutoSizeTextTypeUniformWithConfiguration(7, if (live) 14 else 12, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
+                        }, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+                        // the channel on one small line, its short Arabic name («بي إن سبورت ١»), whole
+                        addView(txt(shortChannel(m), 7f).apply {
+                            gravity = Gravity.CENTER; includeFontPadding = false; textDirection = View.TEXT_DIRECTION_RTL; setTextColor(0xFFD8C8FF.toInt())
+                            ellipsize = null; maxLines = 1; contentDescription = channelLabel(m) // the whole name
+                            setAutoSizeTextTypeUniformWithConfiguration(4, 7, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
+                        }, LinearLayout.LayoutParams(MATCH_PARENT, dp(10)))
+                    }, LinearLayout.LayoutParams(dp(92), MATCH_PARENT))
+                    addView(side(m.away, m.awayLogo), LinearLayout.LayoutParams(0, MATCH_PARENT, 1f))
+                }, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+                // Watch now under the first match, between the two (it plays the first one)
+                if (i == 0) list.addView(txt(getString(R.string.dash_watch), 10f, bold = true).apply {
+                    id = R.id.dashMatchWatch
+                    gravity = Gravity.CENTER
+                    setTextColor(0xFFF6E7C1.toInt())
+                    background = frame(9)
+                    contentDescription = getString(R.string.dash_watch) + " · " + m.home + " × " + m.away
+                    glow(this, 10, 1.05f)
+                    setOnClickListener { openMatch(m) }
+                }, LinearLayout.LayoutParams(dp(104), dp(16)).apply { gravity = Gravity.CENTER_HORIZONTAL; setMargins(0, dp(1), 0, dp(1)) })
+            }
+            if (focusAt >= 0) list.getChildAt(if (focusAt == 0) 0 else list.childCount - 1)?.requestFocus()
         }
-        // two matches show whole; the focused one is always scrolled into view
-        card.addView(object : android.widget.ScrollView(this) {
-            // The list always stops with a match's top at the top of the view, so no slice of the match above it (its
-            // channel line) shows under the card's title; room under the last match lets it stop there too.
-            override fun computeScrollDeltaToGetChildRectOnScreen(rect: android.graphics.Rect): Int {
-                val l = getChildAt(0) as? ViewGroup ?: return super.computeScrollDeltaToGetChildRectOnScreen(rect)
-                var top = 0
-                for (i in 0 until l.childCount) l.getChildAt(i).let { c -> if (c.tag is String && c.top <= rect.top) top = c.top }
-                return if (rect.bottom - top <= height) top - scrollY else super.computeScrollDeltaToGetChildRectOnScreen(rect)
-            }
-            override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) {
-                super.onSizeChanged(w, h, ow, oh)
-                val l = getChildAt(0) as? ViewGroup ?: return
-                val rows = (0 until l.childCount).count { l.getChildAt(it).tag is String }
-                if (rows > 2) post { l.setPadding(0, 0, 0, (h - dp(48) * 2 - dp(1)).coerceAtLeast(0)) }
-            }
-            // From outside the card only the matches in view can take the focus (a search from the featured spot
-            // once landed on one far down the list, out of sight); inside it, Up and Down walk the whole list.
-            override fun addFocusables(views: java.util.ArrayList<View>, direction: Int, mode: Int) {
-                if (hasFocus()) return super.addFocusables(views, direction, mode)
-                val l = getChildAt(0) as? ViewGroup ?: return
-                for (i in 0 until l.childCount) l.getChildAt(i).let { c -> if (c.bottom > scrollY && c.top < scrollY + height) c.addFocusables(views, direction, mode) }
-            }
-        }.apply {
-            isVerticalScrollBarEnabled = false
-            isFocusable = false
-            isSmoothScrollingEnabled = true
-            addView(list)
-        }, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
-        if (hadFocus) (focusedKey?.let { card.findViewWithTag<View>(it) } ?: card.findViewById<View>(R.id.dashMatch1) ?: dashHome())?.requestFocus()
+        page(-1)
+        if (hadFocus) (focusedKey?.let { card.findViewWithTag<View>(it) } ?: card.findViewById<View>(R.id.dashMatch1) ?: list.getChildAt(0) ?: dashHome())?.requestFocus()
     }
+    /** Which two of the card's matches show (0: the first two). */
+    private var matchPage = 0
+    /** The channel's short Arabic name on an Arabic screen («F: SHAHID SPORT 1» is «شاهد سبورت ١»). */
+    private fun shortChannel(m: Match): String = channelLabel(m).let { if (Locale.getDefault().language == "ar") LiveTv.shortArabic(it) else it }
     private var matchesShown = ""
 
     private fun matchNote(): String = when (OUSWIS_MATCH_STATE) {
@@ -5012,7 +5007,7 @@ class MainActivity : Activity() {
         val at = java.time.Instant.ofEpochMilli(m.kickoff).atZone(zone)
         val live = SiteMatches.liveNow(m)
         val centre = if (live) "${m.homeScore} - ${m.awayScore}" else clock(at.hour * 60 + at.minute)
-        val under = (if (live) getString(R.string.match_live) else dayLabel(at)) + channelLabel(m).takeIf { it.isNotEmpty() }?.let { " · $it" }.orEmpty()
+        val under = (if (live) getString(R.string.match_live) else dayLabel(at)) + shortChannel(m).takeIf { it.isNotEmpty() }?.let { " · $it" }.orEmpty()
         val uri = "ouswis:game:${m.key}:$centre:$under"
         OUSWIS_ARTS[uri] = ArtSpec.Game(m.competition, m.home, m.away, m.homeLogo, m.awayLogo, centre, under, live)
         clip(this, 12)
@@ -5040,16 +5035,16 @@ class MainActivity : Activity() {
         dock.removeAllViews()
         val tiles = ArrayList<View>()
         // First, as on the design: OUSWIS, framed in gold; it opens the sections (films, series, sport, apps, settings).
-        tiles += LinearLayout(this).apply {
+        // The app's own new icon, whole in the middle of a tile shaped like the others (16:9), on the icon's night blue;
+        // the padding keeps the gold focus frame round it, never over it.
+        tiles += FrameLayout(this).apply {
             id = R.id.dashMenu
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(0xF0243A6E.toInt(), 0xF0101B38.toInt())).apply {
-                cornerRadius = dp(11).toFloat(); setStroke(dp(2), 0xFFE8C26A.toInt())
-            }
+            tag = Math.round(px(80) * 16f / 9f) // the tile's width
+            background = GradientDrawable().apply { cornerRadius = dp(11).toFloat(); setColor(0xFF010B17.toInt()) }
             clip(this, 11)
-            addView(ImageView(context).apply { setImageResource(R.drawable.ic_logo) }, LinearLayout.LayoutParams(px(34), px(34)))
-            addView(txt("OUSWIS", 7f, bold = true).apply { gravity = Gravity.CENTER; setPadding(0, dp(1), 0, 0); textDirection = View.TEXT_DIRECTION_LTR })
+            addView(ImageView(context).apply {
+                setImageResource(R.drawable.ouswis_icon); scaleType = ImageView.ScaleType.FIT_CENTER; setPadding(dp(6), dp(6), dp(6), dp(6))
+            }, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
             contentDescription = "OUSWIS"
             glow(this, 11, 1.12f, rise = 1)
             if (Build.VERSION.SDK_INT >= 28) { outlineSpotShadowColor = 0xFFE8C26A.toInt(); outlineAmbientShadowColor = 0xFFE8C26A.toInt() }

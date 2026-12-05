@@ -134,8 +134,11 @@ internal object GlassArt {
         val centre = text(if (s.live) h * .19f else h * .15f, Color.WHITE, bold)
         cv.drawText(s.centre, w / 2f, cy + centre.textSize * .35f, centre)
         if (s.under.isNotEmpty()) {
+            // the day and the channel's short name, whole: smaller when long rather than cut (between the two logos)
             val under = text(h * .085f, if (s.live) 0xFFFF5A6E.toInt() else 0xCCFFFFFF.toInt(), regular)
-            cv.drawText(fit(s.under, under, w * .26f), w / 2f, cy + h * .2f, under)
+            val room = w * .4f
+            under.measureText(s.under).let { tw -> if (tw > room) under.textSize = maxOf(h * .055f, under.textSize * room / tw) }
+            cv.drawText(fit(s.under, under, room), w / 2f, cy + h * .2f, under)
         }
     }
 
