@@ -1533,7 +1533,7 @@ class MainActivity : Activity() {
                     addView(label((if (chosen) "✓ " else "") + names[i], 12f).apply { gravity = Gravity.CENTER; maxLines = 1; setPadding(0, dp(3), 0, 0) },
                         LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
                     // in focus, the panel slides to show it whole (its picture and its name)
-                    glow(this, 10, 1.04f) { f -> if (f) post { requestRectangleOnScreen(android.graphics.Rect(0, -dp(6), width, height + dp(10)), false) } }
+                    glow(this, 10, 1.04f) { f -> if (f) postDelayed({ revealInPanel(this) }, 60) }
                     setOnClickListener {
                         prefs.edit().putInt("home_bg", i).apply()
                         android.util.Log.i("OUSWIS", "home bg: $i ${names[i]}")
@@ -1549,7 +1549,22 @@ class MainActivity : Activity() {
             grid.addView(row, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         }
         showPage(getString(R.string.bg_title), emptyList(), top = grid, back = back)
-        tiles.getOrNull(focus)?.requestFocus()
+        tiles.getOrNull(focus)?.let { t -> t.requestFocus(); t.postDelayed({ revealInPanel(t) }, 150) }
+    }
+
+    /** Scrolls the settings panel so [v] (inside its list) shows whole, with a little room round it. */
+    private fun revealInPanel(v: View) {
+        val sv = settingsList.parent as? android.widget.ScrollView ?: return
+        if (!v.isAttachedToWindow || sv.height == 0) return
+        var y = 0
+        var p: View = v
+        while (p !== settingsList) { y += p.top; p = p.parent as? View ?: return }
+        val top = y - dp(6)
+        val bottom = y + v.height + dp(12)
+        when {
+            bottom > sv.scrollY + sv.height -> sv.smoothScrollTo(0, bottom - sv.height)
+            top < sv.scrollY -> sv.smoothScrollTo(0, maxOf(0, top))
+        }
     }
 
     // ---------- about ----------
