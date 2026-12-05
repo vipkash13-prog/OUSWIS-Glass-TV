@@ -658,6 +658,22 @@ while True: c.append(s.accept()[0])' > /dev/null 2>&1 &
   case "$(adb shell dumpsys window | grep -m1 'mCurrentFocus')" in *PlayerActivity*) pass "the Italian match plays at once" ;; *) fail "the Italian match's channel did not open in the player" ;; esac
   adb shell input keyevent KEYCODE_BACK; sleep 3
 
+  # A match whose look-up never answers (the test's «ouswis_stall»): the waiting page gives up after 10 s, with the
+  # reason and «إعادة المحاولة»
+  adb shell am start -W -n $PKG/dev.koolest.MainActivity --ez ouswis_stall true > /dev/null; sleep 2
+  tomatch
+  adb logcat -c; adb shell input keyevent KEYCODE_DPAD_CENTER; sleep 4
+  adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
+  adb shell cat /sdcard/ui.xml | grep -qE 'جارٍ فتح|Opening' && pass "the waiting page shows while the channel is looked up" || fail "no waiting page"
+  sleep 9
+  adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
+  w=$(adb logcat -d -s OUSWIS:I | grep -o 'match wait: .*' | tail -1)
+  adb shell cat /sdcard/ui.xml | grep -qE 'إعادة المحاولة|Retry' && [ -n "$w" ] && pass "after 10 s the waiting page gives the reason and «إعادة المحاولة» ($w)" \
+    || fail "the waiting page did not give up after 10 s ($w)"
+  adb shell input keyevent KEYCODE_BACK; sleep 1
+  adb shell am start -W -n $PKG/dev.koolest.MainActivity --ez ouswis_stall false > /dev/null; sleep 2
+  adb shell am force-stop $PKG; sleep 1
+
   # A series opened while the subscription's sports channels are still loading (a slow panel: its live list answers
   # 25 s late) shows its episodes within 10 seconds: they're read on their own threads, never queued behind that.
   # (an Arabic screen writes «الحلقة ١», in Arabic digits)

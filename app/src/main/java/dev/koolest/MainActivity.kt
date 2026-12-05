@@ -1640,6 +1640,7 @@ class MainActivity : Activity() {
     private fun page(title: String, value: String = "", action: () -> Unit) = Triple(title, value, action)
 
     private fun showPage(title: String, rows: List<Triple<String, String, () -> Unit>>, focus: Int = 0, top: View? = null, back: (() -> Unit)?) {
+        if (title != matchWaitTitle) matchWait++ // another page: the match's waiting page is gone, its timer with it
         pageExit?.invoke()
         pageExit = null
         pageBack = back
@@ -4648,7 +4649,7 @@ class MainActivity : Activity() {
         val acc = xtream() ?: return unlock { showPanel(); xtreamPage() }
         val asked = SystemClock.elapsedRealtime()
         // Worked out ahead (resolveMatchChannels): the player opens at once on the match's channel, no panel.
-        OUSWIS_MATCH_OPTS[m.key]?.takeIf { it.channels.isNotEmpty() }?.let { o ->
+        OUSWIS_MATCH_OPTS[m.key]?.takeIf { it.channels.isNotEmpty() && !testStall }?.let { o ->
             logMatchOpen(m, o, asked)
             return playChannel(m, o.channels)
         }
@@ -4657,9 +4658,12 @@ class MainActivity : Activity() {
         showPanel()
         showPage(title, listOf(page(getString(R.string.match_opening), channelLabel(m)) {}), back = { matchWanted = null; closeLauncherSettings() })
         matchWanted = m
-        // never more than 10 seconds of waiting: then why (as far as known) and «إعادة المحاولة»
+        // never more than 10 seconds of waiting: then why (as far as known) and «إعادة المحاولة». (By a token of this
+        // page, not its title: nothing but another page or another press stops it.)
+        matchWaitTitle = title
+        val wait = ++matchWait
         ui.postDelayed({
-            if (matchWanted !== m || settingsScrim.visibility != View.VISIBLE || findViewById<TextView>(R.id.settingsTitle).text.toString() != title) return@postDelayed
+            if (wait != matchWait || settingsScrim.visibility != View.VISIBLE) return@postDelayed
             matchWanted = null
             matchOpening = false // (a retry starts a fresh look-up; the late one's answer is left unused)
             val o = OUSWIS_MATCH_OPTS[m.key]
@@ -4689,6 +4693,7 @@ class MainActivity : Activity() {
                     if (!ChannelHints.busy()) break
                     Thread.sleep(150)
                 }
+                if (testStall) Thread.sleep(30_000)
                 // never the channel another match at the same time has (unless the guide says it's this one)
                 val mine = HashMap(OUSWIS_MATCH_OPTS).apply { put(m.key, LiveTv.options(this@MainActivity, m)) }
                 LiveTv.spread(OUSWIS_MATCHES.let { l -> if (l.any { it.key == m.key }) l else l + m }, mine)
@@ -4700,6 +4705,7 @@ class MainActivity : Activity() {
             }
             ui.post {
                 matchOpening = false
+                if (matchWanted === m) matchWait++ // answered in time: the 10-second limit no longer applies
                 if (isFinishing) return@post
                 resolveMatchChannels() // everything is loaded now: the other matches' channels too
                 if (result != null) logMatchOpen(m, result, asked)
@@ -4739,6 +4745,10 @@ class MainActivity : Activity() {
     private var matchOpening = false
     private var matchOpeningAt = 0L
     private var matchWanted: Match? = null
+    private var matchWait = 0
+    private var matchWaitTitle = ""
+    /** Test only (the emulator's «ouswis_stall» extra): a match's look-up that never answers. */
+    private var testStall = false
 
     private fun logMatchOpen(m: Match, o: LiveTv.Options, asked: Long) {
         android.util.Log.i("OUSWIS", "match open: ${SystemClock.elapsedRealtime() - asked} ms spread=${if (o.guessed) "unsure" else if (o.source == "guide") "guide" else "-"} id=${m.key} source=${o.source} site=${o.names.joinToString(" / ")} names=${o.channels.joinToString(" / ") { it.name }}")
@@ -4775,7 +4785,8 @@ class MainActivity : Activity() {
                 else -> src
             })
         }
-        val line = "$at  ${m.home} × ${m.away}\t$src · $named → $found$number · $ms ms"
+        val version = try { packageManager.getPackageInfo(packageName, 0).longVersionCode } catch (e: Exception) { 0L }
+        val line = "$at · v$version  ${m.home} × ${m.away}\t$src · $named → $found$number · $ms ms"
         io.execute {
             try {
                 val old = if (matchLogFile.exists()) matchLogFile.readLines().filter { it.isNotBlank() } else emptyList()
@@ -4907,6 +4918,7 @@ class MainActivity : Activity() {
 
     /** Only the emulator test: its stand-in for the two sites (http://10.0.2.2:port), kept across restarts. */
     private fun takeTestSites(i: Intent?) {
+        if (i?.hasExtra("ouswis_stall") == true) testStall = i.getBooleanExtra("ouswis_stall", false)
         val base = i?.getStringExtra("ouswis_sites")
         if (base != null && base.matches(Regex("http://10\\.0\\.2\\.2:\\d{2,5}"))) {
             prefs.edit().putString("test_sites", base).apply()
