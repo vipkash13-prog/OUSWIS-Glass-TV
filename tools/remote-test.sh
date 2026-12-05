@@ -554,6 +554,7 @@ while True: c.append(s.accept()[0])' > /dev/null 2>&1 &
   chname=$(echo "$got" | sed -n 's/^site site=\([^=]*\) names=.*/\1/p')
   # (or the channel that opens, as the card now writes it: «SA| THMANYAH 1 HD» is THMANYAH 1)
   chalt=$(echo "$got" | sed -n 's/.* names=\([^/]*\).*/\1/p' | sed -E 's/^[A-Z]{2,3}\| ?//; s/ (HD|FHD|SD|4K) *$//')
+  [ -n "$chalt" ] || chalt="(no channel name)"
   # (a few tries: back from the player, the home may be redrawing its cards)
   named=no
   for i in 1 2 3 4 5; do
