@@ -246,8 +246,15 @@ if [ -z "$LOCALE" ]; then
   adb logcat -c; key KEYCODE_DPAD_DOWN; key KEYCODE_DPAD_CENTER; sleep 2
   got=$(adb logcat -d -s OUSWIS:I | grep -o 'home bg: .*' | tail -1)
   case "$got" in "home bg: 0 "*|"") fail "OK on another background did not take it ($got)" ;; *) pass "OK on a background takes it at once ($got)" ;; esac
-  [ "$(adb shell run-as $PKG cat shared_prefs/home.xml 2>/dev/null | grep -o 'name="home_bg" value="[0-9]*"')" != "" ] && pass "the chosen background is kept" || fail "the chosen background is not kept"
-  key KEYCODE_DPAD_UP; key KEYCODE_DPAD_CENTER; sleep 2   # back to the original for the pictures that follow
+  # kept: the app closed and opened again shows it
+  want=$(echo "$got" | sed -n 's/^home bg: \([0-9]*\).*/\1/p')
+  adb logcat -c; adb shell am force-stop $PKG; start; sleep 6
+  shown=$(adb logcat -d -s OUSWIS:I | grep -o 'home bg shown: [0-9]*' | tail -1)
+  [ "$shown" = "home bg shown: $want" ] && pass "the chosen background is kept after a restart ($shown)" || fail "the chosen background is not kept after a restart (chose $want, $shown)"
+  # back to the original for the pictures that follow: Settings → الخلفية, Up, OK
+  section 5; key KEYCODE_DPAD_DOWN; key KEYCODE_DPAD_DOWN; key KEYCODE_DPAD_CENTER; sleep 2
+  adb logcat -c; key KEYCODE_DPAD_UP; key KEYCODE_DPAD_CENTER; sleep 2
+  case "$(adb logcat -d -s OUSWIS:I | grep -o 'home bg: .*' | tail -1)" in "home bg: 0 "*) pass "the original background is back" ;; *) fail "could not go back to the original background ($(adb logcat -d -s OUSWIS:I | grep -o 'home bg: .*' | tail -1))" ;; esac
   key KEYCODE_BACK; sleep 1
 fi
 key KEYCODE_BACK; alive BACK

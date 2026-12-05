@@ -3997,6 +3997,7 @@ class MainActivity : Activity() {
             scaleType = ImageView.ScaleType.CENTER_CROP
         }
         homeBgView = homeBg
+        android.util.Log.i("OUSWIS", "home bg shown: ${homeBgIndex()}")
         dash.setBackgroundColor(0xFF070F24.toInt())
         dash.addView(homeBg, 0, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         // Everything else is on a page taller than the screen (the design's sizes don't fit one 1080p screen): the
