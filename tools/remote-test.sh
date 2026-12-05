@@ -622,6 +622,19 @@ while True: c.append(s.accept()[0])' > /dev/null 2>&1 &
   case "$(adb shell dumpsys window | grep -m1 'mCurrentFocus')" in *PlayerActivity*) pass "channel not announced: the rights holder (ثمانية 1) plays at once" ;; *) fail "the rights holder's channel did not open in the player" ;; esac
   adb shell input keyevent KEYCODE_BACK; sleep 3
 
+  # Not announced, in the Italian league: its rights holder STC TV SPORTS 1, which this panel has only as «SPO: STC 1 ᴿᴬᵂ»
+  # (SPORT 4K section), never the heading «##### STARZPLAY SPORT F #####» beside it.
+  sites 8004
+  tomatch
+  tomid
+  openmatch
+  case "$mo" in *"source=rights site=STC TV SPORTS 1 names=SPO: STC 1 ᴿᴬᵂ"*) pass "an Italian match opens STC's channel «SPO: STC 1 ᴿᴬᵂ», not the heading ($mo)" ;;
+    *) fail "the Italian match did not open «SPO: STC 1 ᴿᴬᵂ»: $mo" ;; esac
+  case "$mo" in *"#####"*) fail "a section heading was offered as a channel: $mo" ;; esac
+  sleep 5
+  case "$(adb shell dumpsys window | grep -m1 'mCurrentFocus')" in *PlayerActivity*) pass "the Italian match plays at once" ;; *) fail "the Italian match's channel did not open in the player" ;; esac
+  adb shell input keyevent KEYCODE_BACK; sleep 3
+
   # A series opened while the subscription's sports channels are still loading (a slow panel: its live list answers
   # 25 s late) shows its episodes within 10 seconds: they're read on their own threads, never queued behind that.
   # (an Arabic screen writes «الحلقة ١», in Arabic digits)

@@ -8,7 +8,8 @@ It also stands in for the Arabic match site (Yallakora's match-center page, same
 channel: on <port>, by event id (id % 4): 0 and 1 on "beIN SPORTS 1" (four copies in the panel: HD, FHD, SD, 4K),
 2 on "beIN SPORTS 4", 3 on "ثمانية 1" (the panel calls it "SA| THMANYAH 1 HD"); on <port>+1, no match has a
 channel; on <port>+2, every match on "AD Sports 7", which the panel doesn't have; on <port>+3, no channel, the
-Saudi league (whose rights holder is ثمانية). The teams are written "نادي <name>". Filgoal answers an empty page.
+Saudi league (whose rights holder is ثمانية); on <port>+4, no channel, the Italian league (its rights holder: STC TV
+SPORTS 1, here only as «SPO: STC 1 ᴿᴬᵂ», next to the heading «##### STARZPLAY SPORT F #####»). The teams are written "نادي <name>". Filgoal answers an empty page.
 Usage: fake-xtream.py <port> <video.mp4>"""
 import http.server
 import base64
@@ -74,7 +75,7 @@ def big_guide(sid):
     return {"epg_listings": items}
 
 LIVE_CATS = [{"category_id": "10", "category_name": "AR | Sports"}, {"category_id": "11", "category_name": "Adult XXX"},
-             {"category_id": "12", "category_name": "AR | General"}]
+             {"category_id": "12", "category_name": "AR | General"}, {"category_id": "13", "category_name": "SPORT 4K ▶ رياضة"}]
 LIVE = [
     {"stream_id": 101, "name": "AR| beIN SPORTS 1 HD", "category_id": "10"},
     {"stream_id": 104, "name": "FR| beIN SPORTS 1 4K", "category_id": "10"},
@@ -92,6 +93,10 @@ LIVE = [
     {"stream_id": 110, "name": "AR| beIN SPORTS 1 SD", "category_id": "10"},
     {"stream_id": 111, "name": "AR| beIN SPORTS 4 HD", "category_id": "10"},
     {"stream_id": 112, "name": "SA| THMANYAH 1 HD", "category_id": "10"},
+    # the viewer's SPORT 4K section: its headings (never channels) and STC's channels under their short names
+    {"stream_id": 113, "name": "##### STARZPLAY SPORT F #####", "category_id": "13"},
+    {"stream_id": 114, "name": "SPO: STC 1 ᴿᴬᵂ", "category_id": "13"},
+    {"stream_id": 115, "name": "##### SPORT 4K #####", "category_id": "13"},
 ]
 LEAGUES = ["ksa.1", "ksa.kings.cup", "afc.champions", "afc.cup", "fifa.world", "fifa.worldq.afc", "fifa.friendly",
            "uefa.champions", "uefa.europa", "eng.1", "esp.1", "ita.1", "ger.1", "fra.1"]
@@ -175,7 +180,7 @@ def yalla_page(date, mode):
     for eid, k, home, away in matches():
         if datetime.datetime.fromtimestamp(k, cairo).strftime("%m/%d/%Y") != date:
             continue
-        comp = {1: "كأس العالم للأندية", 3: "الدوري السعودي"}.get(mode, LEAGUE_AR.get(LEAGUE.get(eid), "الدوري الإنجليزي"))
+        comp = {1: "كأس العالم للأندية", 3: "الدوري السعودي", 4: "الدوري الإيطالي"}.get(mode, LEAGUE_AR.get(LEAGUE.get(eid), "الدوري الإنجليزي"))
         state = "now" if k <= now < k + 7200 else "future" if k > now else "finish"
         cards.setdefault(comp, []).append(
             '<div liveScoreMatchId="%d" class="item %s liItem"><a href="/m/%d" title="تفاصيل المباراة"><div class="allData">'
@@ -183,7 +188,7 @@ def yalla_page(date, mode):
             '<div class="matchStatus"><span>لم تبدأ</span></div></div><div class="teamCntnr"><div class="teamsData">'
             '<div class="teams teamA"><p>نادي %s</p></div><div class="MResult"><span class="score">%s</span><span>-</span>'
             '<span class="score">%s</span><span class="time">%s</span></div><div class="teams teamB"><p>نادي %s</p></div>'
-            '</div></div></div></a></div>' % (eid, state, eid, {0: channel_for(eid), 1: "", 2: "AD Sports 7", 3: ""}[mode], home,
+            '</div></div></div></a></div>' % (eid, state, eid, {0: channel_for(eid), 1: "", 2: "AD Sports 7", 3: "", 4: ""}[mode], home,
                                                *(("1", "0") if state == "now" else ("-", "-")),   # a match on: a score, as the site writes it
                                                datetime.datetime.fromtimestamp(k, cairo).strftime("%H:%M"), away))
     out = ['<html><body><section class="mtchCntrContainer maxWidth">']
@@ -324,6 +329,6 @@ class H(http.server.BaseHTTPRequestHandler):
 
 
 import threading
-for extra in (1, 2, 3):
+for extra in (1, 2, 3, 4):
     threading.Thread(target=http.server.ThreadingHTTPServer(("0.0.0.0", PORT + extra), H).serve_forever, daemon=True).start()
 http.server.ThreadingHTTPServer(("0.0.0.0", PORT), H).serve_forever()

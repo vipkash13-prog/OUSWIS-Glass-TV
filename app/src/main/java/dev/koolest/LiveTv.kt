@@ -284,7 +284,8 @@ internal object LiveTv {
     fun options(c: Context, m: Match): Options = options(m, channels)
 
     /** [options] on a given channel list (the rules alone, for the tests too). */
-    fun options(m: Match, all: List<LiveChannel>, g: Map<String, List<Programme>> = guides, now: Long = System.currentTimeMillis()): Options {
+    fun options(m: Match, allIn: List<LiveChannel>, g: Map<String, List<Programme>> = guides, now: Long = System.currentTimeMillis()): Options {
+        val all = allIn.filterNot { separator(it.name) } // a section's heading («##### STARZPLAY SPORT F #####») is no channel
         // Yallakora's channel first (its own card, else its row by the teams' names); not announced there, Kooora's
         // «where to watch»; then Filgoal's; then the competition's rights holder.
         val yalla = m.broadcasts.filter { m.key.startsWith("yk:") && it.isNotBlank() }.ifEmpty { ChannelHints.channelsFor(m, ChannelHints.YALLA) }
@@ -357,10 +358,20 @@ internal object LiveTv {
 
     /** Which copy first (as OUSWIS TV): quality (HD, then FHD, unmarked, SD; RAW, LQ, 4K and H.265 last), then an Arabic or unprefixed name before a foreign one. */
     /** STC's own sections («STC EXCLUSIVE ᴴᴰ», «… ʰᵉᵛᶜ») carry the copies that play: theirs first, then the others. */
-    private fun sectionRank(c: LiveChannel) = if (LiveMatch.plain(c.category).lowercase(Locale.ROOT).contains("stc exclusive")) 0L else 1_000_000_000L
+    /** Then the SPORT 4K section's short names for STC's channels («SPO: STC 1 ᴿᴬᵂ»), then the rest. */
+    private fun sectionRank(c: LiveChannel) = when {
+        LiveMatch.plain(c.category).lowercase(Locale.ROOT).contains("stc exclusive") -> 0L
+        SPO_STC.containsMatchIn(LiveMatch.plain(c.name)) -> 1_000_000_000L
+        else -> 2_000_000_000L
+    }
+    private val SPO_STC = Regex("(?i)^\\s*spo\\s*[|:]\\s*stc\\b")
 
     /** Which copy first: STC's own sections, then [copyRank]. */
     fun copyOrder(c: LiveChannel): Long = sectionRank(c) + copyRank(c.name)
+
+    /** A section's heading among the channels: a name with a run of the same mark («#####», «====», «----»). */
+    fun separator(name: String) = SEPARATOR.containsMatchIn(name)
+    private val SEPARATOR = Regex("([#=\\-_*~+])\\1{2,}")
 
     /** A pay-per-view or one-event channel («THMANYAH MINASA PPV 38»): only when its own guide names the match. */
     fun eventChannel(name: String) = EVENT.containsMatchIn(LiveMatch.plain(name))
@@ -375,7 +386,8 @@ internal object LiveTv {
     }
 
     /** The subscription's copies of the first channel the sites name that it has: the exact name first, then the loose one. */
-    fun carrier(names: List<String>, all: List<LiveChannel>): List<LiveChannel> {
+    fun carrier(names: List<String>, allIn: List<LiveChannel>): List<LiveChannel> {
+        val all = allIn.filterNot { separator(it.name) }
         for (pass in 0..2) {
             for (raw in names) {
                 val key = when (pass) { 0 -> ChannelHints.hintKey(raw); 1 -> ChannelHints.looseKey(raw); else -> aliasKey(raw) }
@@ -399,7 +411,8 @@ internal object LiveTv {
         "shahid" to Regex("shahid|شاهد"),
         // STC's own sports channels and STARZPLAY's (Italy's league in the viewer's region), in Latin or Arabic letters
         "starzplay" to Regex("starz ?play|ستارز ?بلاي|ستارزبلاي"),
-        "stctv" to Regex("\\bstc ?tv\\b|\\bstc ?sports?\\b|اس ?تي ?سي"),
+        // («STC 1» and «SPO: STC 1 ᴿᴬᵂ» are STC TV SPORTS 1, as «STC SPORT 1 GOBX»)
+        "stctv" to Regex("\\bstc ?tv\\b|\\bstc ?sports?\\b|\\bstc ?(?=\\d)|اس ?تي ?سي"),
     )
     private val EXTRAS = listOf("extra" to Regex("\\bx?tra\\b|\\bextra\\b|اكسترا"), "max" to Regex("\\bmax\\b|ماكس"),
         "premium" to Regex("premium|بريميوم"), "news" to Regex("\\bnews\\b|اخباري"), "plus" to Regex("\\bplus\\b|بلس"))
