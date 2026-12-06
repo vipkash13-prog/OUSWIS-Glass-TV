@@ -686,7 +686,7 @@ while True: c.append(s.accept()[0])' > /dev/null 2>&1 &
   b=""
   for i in $(seq 1 20); do
     adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
-    b=$(adb shell cat /sdcard/ui.xml | grep -o 'content-desc="Series Test"[^>]*bounds="[^"]*"' | grep -o 'bounds="[^"]*"' | head -1)
+    b=$(adb shell cat /sdcard/ui.xml | grep -oE 'content-desc="Series Test( · [^"]*)?"[^>]*bounds="[^"]*"' | grep -o 'bounds="[^"]*"' | head -1)
     [ -n "$b" ] && break; sleep 1
   done
   [ -n "$b" ] || { curl -s "http://127.0.0.1:8000/slow/off" > /dev/null; fail "the series is not on the home"; }
