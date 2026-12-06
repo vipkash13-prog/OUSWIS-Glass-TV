@@ -188,16 +188,17 @@ jobs:
           gh release create "v$VERSION_NAME" OUSWIS-Glass-TV.apk --target "$GITHUB_SHA" -R "$GITHUB_REPOSITORY" \
             --title "OUSWIS Glass TV $VERSION_NAME" --notes "versionCode ${{ github.run_number }}"
 
-      # After a successful publish: only the 3 newest previews stay; older ones go with their tags. Only "preview-N"
-      # pre-releases are ever touched, never an official release (v1.0.x).
-      - name: Keep only the 3 newest previews
+      # After a successful publish: only the 3 newest previews stay; older ones go with their tags. After an official
+      # release none stays (it replaces them). Only "preview-N" pre-releases are ever touched, never an official one (v1.0.x).
+      - name: Keep only the 3 newest previews (none after an official release)
         if: success()
         env:
           GH_TOKEN: ${{ github.token }}
+          KEEP: ${{ (github.ref == 'refs/heads/main' && inputs.official) && '0' || '3' }}
         run: |
           gh release list -R "$GITHUB_REPOSITORY" --limit 1000 --json tagName,isPrerelease \
             --jq '.[] | select(.isPrerelease) | .tagName' \
-            | grep -E '^preview-[0-9]+$' | sort -t- -k2 -rn | tail -n +4 \
+            | grep -E '^preview-[0-9]+$' | sort -t- -k2 -rn | tail -n +$(( KEEP + 1 )) \
             | while read -r tag; do
                 case "$tag" in v*) continue ;; esac
                 echo "deleting $tag"
