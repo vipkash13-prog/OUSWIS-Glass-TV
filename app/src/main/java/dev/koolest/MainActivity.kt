@@ -4224,7 +4224,6 @@ class MainActivity : Activity() {
                 gravity = Gravity.CENTER; maxLines = 2; includeFontPadding = false
                 setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, px(19).toFloat()); typeface = dashBold; setTextColor(0xFFF6E7C1.toInt())
                 setShadowLayer(6f, 0f, 1f, 0xCC000000.toInt())
-                alpha = 0f
             }, FrameLayout.LayoutParams(px(260), WRAP_CONTENT).apply { topMargin = px(94) })
         }, FrameLayout.LayoutParams(px(1610), px(138)).apply { gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL; topMargin = px(940) }) // 155–1765 × 940–1078
 
@@ -5279,10 +5278,10 @@ class MainActivity : Activity() {
                 var x = v.width / 2f; var p: View = v
                 while (p !== dock) { x += p.left - (p.parent as? View)?.scrollX.let { it ?: 0 }; p = p.parent as? View ?: break }
                 wave?.crestAt(x)
-                label?.let { l -> l.text = name; l.translationX = x - px(130); l.animate().alpha(1f).setDuration(160).start() }
+                label?.let { l -> l.text = name; l.translationX = x - px(130) }
             } else ui.post {
                 // (only when the focus left the bar altogether)
-                if (currentFocus?.let { isInside(it, dock) } != true) { wave?.crestAt(null); label?.animate()?.alpha(0f)?.setDuration(120)?.start() }
+                if (currentFocus?.let { isInside(it, dock) } != true) { wave?.crestAt(null); label?.text = "" }
             }
         }
     }

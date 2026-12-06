@@ -189,7 +189,7 @@ adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
 sleep 1; adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
 lb=$(adb shell cat /sdcard/ui.xml | tr '>' '\n' | grep 'dashDockLabel' | grep -o 'text="[^"]*"' | head -1)
 [ -n "$lb" ] || lb=$(adb shell cat /sdcard/ui.xml | tr '>' '\n' | grep 'class="android.widget.TextView"' | grep -o 'text="OUSWIS"' | head -1)
-case "$lb" in 'text="OUSWIS"') pass "the focused app's name shows under it ($lb)" ;; *) echo "dock nodes:"; adb shell cat /sdcard/ui.xml | tr '>' '\n' | grep -E 'dashDock|OUSWIS' | head -8; fail "the focused app's name is not under it ($lb)" ;; esac
+case "$lb" in 'text="OUSWIS"') pass "the focused app's name shows under it ($lb)" ;; *) echo "dock nodes:"; adb shell cat /sdcard/ui.xml | tr '>' '\n' | grep -E 'dashDock|OUSWIS' | head -8; adb shell dumpsys activity top | grep -E 'dashDockLabel|dashWave|dashMenu' | head -5; fail "the focused app's name is not under it ($lb)" ;; esac
 adb exec-out screencap -p > "$OUT/wave.png" 2>/dev/null || true
 adb shell input keyevent KEYCODE_DPAD_CENTER; sleep 2; alive OK
 [ "$(visible settingsScrim)" = yes ] || fail "OK on the OUSWIS tile did not open the sections"
