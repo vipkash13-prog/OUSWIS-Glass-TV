@@ -37,7 +37,9 @@ rect() { adb shell dumpsys activity top | python3 "$HERE/focus.py" rect "$@"; }
 frame() {
   local what=$1 r; r=$(rect)
   adb exec-out screencap -p > "$OUT/shot.png"
-  local on; on=$(python3 "$HERE/ring.py" "$OUT/shot.png" $r)
+  # (the bottom bar's round icons: their gold ring lies farther out, the circle grown and lifted)
+  local wide=""; indock && wide=1
+  local on; on=$(RING_WIDE=$wide python3 "$HERE/ring.py" "$OUT/shot.png" $r)
   echo "frame on $what ($r): $on"
   python3 -c "import sys; sys.exit(0 if float('$on') >= 0.8 else 1)" || fail "no visible focus frame on $what (edge share $on)"
   if [ -n "${2:-}" ]; then
@@ -182,6 +184,13 @@ pass "UP moves the focus"
 # No section bar, as on the design: the bottom bar's first tile, OUSWIS (framed in gold), opens the sections.
 tomenu
 frame "the OUSWIS tile" "$r0"
+# the focused app's whole name under it, and the wave's picture (wave.png)
+adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
+sleep 1; adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
+lb=$(adb shell cat /sdcard/ui.xml | tr '>' '\n' | grep 'dashDockLabel' | grep -o 'text="[^"]*"' | head -1)
+[ -n "$lb" ] || lb=$(adb shell cat /sdcard/ui.xml | tr '>' '\n' | grep 'class="android.widget.TextView"' | grep -o 'text="OUSWIS"' | head -1)
+case "$lb" in 'text="OUSWIS"') pass "the focused app's name shows under it ($lb)" ;; *) echo "dock nodes:"; adb shell cat /sdcard/ui.xml | tr '>' '\n' | grep -E 'dashDock|OUSWIS' | head -8; adb shell dumpsys activity top | grep -E 'dashDockLabel|dashWave|dashMenu' | head -5; fail "the focused app's name is not under it ($lb)" ;; esac
+adb exec-out screencap -p > "$OUT/wave.png" 2>/dev/null || true
 adb shell input keyevent KEYCODE_DPAD_CENTER; sleep 2; alive OK
 [ "$(visible settingsScrim)" = yes ] || fail "OK on the OUSWIS tile did not open the sections"
 adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
@@ -201,7 +210,7 @@ f=$(focus); echo "bottom: $f"
 frame "the bottom bar ($f)"
 for i in $(seq 1 20); do case "$(focus)" in dashPlay*) break ;; esac; key KEYCODE_DPAD_UP; alive UP; done
 
-# The bottom bar: every tile (OUSWIS, the apps, +) the same height (the apps' tiles have their wide banners' shape).
+# The bottom bar: every app (OUSWIS, the apps, +) a circle of the same size, 95 px.
 sizes=$(adb shell dumpsys activity top | python3 "$HERE/focus.py" kids dashDockRow)
 echo "bottom bar tiles:"; echo "$sizes"
 echo "$sizes" | awk '{split($2,d,"x"); if(NR==1){h=d[2]} if(d[2]!=h)bad=1} END{exit (bad||NR<2)}' || fail "the bottom bar's tiles are not all the same height"
@@ -396,7 +405,7 @@ while True: c.append(s.accept()[0])' > /dev/null 2>&1 &
     near "$id" "$r" "${want#*|}" && pass "$id at ${want#*|}" || fail "$id is at $r, not ${want#*|}"
   done
   set -- $(rect dashDock)
-  near dashDock "$*" "395 945 1525 1055" && pass "the bottom bar at $*" || fail "the bottom bar is at $*, not 395 945 1525 1055"
+  near dashDock "$*" "155 938 1765 1080" && pass "the bottom bar at $*" || fail "the bottom bar is at $*, not 155 938 1765 1080"
 
   # Watch now: our player opens at once (no "Open with"), Arabic sound by default.
   start; sleep 3

@@ -37,4 +37,7 @@
     <item name="dashMatchWatch" type="id" />
     <item name="dashDockRow" type="id" />
     <item name="dashAdhan" type="id" />
+    <item name="dashWave" type="id" />
+    <item name="dashDockLabel" type="id" />
+    <item name="dashDockGlass" type="id" />
 </resources>

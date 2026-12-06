@@ -4207,27 +4207,30 @@ class MainActivity : Activity() {
         }, atPx(155, 695, 1610, 240)) // the posters 729–901, the one in focus 696–934 (clear of the bar at 945)
         page.addView(txt("", 13f, alpha = 0.8f, lines = 2).apply { id = R.id.dashRowEmpty; gravity = Gravity.CENTER; visibility = View.GONE }, atPx(155, 775, 1610, 80))
 
-        // Bottom: the favourite apps, large icons, and Add.
+        // Bottom: the favourite apps on a wave («مدرج الموجة»), 155–1765 × 938–1080 under the posters (they end at 934):
+        // round icons (95 px, 115 in focus) close together in the middle, on a light glass band with a thin gold edge as
+        // wide as they are, a still line inside it whose crest follows the focus, and the focused app's name under it.
         page.addView(FrameLayout(this).apply {
             id = R.id.dashDock
-            background = goldGlass(20)
-            setPadding(dp(8), 0, dp(8), 0)
-            clipChildren = false
-            // the tiles in a row that slides when the apps' wide banners don't all fit, centred when they do
-            addView(android.widget.HorizontalScrollView(context).apply {
-                isHorizontalScrollBarEnabled = false
-                isFillViewport = true
+            clipChildren = false; clipToPadding = false
+            addView(View(context).apply {
+                id = R.id.dashDockGlass
+                background = GradientDrawable().apply { cornerRadius = px(52).toFloat(); setColor(0x330B1430); setStroke(maxOf(1, px(2)), 0xB3E8C26A.toInt()) }
+            }, FrameLayout.LayoutParams(px(400), px(104), Gravity.TOP or Gravity.CENTER_HORIZONTAL))
+            addView(WaveLine(context).apply { id = R.id.dashWave }, FrameLayout.LayoutParams(px(400), px(40), Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = px(58) })
+            addView(LinearLayout(context).apply {
+                id = R.id.dashDockRow
+                gravity = Gravity.CENTER
                 clipChildren = false; clipToPadding = false
-                isFocusable = false
                 layoutDirection = View.LAYOUT_DIRECTION_LTR
-                addView(LinearLayout(context).apply {
-                    id = R.id.dashDockRow
-                    gravity = Gravity.CENTER
-                    clipChildren = false; clipToPadding = false
-                    layoutDirection = View.LAYOUT_DIRECTION_LTR
-                }, FrameLayout.LayoutParams(WRAP_CONTENT, MATCH_PARENT))
-            }, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
-        }, FrameLayout.LayoutParams(px(1130), px(110)).apply { gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL; topMargin = px(945) }) // 395–1525 × 945–1055
+            }, FrameLayout.LayoutParams(MATCH_PARENT, px(104)))
+            addView(TextView(context).apply {
+                id = R.id.dashDockLabel
+                gravity = Gravity.CENTER; maxLines = 2; includeFontPadding = false
+                setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, px(17).toFloat()); typeface = dashBold; setTextColor(0xFFF6E7C1.toInt())
+                setShadowLayer(6f, 0f, 1f, 0xCC000000.toInt())
+            }, FrameLayout.LayoutParams(px(260), WRAP_CONTENT).apply { topMargin = px(105) })
+        }, FrameLayout.LayoutParams(px(1610), px(142)).apply { gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL; topMargin = px(938) }) // 155–1765 × 938–1080
 
         setTab("home", focus = false)
         ui.removeCallbacks(clockTick); ui.post(clockTick)
@@ -5237,63 +5240,69 @@ class MainActivity : Activity() {
         val hadFocus = dock.hasFocus()
         dock.removeAllViews()
         val tiles = ArrayList<View>()
-        // First, as on the design: OUSWIS, framed in gold; it opens the sections (films, series, sport, apps, settings).
-        // The app's own new icon, whole in the middle of a tile shaped like the others (16:9), on the icon's night blue;
-        // the padding keeps the gold focus frame round it, never over it.
-        tiles += FrameLayout(this).apply {
-            id = R.id.dashMenu
-            tag = Math.round(px(80) * 16f / 9f) // the tile's width
-            background = GradientDrawable().apply { cornerRadius = dp(11).toFloat(); setColor(0xFF010B17.toInt()) }
-            clip(this, 11)
-            addView(ImageView(context).apply {
-                // the wide banner whole in its tile of the same shape (16:9), as YouTube's: nothing cut, nothing enlarged
-                setImageResource(R.drawable.ouswis_banner); scaleType = ImageView.ScaleType.FIT_XY
-            }, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
-            contentDescription = "OUSWIS"
-            glow(this, 11, 1.12f, rise = 1, white = false) // the gold frame alone in focus (no white line inside the banner's own)
-            if (Build.VERSION.SDK_INT >= 28) { outlineSpotShadowColor = 0xFFE8C26A.toInt(); outlineAmbientShadowColor = 0xFFE8C26A.toInt() }
-            setOnClickListener { sectionsMenu() }
+        // OUSWIS first (it opens the sections), the picked apps, then +: each the app's own icon, whole, in a circle
+        tiles += dockCircle("OUSWIS", getDrawable(R.drawable.ouswis_icon)!!, padding = 0) { sectionsMenu() }.apply { id = R.id.dashMenu }
+        // the apps' own icons filling their circles (85 %), cut round, never stretched
+        pinned.forEach { a -> tiles += dockCircle(a.label, a.icon.constantState?.newDrawable(resources) ?: a.icon, padding = Math.round(px(95) * 0.075f), fill = true) { launch(a) } }
+        tiles += dockCircle(getString(R.string.dash_add), null) { unlock { showPanel(); pickRailApps() } }
+        // 20 px apart, the group in the middle; the glass band and its wave as wide as the group
+        val gap = px(20)
+        tiles.forEach { dock.addView(it, LinearLayout.LayoutParams(px(95), px(95)).apply { setMargins(gap / 2, 0, gap / 2, 0) }) }
+        val band = tiles.size * (px(95) + gap) + px(40)
+        (dock.parent as? View)?.let { bar ->
+            listOf(R.id.dashDockGlass, R.id.dashWave).forEach { id -> bar.findViewById<View>(id)?.let { v -> v.layoutParams = v.layoutParams.apply { width = band } } }
         }
-        // The picked apps: each app's banner fills a tile of the banner's own shape (wide), nothing cut and no band of
-        // another colour under it; an app without a banner shows its whole icon in the middle, on its own colour.
-        val tileH = px(80)
-        pinned.forEach { a ->
-            val banner = a.banner?.let { it.constantState?.newDrawable(resources) ?: it }
-            val shape = banner?.takeIf { it.intrinsicWidth > 0 && it.intrinsicHeight > 0 }?.let { it.intrinsicWidth.toFloat() / it.intrinsicHeight } ?: (16f / 9f)
-            tiles += FrameLayout(this).apply {
-                tag = Math.round(tileH * shape.coerceIn(1f, 2.4f)) // the tile's width
-                val pic = banner ?: (a.icon.constantState?.newDrawable(resources) ?: a.icon)
-                background = GradientDrawable().apply { cornerRadius = dp(11).toFloat(); setColor(if (banner != null) 0xFF101A33.toInt() else edgeColour(pic)) }
-                clip(this, 11)
-                addView(ImageView(context).apply {
-                    setImageDrawable(pic)
-                    if (banner != null) scaleType = ImageView.ScaleType.FIT_XY // the tile has the banner's shape: whole, not stretched
-                    else { scaleType = ImageView.ScaleType.FIT_CENTER; setPadding(dp(6), dp(6), dp(6), dp(6)) }
-                }, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
-                contentDescription = a.label
-                // in focus it rises a little and glows in its own colour (its icon's), inside the gold frame
-                glow(this, 11, 1.12f, rise = 1)
-                if (Build.VERSION.SDK_INT >= 28) (cachedAccent(a) ?: 0xFFE8C26A.toInt()).let { c -> outlineSpotShadowColor = c; outlineAmbientShadowColor = c }
-                setOnClickListener { launch(a) }
+        if (hadFocus) dock.getChildAt(0)?.requestFocus()
+    }
+
+    /**
+     * One app in the bottom bar: its own icon whole in a glass circle (70 px) with a thin gold edge; in focus it grows to
+     * 85 px and rises a little (never up to the posters), a gold ring round it, the wave's crest under it and its whole
+     * name below (two lines if long, never cut). [pic] null: the «+».
+     */
+    private fun dockCircle(name: String, pic: Drawable?, padding: Int = px(12), fill: Boolean = false, open: () -> Unit): View = FrameLayout(this).apply {
+        contentDescription = name
+        isFocusable = true
+        background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(0xCC0B1430.toInt()); setStroke(maxOf(1, px(2)), 0x99E8C26A.toInt()) }
+        outlineProvider = object : android.view.ViewOutlineProvider() {
+            override fun getOutline(v: View, o: android.graphics.Outline) { o.setOval(0, 0, v.width, v.height) }
+        }
+        clipToOutline = true
+        if (pic != null && fill) addView(ImageView(context).apply {
+            // the icon fills 85 % of the circle, cut round (a square icon loses only its corners)
+            setImageDrawable(pic); scaleType = ImageView.ScaleType.CENTER_CROP
+            outlineProvider = object : android.view.ViewOutlineProvider() {
+                override fun getOutline(v: View, o: android.graphics.Outline) { o.setOval(0, 0, v.width, v.height) }
+            }
+            clipToOutline = true
+        }, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT).apply { setMargins(padding, padding, padding, padding) })
+        else if (pic != null) addView(ImageView(context).apply { setImageDrawable(pic); scaleType = ImageView.ScaleType.FIT_CENTER; setPadding(padding, padding, padding, padding) },
+            FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        else addView(txt("+", 26f, bold = true).apply { gravity = Gravity.CENTER; setTextColor(0xFFF6E7C1.toInt()) }, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        val ring = GradientDrawable().apply { shape = GradientDrawable.OVAL; setStroke(px(4), 0xFFE8C26A.toInt()); alpha = 0 }
+        foreground = ring
+        setOnClickListener { open() }
+        setOnFocusChangeListener { v, has ->
+            val k = if (has) 115f / 95f else 1f
+            v.animate().scaleX(k).scaleY(k).translationY(if (has) -px(6).toFloat() else 0f).setDuration(160).start()
+            ring.alpha = if (has) 255 else 0
+            v.elevation = if (has) dp(6).toFloat() else 0f
+            if (Build.VERSION.SDK_INT >= 28) { v.outlineSpotShadowColor = 0xFFE8C26A.toInt(); v.outlineAmbientShadowColor = 0xFFE8C26A.toInt() }
+            // (the activity's views: inside this apply, a bare findViewById would search the circle itself)
+            val dock = this@MainActivity.findViewById<View>(R.id.dashDock) ?: return@setOnFocusChangeListener
+            val label = this@MainActivity.findViewById<TextView>(R.id.dashDockLabel)
+            val wave = this@MainActivity.findViewById<WaveLine>(R.id.dashWave)
+            if (has) {
+                // the centre of this circle in the bar's own coordinates
+                var x = v.width / 2f; var p: View = v
+                while (p !== dock) { x += p.left - (p.parent as? View)?.scrollX.let { it ?: 0 }; p = p.parent as? View ?: break }
+                wave?.crestAt(x - (wave.left))
+                label?.let { l -> l.text = name; l.translationX = x - px(130) }
+            } else ui.post {
+                // (only when the focus left the bar altogether)
+                if (currentFocus?.let { isInside(it, dock) } != true) { wave?.crestAt(null); label?.text = "" }
             }
         }
-        tiles += LinearLayout(this).apply {
-            gravity = Gravity.CENTER
-            background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(0x66FFFFFF, 0x33FFFFFF)).apply { cornerRadius = dp(12).toFloat(); setStroke(dp(1), 0x80E8C26A.toInt()) }
-            clip(this, 12)
-            addView(txt("+", 22f, bold = true).apply { gravity = Gravity.CENTER; setTextColor(0xFFF6E7C1.toInt()) })
-            contentDescription = getString(R.string.dash_add)
-            glow(this, 12, 1.12f, rise = 1)
-            if (Build.VERSION.SDK_INT >= 28) { outlineSpotShadowColor = 0xFFE8C26A.toInt(); outlineAmbientShadowColor = 0xFFE8C26A.toInt() }
-            setOnClickListener { unlock { showPanel(); pickRailApps() } }
-        }
-        // Every tile fits in the bar, none cut at its edge: when the picked apps' banners are wider together than the
-        // bar, all tiles shrink by the same factor (each keeps its shape).
-        val room = px(1130) - dp(16)
-        val need = tiles.sumOf { ((it.tag as? Int) ?: px(82)) + px(16) }
-        val k = if (need > room) room.toFloat() / need else 1f
-        tiles.forEach { dock.addView(it, LinearLayout.LayoutParams(Math.round(((it.tag as? Int) ?: px(82)) * k), Math.round(tileH * k)).apply { val m = Math.round(px(8) * k); setMargins(m, 0, m, 0) }) } // OUSWIS and + square, the apps wide
-        if (hadFocus) dock.getChildAt(0)?.requestFocus()
     }
 
     /** The colour at a picture's edge (its corner), so a logo fitted whole into a square sits on its own colour. */
