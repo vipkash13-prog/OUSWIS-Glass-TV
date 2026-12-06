@@ -5270,9 +5270,10 @@ class MainActivity : Activity() {
             ring.alpha = if (has) 255 else 0
             v.elevation = if (has) dp(6).toFloat() else 0f
             if (Build.VERSION.SDK_INT >= 28) { v.outlineSpotShadowColor = 0xFFE8C26A.toInt(); v.outlineAmbientShadowColor = 0xFFE8C26A.toInt() }
-            val dock = findViewById<View>(R.id.dashDock) ?: return@setOnFocusChangeListener
-            val label = findViewById<TextView>(R.id.dashDockLabel)
-            val wave = findViewById<WaveLine>(R.id.dashWave)
+            // (the activity's views: inside this apply, a bare findViewById would search the circle itself)
+            val dock = this@MainActivity.findViewById<View>(R.id.dashDock) ?: return@setOnFocusChangeListener
+            val label = this@MainActivity.findViewById<TextView>(R.id.dashDockLabel)
+            val wave = this@MainActivity.findViewById<WaveLine>(R.id.dashWave)
             if (has) {
                 // the centre of this circle in the bar's own coordinates
                 var x = v.width / 2f; var p: View = v
