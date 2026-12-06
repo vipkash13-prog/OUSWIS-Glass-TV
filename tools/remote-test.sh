@@ -372,6 +372,10 @@ while True: c.append(s.accept()[0])' > /dev/null 2>&1 &
   for i in $(seq 1 20); do h=$(adb logcat -d -s OUSWIS:I | grep -o 'hero: .* (1/[0-9]*)' | head -1); [ -n "$h" ] && break; sleep 3; done # the first featured title (it rotates)
   echo "$h"
   case "$h" in "hero: فيلم عربي "*) pass "Arabic first, shown without its tag ($h)" ;; *) fail "the first featured film should be the Arabic one, untagged: '$h' $(adb logcat -d -s OUSWIS:I | grep xtream | tail -2)" ;; esac
+  # the posters' badges, from the panel's own data: the test series had an episode added today
+  bd=""; for i in $(seq 1 10); do adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1; bd=$(adb shell cat /sdcard/ui.xml | grep -oE 'content-desc="Series Test · [^"]*"' | head -1); [ -n "$bd" ] && break; sleep 2; done
+  case "$bd" in *"حلقات جديدة"*|*"New episodes"*) pass "a series with an episode added this week wears «حلقات جديدة» ($bd)" ;; *) fail "the new-episodes badge is missing ($bd)" ;; esac
+  adb shell cat /sdcard/ui.xml | grep -qE 'content-desc="AR - فيلم عربي \(2025\) · ' && fail "an old film wears a badge" || pass "an old film wears none"
   # a picture of the home with content, for the preview release (home.png)
   sleep 4; adb exec-out screencap -p > "$OUT/home.png" 2>/dev/null || true
   echo "city: $(adb logcat -d -s OUSWIS:* | grep -o 'city in Arabic.*' | tail -1)"

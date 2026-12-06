@@ -32,7 +32,8 @@ FILMS = [
 ]
 
 # one series (a Latin name, so the Arabic film stays first on the home), one season of two episodes
-SERIES = [{"series_id": 501, "name": "Series Test", "cover": "http://10.0.2.2:%d/img/p501.png" % PORT, "last_modified": "120", "category_id": "1"}]
+# (an episode added today: the poster's «حلقات جديدة» badge)
+SERIES = [{"series_id": 501, "name": "Series Test", "cover": "http://10.0.2.2:%d/img/p501.png" % PORT, "last_modified": str(int(time.time()) - 3600), "category_id": "1"}]
 SERIES_INFO = {"info": {"name": "Series Test"}, "episodes": {"1": [
     {"id": "9001", "episode_num": "1", "title": "Series Test S01E01", "container_extension": "mp4", "season": "1"},
     {"id": "9002", "episode_num": "2", "title": "Series Test S01E02", "container_extension": "mp4", "season": "1"}]}}

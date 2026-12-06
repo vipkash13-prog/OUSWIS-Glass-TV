@@ -1444,6 +1444,12 @@ class MainActivity : Activity() {
             Triple(s(R.string.match_log), "") { matchLogPage() },
             // 42: what ended the app the last times
             Triple(s(R.string.crash_log), "") { crashLogPage() },
+            // 43: the small bar «العشاء بعد ٩ دقائق» in the 10 minutes before each adhan
+            Triple(s(R.string.adhan_alert), toggle(adhanAlertOn())) {
+                prefs.edit().putBoolean("adhan_alert", !adhanAlertOn()).apply()
+                dashPrayer()
+                renderSettings(ADHAN_ROW)
+            },
         )
         val (name, _, picks) = SETTINGS_GROUPS.first { focus in it.third }
         showPage(s(name), picks.map { rows[it] }, picks.indexOf(focus), back = { settingsHome(SETTINGS_GROUPS.indexOfFirst { it.first == name }) })
@@ -4090,6 +4096,15 @@ class MainActivity : Activity() {
                 })
             }, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.RIGHT or Gravity.CENTER_VERTICAL).apply { rightMargin = px(80) })
         }, atPx(0, 0, 1920, 130)) // the header, 0–130: the mark from 90, the clock up to 1840
+        // Before each adhan (10 minutes): a small glass bar under the clock, «العشاء بعد ٩ دقائق», clear of the cards
+        page.addView(LinearLayout(this).apply {
+            id = R.id.dashAdhan
+            gravity = Gravity.CENTER
+            visibility = View.GONE
+            setPadding(dp(10), 0, dp(10), 0)
+            background = GradientDrawable().apply { cornerRadius = dp(20).toFloat(); setColor(0x8C0B1430.toInt()); setStroke(dp(1), 0xCCE8C26A.toInt()) }
+            addView(TextView(context).apply { tag = "adhanText"; textSize = 9f; setTextColor(0xFFF6D58E.toInt()); typeface = dashBold; maxLines = 1 })
+        }, FrameLayout.LayoutParams(WRAP_CONTENT, px(38)).apply { topMargin = px(112); rightMargin = px(160); gravity = Gravity.TOP or Gravity.RIGHT })
 
         // The sections, small in the top corner (the design leaves the centre to the clock); the build under them.
         val nav = LinearLayout(this).apply {
@@ -4420,6 +4435,8 @@ class MainActivity : Activity() {
         java.time.format.DateTimeFormatter.ofPattern(if (android.text.format.DateFormat.is24HourFormat(this)) "HH:mm" else "h:mm a", Locale.getDefault()))
 
     /** The day's five prayers (sunrise left out), the coming one marked in gold; a mosque beside them. */
+    private fun adhanAlertOn() = prefs.getBoolean("adhan_alert", true)
+
     private fun dashPrayer() {
         val card = findViewById<FrameLayout>(R.id.dashPrayer) ?: return
         card.removeAllViews()
@@ -4436,6 +4453,12 @@ class MainActivity : Activity() {
         val now = java.time.ZonedDateTime.now()
         val left = times[next] + (if (date.isAfter(now.toLocalDate())) 1440 else 0) - (now.hour * 60 + now.minute)
         val near = left in 0..10
+        // the bar under the clock: in the last 10 minutes before the adhan, gone at its time (or when turned off)
+        findViewById<View>(R.id.dashAdhan)?.let { bar ->
+            val on = adhanAlertOn() && left in 1..10 && next != 1 // (no adhan at sunrise)
+            if (on) bar.findViewWithTag<TextView>("adhanText")?.text = getString(R.string.adhan_in, prayerNames[next], left)
+            bar.visibility = if (on) View.VISIBLE else View.GONE
+        }
         // As the design: the mosque on the left; on the right the coming prayer and its time in gold, the time left,
         // then the day's times (the coming one in a gold frame).
         card.addView(LinearLayout(this).apply {
@@ -5016,8 +5039,16 @@ class MainActivity : Activity() {
                     addView(LinearLayout(context).apply {
                         orientation = LinearLayout.VERTICAL
                         gravity = Gravity.CENTER
-                        addView(txt(getString(if (live) R.string.match_live else R.string.match_upcoming), 7.5f, bold = true).apply {
-                            gravity = Gravity.CENTER; includeFontPadding = false; setTextColor(if (live) 0xFFFF5A6E.toInt() else 0xFFF3D9A4.toInt())
+                        // «مباشر» with a small red dot that pulses beside it, for a match on now only
+                        addView(LinearLayout(context).apply {
+                            gravity = Gravity.CENTER
+                            if (live) addView(View(context).apply {
+                                background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(0xFFFF3B4E.toInt()) }
+                                pulse(this)
+                            }, LinearLayout.LayoutParams(dp(5), dp(5)).apply { marginEnd = dp(3) })
+                            addView(txt(getString(if (live) R.string.match_live else R.string.match_upcoming), 7.5f, bold = true).apply {
+                                gravity = Gravity.CENTER; includeFontPadding = false; setTextColor(if (live) 0xFFFF5A6E.toInt() else 0xFFF3D9A4.toInt())
+                            })
                         }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
                         val big = if (live) "${m.homeScore} - ${m.awayScore}"
                             else (if (at.toLocalDate() != today) dayLabel(at) + " " else "") + clock(at.hour * 60 + at.minute)
@@ -5106,6 +5137,14 @@ class MainActivity : Activity() {
      * A poster (2:3) with its name inside at the bottom; in focus it grows (115 × 172 → 159 × 237 px), in a glowing gold
      * frame, with «مشاهدة الآن» under its name, as the design.
      */
+    private fun posterBadges(x: XItem): List<String> {
+        val out = ArrayList<String>(2)
+        if (Regex("(?i)\\b(4k|uhd|2160p?)\\b").containsMatchIn(LiveMatch.plain(x.name))) out += "4K"
+        val week = System.currentTimeMillis() / 1000 - 7 * 86400
+        if (x.time > week && x.time < System.currentTimeMillis() / 1000 + 86400) out += getString(if (x.series) R.string.badge_new_episodes else R.string.badge_new)
+        return out
+    }
+
     private fun posterCard(x: XItem): View = FrameLayout(this).apply {
         background = GradientDrawable().apply { cornerRadius = dp(7).toFloat(); setColor(0xFF101A33.toInt()) }
         clip(this, 7)
@@ -5123,7 +5162,19 @@ class MainActivity : Activity() {
             addView(watch, LinearLayout.LayoutParams(MATCH_PARENT, dp(11)).apply { topMargin = dp(2) })
         }, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.BOTTOM))
         addView(View(context).apply { background = frame(7, ring = true) }, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT)) // the gold frame on every poster
-        contentDescription = x.name
+        // small glass badges in the top corner, from the panel's own data: «4K» (in the name), «جديد» (added within 7
+        // days), «حلقات جديدة» (a series with an episode added within 7 days)
+        val badges = posterBadges(x)
+        if (badges.isNotEmpty()) addView(LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            badges.forEach { b ->
+                addView(txt(b, 5f, bold = true).apply {
+                    tag = "badge"; includeFontPadding = false; setTextColor(0xFFF6E7C1.toInt()); setPadding(dp(3), dp(1), dp(3), dp(1))
+                    background = GradientDrawable().apply { cornerRadius = dp(4).toFloat(); setColor(0x99101A33.toInt()); setStroke(1, 0xB3E8C26A.toInt()) }
+                }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { bottomMargin = dp(2) })
+            }
+        }, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.TOP or Gravity.START).apply { setMargins(dp(4), dp(4), dp(4), 0) })
+        contentDescription = x.name + badges.joinToString("") { " · $it" }
         if (Build.VERSION.SDK_INT >= 28) { outlineSpotShadowColor = 0xFFFFC25A.toInt(); outlineAmbientShadowColor = 0xFFE8C26A.toInt() }
         glow(this, 7, 1.38f, ring = 0xFFFFDA6E.toInt()) { f -> watch.visibility = if (f) View.VISIBLE else View.GONE } // 115 × 172 → 159 × 237, a brighter gold
         setOnClickListener { openItem(x) }
@@ -6339,7 +6390,7 @@ class MainActivity : Activity() {
         /** Settings groups: name, a hint of what's in it, and its settings (positions in renderSettings' list) in show order. */
         val SETTINGS_GROUPS = listOf(
             Triple(R.string.ouswis_group, R.string.ouswis_hint, listOf(VERSION_ROW, XTREAM_ROW, OUSWIS_REFRESH_ROW, KEYS_ROW, MATCH_LOG_ROW, CRASH_LOG_ROW)),
-            Triple(R.string.look, R.string.look_hint, listOf(LANG_ROW, MOTION_ROW, 1, 2, 3, 4, 5)),
+            Triple(R.string.look, R.string.look_hint, listOf(LANG_ROW, MOTION_ROW, ADHAN_ROW, 1, 2, 3, 4, 5)),
             Triple(R.string.bg_title, R.string.bg_hint, listOf(BG_ROW)), // its own page of pictures (settingsHome)
             Triple(R.string.home_screen, R.string.home_screen_hint, listOf(ROWS_ROW, 0, 22, HOME_MUSIC_ROW, BAR_DATES_ROW, 6, 7, 8, 9)),
             Triple(R.string.row_continue, R.string.continue_hint, listOf(PER_APP_ROW, 11, 10)),
@@ -6358,6 +6409,7 @@ class MainActivity : Activity() {
         const val MOTION_ROW = 40
         const val MATCH_LOG_ROW = 41
         const val CRASH_LOG_ROW = 42
+        const val ADHAN_ROW = 43
         const val PAGE_H = 800 // dp: the home's page (the screen is 540)
         const val HERO_GOLD = 0xFFE8C26A.toInt()
         /** The "package" of OUSWIS's own cards (films, series, matches, prayer times). */

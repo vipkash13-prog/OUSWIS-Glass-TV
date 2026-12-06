@@ -461,4 +461,8 @@
     <string name="player_hint_channels">▲▼ کانال‌های شبکه · نگه داشتن دکمه وسط: صدا و زیرنویس</string>
     <string name="match_wait_list">کانال‌های اشتراک شما هنوز بارگیری نشده</string>
     <string name="match_wait_unknown">کانال پخش‌کننده هنوز معلوم نیست</string>
+    <string name="adhan_alert">یادآوری اذان</string>
+    <string name="adhan_in">%1$s تا %2$d دقیقه دیگر</string>
+    <string name="badge_new">جدید</string>
+    <string name="badge_new_episodes">قسمت‌های جدید</string>
 </resources>

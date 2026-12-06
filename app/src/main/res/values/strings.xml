@@ -475,4 +475,8 @@
     <string name="player_hint_channels">▲▼ the network\'s channels · hold OK: sound and subtitles</string>
     <string name="match_wait_list">Your subscription\'s channels haven\'t loaded yet</string>
     <string name="match_wait_unknown">The channel carrying it isn\'t known yet</string>
+    <string name="adhan_alert">Prayer reminder</string>
+    <string name="adhan_in">%1$s in %2$d minutes</string>
+    <string name="badge_new">New</string>
+    <string name="badge_new_episodes">New episodes</string>
 </resources>

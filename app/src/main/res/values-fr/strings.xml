@@ -460,4 +460,8 @@
     <string name="player_hint_channels">▲▼ les chaînes du réseau · OK maintenu : son et sous-titres</string>
     <string name="match_wait_list">Les chaînes de l’abonnement ne sont pas encore chargées</string>
     <string name="match_wait_unknown">La chaîne qui le diffuse n’est pas encore connue</string>
+    <string name="adhan_alert">Rappel de la prière</string>
+    <string name="adhan_in">%1$s dans %2$d minutes</string>
+    <string name="badge_new">Nouveau</string>
+    <string name="badge_new_episodes">Nouveaux épisodes</string>
 </resources>
