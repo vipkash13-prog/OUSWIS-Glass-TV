@@ -4207,25 +4207,30 @@ class MainActivity : Activity() {
         }, atPx(155, 695, 1610, 240)) // the posters 729–901, the one in focus 696–934 (clear of the bar at 945)
         page.addView(txt("", 13f, alpha = 0.8f, lines = 2).apply { id = R.id.dashRowEmpty; gravity = Gravity.CENTER; visibility = View.GONE }, atPx(155, 775, 1610, 80))
 
-        // Bottom: the favourite apps on a wave («مدرج الموجة»), 155–1765 × 940–1078 under the posters (they end at 934):
-        // round icons (70 px, 85 in focus) on a still line whose crest follows the focus, the focused app's name under it.
+        // Bottom: the favourite apps on a wave («مدرج الموجة»), 155–1765 × 938–1080 under the posters (they end at 934):
+        // round icons (95 px, 115 in focus) close together in the middle, on a light glass band with a thin gold edge as
+        // wide as they are, a still line inside it whose crest follows the focus, and the focused app's name under it.
         page.addView(FrameLayout(this).apply {
             id = R.id.dashDock
             clipChildren = false; clipToPadding = false
-            addView(WaveLine(context).apply { id = R.id.dashWave }, FrameLayout.LayoutParams(MATCH_PARENT, px(46)).apply { topMargin = px(64) })
+            addView(View(context).apply {
+                id = R.id.dashDockGlass
+                background = GradientDrawable().apply { cornerRadius = px(52).toFloat(); setColor(0x330B1430); setStroke(maxOf(1, px(2)), 0xB3E8C26A.toInt()) }
+            }, FrameLayout.LayoutParams(px(400), px(104), Gravity.TOP or Gravity.CENTER_HORIZONTAL))
+            addView(WaveLine(context).apply { id = R.id.dashWave }, FrameLayout.LayoutParams(px(400), px(40), Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = px(58) })
             addView(LinearLayout(context).apply {
                 id = R.id.dashDockRow
                 gravity = Gravity.CENTER
                 clipChildren = false; clipToPadding = false
                 layoutDirection = View.LAYOUT_DIRECTION_LTR
-            }, FrameLayout.LayoutParams(MATCH_PARENT, px(92)))
+            }, FrameLayout.LayoutParams(MATCH_PARENT, px(104)))
             addView(TextView(context).apply {
                 id = R.id.dashDockLabel
                 gravity = Gravity.CENTER; maxLines = 2; includeFontPadding = false
-                setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, px(19).toFloat()); typeface = dashBold; setTextColor(0xFFF6E7C1.toInt())
+                setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, px(17).toFloat()); typeface = dashBold; setTextColor(0xFFF6E7C1.toInt())
                 setShadowLayer(6f, 0f, 1f, 0xCC000000.toInt())
-            }, FrameLayout.LayoutParams(px(260), WRAP_CONTENT).apply { topMargin = px(94) })
-        }, FrameLayout.LayoutParams(px(1610), px(138)).apply { gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL; topMargin = px(940) }) // 155–1765 × 940–1078
+            }, FrameLayout.LayoutParams(px(260), WRAP_CONTENT).apply { topMargin = px(105) })
+        }, FrameLayout.LayoutParams(px(1610), px(142)).apply { gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL; topMargin = px(938) }) // 155–1765 × 938–1080
 
         setTab("home", focus = false)
         ui.removeCallbacks(clockTick); ui.post(clockTick)
@@ -5237,11 +5242,16 @@ class MainActivity : Activity() {
         val tiles = ArrayList<View>()
         // OUSWIS first (it opens the sections), the picked apps, then +: each the app's own icon, whole, in a circle
         tiles += dockCircle("OUSWIS", getDrawable(R.drawable.ouswis_icon)!!, padding = 0) { sectionsMenu() }.apply { id = R.id.dashMenu }
-        pinned.forEach { a -> tiles += dockCircle(a.label, a.icon.constantState?.newDrawable(resources) ?: a.icon) { launch(a) } }
+        // the apps' own icons filling their circles (85 %), cut round, never stretched
+        pinned.forEach { a -> tiles += dockCircle(a.label, a.icon.constantState?.newDrawable(resources) ?: a.icon, padding = Math.round(px(95) * 0.075f), fill = true) { launch(a) } }
         tiles += dockCircle(getString(R.string.dash_add), null) { unlock { showPanel(); pickRailApps() } }
-        // the circles spread over the bar (at most 11: 1610 px holds them with room for the one in focus)
-        val gap = ((px(1610) - tiles.size * px(70)) / (tiles.size + 1)).coerceIn(px(22), px(64))
-        tiles.forEach { dock.addView(it, LinearLayout.LayoutParams(px(70), px(70)).apply { setMargins(gap / 2, 0, gap / 2, 0) }) }
+        // 20 px apart, the group in the middle; the glass band and its wave as wide as the group
+        val gap = px(20)
+        tiles.forEach { dock.addView(it, LinearLayout.LayoutParams(px(95), px(95)).apply { setMargins(gap / 2, 0, gap / 2, 0) }) }
+        val band = tiles.size * (px(95) + gap) + px(40)
+        (dock.parent as? View)?.let { bar ->
+            listOf(R.id.dashDockGlass, R.id.dashWave).forEach { id -> bar.findViewById<View>(id)?.let { v -> v.layoutParams = v.layoutParams.apply { width = band } } }
+        }
         if (hadFocus) dock.getChildAt(0)?.requestFocus()
     }
 
@@ -5250,7 +5260,7 @@ class MainActivity : Activity() {
      * 85 px and rises a little (never up to the posters), a gold ring round it, the wave's crest under it and its whole
      * name below (two lines if long, never cut). [pic] null: the «+».
      */
-    private fun dockCircle(name: String, pic: Drawable?, padding: Int = px(12), open: () -> Unit): View = FrameLayout(this).apply {
+    private fun dockCircle(name: String, pic: Drawable?, padding: Int = px(12), fill: Boolean = false, open: () -> Unit): View = FrameLayout(this).apply {
         contentDescription = name
         isFocusable = true
         background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(0xCC0B1430.toInt()); setStroke(maxOf(1, px(2)), 0x99E8C26A.toInt()) }
@@ -5258,14 +5268,22 @@ class MainActivity : Activity() {
             override fun getOutline(v: View, o: android.graphics.Outline) { o.setOval(0, 0, v.width, v.height) }
         }
         clipToOutline = true
-        if (pic != null) addView(ImageView(context).apply { setImageDrawable(pic); scaleType = ImageView.ScaleType.FIT_CENTER; setPadding(padding, padding, padding, padding) },
+        if (pic != null && fill) addView(ImageView(context).apply {
+            // the icon fills 85 % of the circle, cut round (a square icon loses only its corners)
+            setImageDrawable(pic); scaleType = ImageView.ScaleType.CENTER_CROP
+            outlineProvider = object : android.view.ViewOutlineProvider() {
+                override fun getOutline(v: View, o: android.graphics.Outline) { o.setOval(0, 0, v.width, v.height) }
+            }
+            clipToOutline = true
+        }, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT).apply { setMargins(padding, padding, padding, padding) })
+        else if (pic != null) addView(ImageView(context).apply { setImageDrawable(pic); scaleType = ImageView.ScaleType.FIT_CENTER; setPadding(padding, padding, padding, padding) },
             FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
-        else addView(txt("+", 22f, bold = true).apply { gravity = Gravity.CENTER; setTextColor(0xFFF6E7C1.toInt()) }, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        else addView(txt("+", 26f, bold = true).apply { gravity = Gravity.CENTER; setTextColor(0xFFF6E7C1.toInt()) }, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         val ring = GradientDrawable().apply { shape = GradientDrawable.OVAL; setStroke(px(4), 0xFFE8C26A.toInt()); alpha = 0 }
         foreground = ring
         setOnClickListener { open() }
         setOnFocusChangeListener { v, has ->
-            val k = if (has) 85f / 70f else 1f
+            val k = if (has) 115f / 95f else 1f
             v.animate().scaleX(k).scaleY(k).translationY(if (has) -px(6).toFloat() else 0f).setDuration(160).start()
             ring.alpha = if (has) 255 else 0
             v.elevation = if (has) dp(6).toFloat() else 0f
@@ -5278,7 +5296,7 @@ class MainActivity : Activity() {
                 // the centre of this circle in the bar's own coordinates
                 var x = v.width / 2f; var p: View = v
                 while (p !== dock) { x += p.left - (p.parent as? View)?.scrollX.let { it ?: 0 }; p = p.parent as? View ?: break }
-                wave?.crestAt(x)
+                wave?.crestAt(x - (wave.left))
                 label?.let { l -> l.text = name; l.translationX = x - px(130) }
             } else ui.post {
                 // (only when the focus left the bar altogether)

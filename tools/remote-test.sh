@@ -210,7 +210,7 @@ f=$(focus); echo "bottom: $f"
 frame "the bottom bar ($f)"
 for i in $(seq 1 20); do case "$(focus)" in dashPlay*) break ;; esac; key KEYCODE_DPAD_UP; alive UP; done
 
-# The bottom bar: every app (OUSWIS, the apps, +) a circle of the same size, 70 px.
+# The bottom bar: every app (OUSWIS, the apps, +) a circle of the same size, 95 px.
 sizes=$(adb shell dumpsys activity top | python3 "$HERE/focus.py" kids dashDockRow)
 echo "bottom bar tiles:"; echo "$sizes"
 echo "$sizes" | awk '{split($2,d,"x"); if(NR==1){h=d[2]} if(d[2]!=h)bad=1} END{exit (bad||NR<2)}' || fail "the bottom bar's tiles are not all the same height"
@@ -405,7 +405,7 @@ while True: c.append(s.accept()[0])' > /dev/null 2>&1 &
     near "$id" "$r" "${want#*|}" && pass "$id at ${want#*|}" || fail "$id is at $r, not ${want#*|}"
   done
   set -- $(rect dashDock)
-  near dashDock "$*" "155 940 1765 1078" && pass "the bottom bar at $*" || fail "the bottom bar is at $*, not 155 940 1765 1078"
+  near dashDock "$*" "155 938 1765 1080" && pass "the bottom bar at $*" || fail "the bottom bar is at $*, not 155 938 1765 1080"
 
   # Watch now: our player opens at once (no "Open with"), Arabic sound by default.
   start; sleep 3

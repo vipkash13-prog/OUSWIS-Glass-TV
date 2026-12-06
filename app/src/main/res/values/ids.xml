@@ -39,4 +39,5 @@
     <item name="dashAdhan" type="id" />
     <item name="dashWave" type="id" />
     <item name="dashDockLabel" type="id" />
+    <item name="dashDockGlass" type="id" />
 </resources>
