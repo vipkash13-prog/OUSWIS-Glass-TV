@@ -4096,15 +4096,24 @@ class MainActivity : Activity() {
                 })
             }, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.RIGHT or Gravity.CENTER_VERTICAL).apply { rightMargin = px(80) })
         }, atPx(0, 0, 1920, 130)) // the header, 0–130: the mark from 90, the clock up to 1840
-        // Before each adhan (10 minutes): a small glass bar under the clock, «العشاء بعد ٩ دقائق», clear of the cards
+        // Before each adhan (10 minutes): a glass bar at the top, under the clock and clear of the cards (102–152), seen
+        // from the sofa: the mosque, «العشاء بعد ٩ دقائق» at 26 px, in a gold frame that glows and breathes softly
         page.addView(LinearLayout(this).apply {
             id = R.id.dashAdhan
-            gravity = Gravity.CENTER
+            gravity = Gravity.CENTER_VERTICAL
             visibility = View.GONE
-            setPadding(dp(10), 0, dp(10), 0)
-            background = GradientDrawable().apply { cornerRadius = dp(20).toFloat(); setColor(0x8C0B1430.toInt()); setStroke(dp(1), 0xCCE8C26A.toInt()) }
-            addView(TextView(context).apply { tag = "adhanText"; textSize = 9f; setTextColor(0xFFF6D58E.toInt()); typeface = dashBold; maxLines = 1 })
-        }, FrameLayout.LayoutParams(WRAP_CONTENT, px(38)).apply { topMargin = px(112); rightMargin = px(160); gravity = Gravity.TOP or Gravity.RIGHT })
+            setPadding(px(18), 0, px(22), 0)
+            elevation = dp(6).toFloat()
+            outlineAmbientShadowColor = 0xFFE8C26A.toInt(); outlineSpotShadowColor = 0xFFE8C26A.toInt()
+            background = GradientDrawable().apply { cornerRadius = px(25).toFloat(); setColor(0xB30B1430.toInt()); setStroke(px(3), 0xFFE8C26A.toInt()) }
+            addView(ImageView(context).apply { setImageResource(R.drawable.prayer_mosque); scaleType = ImageView.ScaleType.FIT_CENTER },
+                LinearLayout.LayoutParams(px(40), px(40)).apply { marginEnd = px(12) })
+            addView(TextView(context).apply {
+                tag = "adhanText"; setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, px(26).toFloat())
+                setTextColor(0xFFF6D58E.toInt()); typeface = dashBold; maxLines = 1; includeFontPadding = false
+            })
+            pulse(this)
+        }, FrameLayout.LayoutParams(WRAP_CONTENT, px(50)).apply { topMargin = px(102); rightMargin = px(160); gravity = Gravity.TOP or Gravity.RIGHT })
 
         // The sections, small in the top corner (the design leaves the centre to the clock); the build under them.
         val nav = LinearLayout(this).apply {
@@ -4436,6 +4445,8 @@ class MainActivity : Activity() {
 
     /** The day's five prayers (sunrise left out), the coming one marked in gold; a mosque beside them. */
     private fun adhanAlertOn() = prefs.getBoolean("adhan_alert", true)
+    /** Test only (the emulator's «ouswis_adhan» extra): the bar shown at any hour, to be looked at. */
+    private var adhanPreview = false
 
     private fun dashPrayer() {
         val card = findViewById<FrameLayout>(R.id.dashPrayer) ?: return
@@ -4455,8 +4466,8 @@ class MainActivity : Activity() {
         val near = left in 0..10
         // the bar under the clock: in the last 10 minutes before the adhan, gone at its time (or when turned off)
         findViewById<View>(R.id.dashAdhan)?.let { bar ->
-            val on = adhanAlertOn() && left in 1..10 && next != 1 // (no adhan at sunrise)
-            if (on) bar.findViewWithTag<TextView>("adhanText")?.text = getString(R.string.adhan_in, prayerNames[next], left)
+            val on = adhanPreview || adhanAlertOn() && left in 1..10 && next != 1 // (no adhan at sunrise)
+            if (on) bar.findViewWithTag<TextView>("adhanText")?.text = getString(R.string.adhan_in, prayerNames[next], if (adhanPreview) 9 else left)
             bar.visibility = if (on) View.VISIBLE else View.GONE
         }
         // As the design: the mosque on the left; on the right the coming prayer and its time in gold, the time left,
@@ -4940,6 +4951,7 @@ class MainActivity : Activity() {
     /** Only the emulator test: its stand-in for the two sites (http://10.0.2.2:port), kept across restarts. */
     private fun takeTestSites(i: Intent?) {
         if (i?.hasExtra("ouswis_stall") == true) testStall = i.getBooleanExtra("ouswis_stall", false)
+        if (i?.hasExtra("ouswis_adhan") == true) { adhanPreview = i.getBooleanExtra("ouswis_adhan", false); ui.post { dashPrayer() } }
         val base = i?.getStringExtra("ouswis_sites")
         if (base != null && base.matches(Regex("http://10\\.0\\.2\\.2:\\d{2,5}"))) {
             prefs.edit().putString("test_sites", base).apply()

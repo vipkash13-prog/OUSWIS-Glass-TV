@@ -662,6 +662,13 @@ while True: c.append(s.accept()[0])' > /dev/null 2>&1 &
   case "$(adb shell dumpsys window | grep -m1 'mCurrentFocus')" in *PlayerActivity*) pass "the Italian match plays at once" ;; *) fail "the Italian match's channel did not open in the player" ;; esac
   adb shell input keyevent KEYCODE_BACK; sleep 3
 
+  # The adhan bar (shown at any hour by the test's «ouswis_adhan»): at the top, clear of the cards (they begin at 155)
+  adb shell am start -W -n $PKG/dev.koolest.MainActivity --ez ouswis_adhan true > /dev/null; sleep 3
+  set -- $(rect dashAdhan)
+  [ -n "$4" ] && [ "$4" -le 155 ] && [ "$2" -ge 95 ] && pass "the adhan bar shows at the top, clear of the cards ($*)" || fail "the adhan bar is missing or over the cards ($*)"
+  adb exec-out screencap -p > "$OUT/adhan.png" 2>/dev/null || true
+  adb shell am start -W -n $PKG/dev.koolest.MainActivity --ez ouswis_adhan false > /dev/null; sleep 1
+
   # A match whose look-up never answers (the test's «ouswis_stall»): the waiting page gives up after 10 s, with the
   # reason and «إعادة المحاولة»
   adb shell am start -W -n $PKG/dev.koolest.MainActivity --ez ouswis_stall true > /dev/null; sleep 2
