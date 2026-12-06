@@ -17,7 +17,7 @@ android {
         // One counter for every build, preview or official: the release workflow passes its run number, so each
         // new APK installs over any earlier one. Local builds stay at 1.
         versionCode = System.getenv("OUSWIS_VERSION_CODE")?.toIntOrNull() ?: 1
-        versionName = "1.0.2"
+        versionName = "1.0.3"
     }
 
     // Release key lives outside the repo; keystore.properties (git-ignored) points at it. Without that file
