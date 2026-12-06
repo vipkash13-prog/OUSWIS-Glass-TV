@@ -372,6 +372,10 @@ while True: c.append(s.accept()[0])' > /dev/null 2>&1 &
   for i in $(seq 1 20); do h=$(adb logcat -d -s OUSWIS:I | grep -o 'hero: .* (1/[0-9]*)' | head -1); [ -n "$h" ] && break; sleep 3; done # the first featured title (it rotates)
   echo "$h"
   case "$h" in "hero: فيلم عربي "*) pass "Arabic first, shown without its tag ($h)" ;; *) fail "the first featured film should be the Arabic one, untagged: '$h' $(adb logcat -d -s OUSWIS:I | grep xtream | tail -2)" ;; esac
+  # the posters' badges, from the panel's own data: the test series had an episode added today
+  bd=""; for i in $(seq 1 10); do adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1; bd=$(adb shell cat /sdcard/ui.xml | grep -oE 'content-desc="Series Test · [^"]*"' | head -1); [ -n "$bd" ] && break; sleep 2; done
+  case "$bd" in *"حلقات جديدة"*|*"New episodes"*) pass "a series with an episode added this week wears «حلقات جديدة» ($bd)" ;; *) fail "the new-episodes badge is missing ($bd)" ;; esac
+  adb shell cat /sdcard/ui.xml | grep -qE 'content-desc="AR - فيلم عربي \(2025\) · ' && fail "an old film wears a badge" || pass "an old film wears none"
   # a picture of the home with content, for the preview release (home.png)
   sleep 4; adb exec-out screencap -p > "$OUT/home.png" 2>/dev/null || true
   echo "city: $(adb logcat -d -s OUSWIS:* | grep -o 'city in Arabic.*' | tail -1)"
@@ -658,6 +662,13 @@ while True: c.append(s.accept()[0])' > /dev/null 2>&1 &
   case "$(adb shell dumpsys window | grep -m1 'mCurrentFocus')" in *PlayerActivity*) pass "the Italian match plays at once" ;; *) fail "the Italian match's channel did not open in the player" ;; esac
   adb shell input keyevent KEYCODE_BACK; sleep 3
 
+  # The adhan bar (shown at any hour by the test's «ouswis_adhan»): at the top, clear of the cards (they begin at 155)
+  adb shell am start -W -n $PKG/dev.koolest.MainActivity --ez ouswis_adhan true > /dev/null; sleep 3
+  set -- $(rect dashAdhan)
+  [ -n "$4" ] && [ "$4" -le 155 ] && [ "$2" -ge 95 ] && pass "the adhan bar shows at the top, clear of the cards ($*)" || fail "the adhan bar is missing or over the cards ($*)"
+  adb exec-out screencap -p > "$OUT/adhan.png" 2>/dev/null || true
+  adb shell am start -W -n $PKG/dev.koolest.MainActivity --ez ouswis_adhan false > /dev/null; sleep 1
+
   # A match whose look-up never answers (the test's «ouswis_stall»): the waiting page gives up after 10 s, with the
   # reason and «إعادة المحاولة»
   adb shell am start -W -n $PKG/dev.koolest.MainActivity --ez ouswis_stall true > /dev/null; sleep 2
@@ -682,7 +693,7 @@ while True: c.append(s.accept()[0])' > /dev/null 2>&1 &
   b=""
   for i in $(seq 1 20); do
     adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
-    b=$(adb shell cat /sdcard/ui.xml | grep -o 'content-desc="Series Test"[^>]*bounds="[^"]*"' | grep -o 'bounds="[^"]*"' | head -1)
+    b=$(adb shell cat /sdcard/ui.xml | grep -oE 'content-desc="Series Test( · [^"]*)?"[^>]*bounds="[^"]*"' | grep -o 'bounds="[^"]*"' | head -1)
     [ -n "$b" ] && break; sleep 1
   done
   [ -n "$b" ] || { curl -s "http://127.0.0.1:8000/slow/off" > /dev/null; fail "the series is not on the home"; }

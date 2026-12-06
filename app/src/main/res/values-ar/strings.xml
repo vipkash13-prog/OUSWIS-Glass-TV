@@ -486,4 +486,8 @@
     <string name="player_hint_channels">▲▼ قنوات الشبكة · اضغط مطوّلًا على موافق: الصوت والترجمة</string>
     <string name="match_wait_list">لم تُحمَّل قنوات اشتراكك بعد</string>
     <string name="match_wait_unknown">لم يُعرف الناقل بعد</string>
+    <string name="adhan_alert">تنبيه الأذان</string>
+    <string name="adhan_in">%1$s بعد %2$d دقائق</string>
+    <string name="badge_new">جديد</string>
+    <string name="badge_new_episodes">حلقات جديدة</string>
 </resources>

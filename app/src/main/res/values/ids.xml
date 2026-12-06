@@ -36,4 +36,5 @@
     <item name="dashMenu" type="id" />
     <item name="dashMatchWatch" type="id" />
     <item name="dashDockRow" type="id" />
+    <item name="dashAdhan" type="id" />
 </resources>
