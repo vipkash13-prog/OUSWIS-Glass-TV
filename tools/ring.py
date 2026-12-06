@@ -31,6 +31,9 @@ def gold(x, y):
 
 
 OUT = range(-10, 1)
+import os
+if os.environ.get('RING_WIDE'):
+    OUT = range(-28, 8)  # a round icon grown to 85/70 and lifted: its ring stands up to ~25 px out of its 70 px box
 
 
 hits = total = 0

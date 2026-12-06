@@ -174,7 +174,8 @@ jobs:
           shot5=$(ls shots/remote-test-ar/backgrounds.png shots/remote-test-out/backgrounds.png 2>/dev/null | head -1); [ -n "$shot5" ] && cp "$shot5" backgrounds.png
           shot6=$(ls shots/remote-test-ar/backgrounds2.png shots/remote-test-out/backgrounds2.png 2>/dev/null | head -1); [ -n "$shot6" ] && cp "$shot6" backgrounds2.png
           shot7=$(ls shots/remote-test-ar/adhan.png shots/remote-test-out/adhan.png 2>/dev/null | head -1); [ -n "$shot7" ] && cp "$shot7" adhan.png
-          gh release create "$tag" OUSWIS-Glass-TV.apk $([ -f home.png ] && echo home.png) $([ -f home2.png ] && echo home2.png) $([ -f matches.png ] && echo matches.png) $([ -f card.png ] && echo card.png) $([ -f backgrounds.png ] && echo backgrounds.png) $([ -f backgrounds2.png ] && echo backgrounds2.png) $([ -f adhan.png ] && echo adhan.png) --prerelease --target "$GITHUB_SHA" -R "$GITHUB_REPOSITORY" \
+          shot8=$(ls shots/remote-test-ar/wave.png shots/remote-test-out/wave.png 2>/dev/null | head -1); [ -n "$shot8" ] && cp "$shot8" wave.png
+          gh release create "$tag" OUSWIS-Glass-TV.apk $([ -f home.png ] && echo home.png) $([ -f home2.png ] && echo home2.png) $([ -f matches.png ] && echo matches.png) $([ -f card.png ] && echo card.png) $([ -f backgrounds.png ] && echo backgrounds.png) $([ -f backgrounds2.png ] && echo backgrounds2.png) $([ -f adhan.png ] && echo adhan.png) $([ -f wave.png ] && echo wave.png) --prerelease --target "$GITHUB_SHA" -R "$GITHUB_REPOSITORY" \
             --title "Preview ${{ github.run_number }} (${GITHUB_REF_NAME})" \
             --notes "Test build from ${GITHUB_REF_NAME} @ ${GITHUB_SHA::7}, versionCode ${{ github.run_number }}. Remote test passed. Not an official release."
 
