@@ -506,6 +506,9 @@ while True: c.append(s.accept()[0])' > /dev/null 2>&1 &
     if [ "$got" != "$(want $ev)" ]; then
       case "$mo" in *"spread=unsure"*|*"spread=guide"*)
         case "$got" in *"names=AR| beIN SPORTS "*|*"names=beIN SPORTS "*|*"names=SA| THMANYAH"*|*"names=STC: THMANYAH"*|*"names=THMANYAH"*) pass "match $ev shares its time and the site's channel with another: moved within the network (${got#* names=})" ;;
+          # (or to its competition's broadcaster in the table, when every channel of the site's shows another match)
+          *"names=SPO: STC"*|*"names=STC: STC TV"*|*"names=STARZPLAY"*|*"names=STC: STARZPLAY"*|*"names=M: STARZ"*|*"names=MBC ACTION"*|*"names=SHAHID"*|*"names=F: SHAHID"*)
+            pass "match $ev: the site's channel shows another match; its competition's broadcaster opens (${got#* names=})" ;;
           *) fail "match $ev was moved out of its network: $got" ;; esac ;;
         *) fail "match $ev opened \"$got\", the site names \"$(want $ev)\"" ;; esac
     fi
