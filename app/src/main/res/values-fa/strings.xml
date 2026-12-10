@@ -476,4 +476,7 @@
     <string name="carriers_reset">بازگشت به جدول اصلی</string>
     <string name="match_all_other">همه کانال‌های پخش‌کننده چیز دیگری نشان می‌دهند</string>
     <string name="match_log_now">کانال مسابقه‌های فهرست اکنون</string>
+    <string name="match_starts_on">شروع ساعت %1$s روی %2$s</string>
+    <string name="match_open_nearest">همین حالا %s را باز کن</string>
+    <string name="match_carrier">پخش‌کننده: %s</string>
 </resources>

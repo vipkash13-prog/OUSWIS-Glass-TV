@@ -328,8 +328,29 @@ internal object LiveTv {
         // a section's heading («##### STARZPLAY SPORT F #####», or an entry named as its section, «M: STARZPLAY SPORT») is no channel
         val heads = headings(allIn)
         val all = allIn.filterNot { it.id in heads }
-        return verify(m, picked(m, all, g, now), all, g, now)
+        val o = picked(m, all, g, now)
+        // (a check that fails never leaves a press without an answer: the sites' channel stands, unchecked)
+        return try { verify(m, o, all, g, now) } catch (e: Exception) {
+            Options(o.channels, o.source, o.sure, o.names, o.origin, true, "الفحص تعذّر: ${e.javaClass.simpleName}") }
     }
+
+    /** True on the thread that works out every match's channel ahead (the only place a stream is checked). */
+    val probeHere = ThreadLocal<Boolean>()
+
+    /** The broadcasters' nearest channel in the subscription (its number 1, or its one channel), for «open it anyway». */
+    fun nearest(fams: List<String>, allIn: List<LiveChannel> = channels): List<LiveChannel> {
+        val heads = headings(allIn)
+        val all = allIn.filterNot { it.id in heads }
+        for (fam in fams) {
+            familyChannels(fam, all).firstOrNull()?.let { return familyCopies(aliasKey(it.name), all) }
+            familyCopies(fam, all).takeIf { it.isNotEmpty() }?.let { return it }
+        }
+        return emptyList()
+    }
+
+    /** A platform, not a channel («beIN SPORTS CONNECT», «Starz Play App», «TOD»): it names the broadcaster only. */
+    fun platformName(name: String) = PLATFORM.containsMatchIn(LiveMatch.plain(name))
+    private val PLATFORM = Regex("(?i)\\bconnect\\b|\\bapp\\b|\\btod\\b|تطبيق|منصة")
 
     /**
      * The entries that are sections' names, not channels: a run of marks («#####», «====»), or the very name of a
@@ -397,7 +418,8 @@ internal object LiveTv {
         val status = LinkedHashMap<String, Pair<Int, String>>()
         for ((k, cs) in keys) status[k] = Carriers.status(cs.flatMap { g[it.id].orEmpty() }, m, now)
         // a channel that doesn't answer is left (checked only near the match, only its first copies)
-        val probe = alive?.takeIf { m.state == "in" || m.kickoff - now < 3 * 3600_000L }
+        // (only while every match's channel is worked out ahead, from half an hour before the kickoff to the end)
+        val probe = alive?.takeIf { probeHere.get() == true && m.kickoff - now < 35 * 60_000L && now - m.kickoff < 150 * 60_000L }
         val dead = ArrayList<String>()
         fun working(k: String): List<LiveChannel>? {
             val cs = keys.getValue(k)
@@ -574,6 +596,7 @@ internal object LiveTv {
                 if (k != null) return all.filter { aliasKey(it.name) == k && !eventChannel(it.name) }.distinctBy { it.id }.sortedBy { copyOrder(it) }
             }
         }
+        if (platformName(p)) return null // («beIN SPORTS CONNECT» is no channel: BEIN OD FILMS once matched it)
         return carrier(listOf(p), all).ifEmpty { null }
     }
 
@@ -632,6 +655,7 @@ internal object LiveTv {
         val all = allIn.filterNot { separator(it.name) }
         for (pass in 0..2) {
             for (raw in names) {
+                if (platformName(raw)) continue
                 val key = when (pass) { 0 -> ChannelHints.hintKey(raw); 1 -> ChannelHints.looseKey(raw); else -> aliasKey(raw) }
                 if (key.length < 4) continue
                 val pool = all.filter { !eventChannel(it.name) && (when (pass) { 0 -> ChannelHints.hintKey(it.name); 1 -> ChannelHints.looseKey(it.name); else -> aliasKey(it.name) }) == key }
@@ -684,6 +708,8 @@ internal object LiveTv {
         return words.joinToString(" ")
     }
 
+    private val NOT_SPORT = Regex("\\b(od|vod|on ?demand|films?|movies?|cinema|drama|series|box ?office|kids|junior)\\b|افلام|مسلسلات|دراما|سينما")
+
     private val NUMBER_WORD_LIST = listOf("one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten")
     private val NUMBER_WORDS = Regex("\\b(" + NUMBER_WORD_LIST.joinToString("|") + ")\\b")
 
@@ -694,6 +720,7 @@ internal object LiveTv {
             .replace('ة', 'ه').replace('ى', 'ي')
         n = buildString { for (ch in n) append(if (ch in '٠'..'٩') ('0' + (ch - '٠')) else if (ch in '۰'..'۹') ('0' + (ch - '۰')) else ch) }
         n = NUMBER_WORDS.replace(n) { w -> (NUMBER_WORD_LIST.indexOf(w.value) + 1).toString() } // "ALKASS Five" is AL KASS 5
+        if (NOT_SPORT.containsMatchIn(n)) return "" // films, series, on demand: never a match's channel («BEIN OD FILMS»)
         val family = FAMILIES.firstOrNull { it.second.containsMatchIn(n) }?.first ?: return ""
         val extras = EXTRAS.filter { it.second.containsMatchIn(n) }.joinToString("") { it.first }
         // the channel's number: the first short one ("1080p" or a year is no channel number)

@@ -487,7 +487,18 @@ while True: c.append(s.accept()[0])' > /dev/null 2>&1 &
     adb logcat -c
     adb shell input keyevent KEYCODE_DPAD_CENTER
     mo=""
-    for i in $(seq 1 40); do mo=$(adb logcat -d -s OUSWIS:I | grep -o 'match open: .*' | tail -1); [ -n "$mo" ] && break; sleep 1; done
+    for i in $(seq 1 40); do
+      mo=$(adb logcat -d -s OUSWIS:I | grep -o 'match open: .*' | tail -1); [ -n "$mo" ] && break
+      # pressed long before its kickoff: «تبدأ الساعة … على …» and a button that opens it now
+      if adb logcat -d -s OUSWIS:I | grep -q 'match early: '; then
+        sleep 1; adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
+        adb shell cat /sdcard/ui.xml | grep -qE 'تبدأ الساعة [^"]* على [^"]+|Starts at [^"]* on [^"]+' || fail "pressed before its time: no «تبدأ الساعة … على …» ($(adb logcat -d -s OUSWIS:I | grep -o 'match early: .*' | tail -1))"
+        [ -n "$early_seen" ] || pass "pressed before its kickoff: «$(adb shell cat /sdcard/ui.xml | grep -oE 'text="(تبدأ الساعة|Starts at)[^"]*"' | head -1 | cut -d'"' -f2)», and a button to open it now"
+        early_seen=yes
+        adb logcat -c; adb shell input keyevent KEYCODE_DPAD_CENTER
+      fi
+      sleep 1
+    done
     echo "$mo"
     [ -n "$mo" ] || fail "OK on a match found no answer $(adb logcat -d -s OUSWIS:W | tail -3)"
     case "$mo" in *Peacock*|*ESPN*|*XXX*|*"MBC 1"*) fail "a channel the site did not name was offered: $mo" ;; esac
@@ -744,6 +755,9 @@ while True: c.append(s.accept()[0])' > /dev/null 2>&1 &
   sleep 9
   adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
   w=$(adb logcat -d -s OUSWIS:I | grep -o 'match wait: .*' | tail -1)
+  # (a competition in the table: its broadcaster, never «لم يُعرف الناقل»)
+  case "$w" in *"carrier=,"*) ;; *"carrier="?*) adb shell cat /sdcard/ui.xml | grep -q 'لم يُعرف الناقل' && fail "the table names the broadcaster, yet «لم يُعرف الناقل»: $w"
+    pass "the waiting page names the table's broadcaster, never «لم يُعرف الناقل» ($w)" ;; esac
   adb shell cat /sdcard/ui.xml | grep -qE 'إعادة المحاولة|Retry' && [ -n "$w" ] && pass "after 10 s the waiting page gives the reason and «إعادة المحاولة» ($w)" \
     || fail "the waiting page did not give up after 10 s ($w)"
   adb shell input keyevent KEYCODE_BACK; sleep 1

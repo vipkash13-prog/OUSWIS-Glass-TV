@@ -475,4 +475,7 @@
     <string name="carriers_reset">Revenir au tableau d\'origine</string>
     <string name="match_all_other">Toutes les chaînes du diffuseur montrent autre chose</string>
     <string name="match_log_now">Chaînes des matchs affichés</string>
+    <string name="match_starts_on">Commence à %1$s sur %2$s</string>
+    <string name="match_open_nearest">Ouvrir %s maintenant</string>
+    <string name="match_carrier">Diffuseur : %s</string>
 </resources>

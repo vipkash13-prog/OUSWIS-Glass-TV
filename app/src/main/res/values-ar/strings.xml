@@ -501,4 +501,7 @@
     <string name="carriers_reset">استعادة الجدول الأصلي</string>
     <string name="match_all_other">كل قنوات الناقل تعرض غير هذه المباراة</string>
     <string name="match_log_now">قنوات المباريات المعروضة الآن</string>
+    <string name="match_starts_on">تبدأ الساعة %1$s على %2$s</string>
+    <string name="match_open_nearest">افتح %s الآن</string>
+    <string name="match_carrier">الناقل: %s</string>
 </resources>

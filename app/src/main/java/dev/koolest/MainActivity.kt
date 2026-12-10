@@ -4693,6 +4693,7 @@ class MainActivity : Activity() {
         val asked = SystemClock.elapsedRealtime()
         // Worked out ahead (resolveMatchChannels): the player opens at once on the match's channel, no panel.
         OUSWIS_MATCH_OPTS[m.key]?.takeIf { it.channels.isNotEmpty() && !testStall }?.let { o ->
+            if (early(m)) return startsPage(m, o.channels, o)
             logMatchOpen(m, o, asked)
             return playChannel(m, o.channels)
         }
@@ -4718,8 +4719,17 @@ class MainActivity : Activity() {
                 o.channels.isEmpty() -> getString(R.string.match_not_in_subscription)
                 else -> getString(R.string.match_wait_unknown)
             }
-            android.util.Log.i("OUSWIS", "match wait: 10 s, $why")
-            matchLogAdd(m, o, SystemClock.elapsedRealtime() - asked, why)
+            val carrier = carrierOf(m)
+            android.util.Log.i("OUSWIS", "match wait: 10 s, carrier=${carrier.orEmpty()}, ${if (carrier != null) "" else why}")
+            matchLogAdd(m, o, SystemClock.elapsedRealtime() - asked, carrier?.let { getString(R.string.match_carrier, it) } ?: why)
+            if (carrier != null) {
+                // (the table knows who carries it: its line, its nearest channel to open now, and «إعادة المحاولة»)
+                val near = LiveTv.nearest(Carriers.forCompetition(m.competition))
+                showPage(title, listOfNotNull(page(startsLine(m, carrier)) { closeLauncherSettings() },
+                    near.takeIf { it.isNotEmpty() }?.let { page(getString(R.string.match_open_nearest, carrier)) { closeLauncherSettings(); playChannel(m, it) } },
+                    page(getString(R.string.xtream_retry)) { openMatch(m) }), focus = 1, back = { closeLauncherSettings() })
+                return@postDelayed
+            }
             showPage(title, listOf(page(why) { closeLauncherSettings() }, page(getString(R.string.xtream_retry)) { openMatch(m) }), focus = 1, back = { closeLauncherSettings() })
         }, 10_000)
         // one look-up at a time (this press is answered when the one under way ends); one that never answered (a
@@ -4760,7 +4770,10 @@ class MainActivity : Activity() {
                 if (want == null || settingsScrim.visibility != View.VISIBLE || findViewById<TextView>(R.id.settingsTitle).text.toString() != title) return@post
                 matchWanted = null
                 when {
+                    result != null && result.channels.isNotEmpty() && early(m) -> startsPage(m, result.channels, result)
                     result != null && result.channels.isNotEmpty() -> { closeLauncherSettings(); playChannel(m, result.channels) }
+                    // the table names its broadcaster: never «not known»; its nearest channel to open anyway
+                    carrierOf(m) != null -> startsPage(m, LiveTv.nearest(Carriers.forCompetition(m.competition)), result)
                     // only when the channel is unknown: a panel that says why (the site named none, or the subscription lacks it)
                     result == null -> { showPanel(); showPage(title, listOf(page(getString(R.string.dash_x_error), getString(R.string.try_again)) { closeLauncherSettings(); openMatch(m) }), back = { closeLauncherSettings() }) }
                     result.source == "none-rights" -> { showPanel(); showPage(title, listOf(page(getString(R.string.match_rights_channel, result.names.joinToString(" / "))) { closeLauncherSettings() },
@@ -4818,6 +4831,7 @@ class MainActivity : Activity() {
         }
         val named = o?.names?.joinToString(" / ").orEmpty().ifEmpty { "—" }
         val found = when {
+            o == null && error.isNotEmpty() && error.any { it in '\u0600'..'\u06FF' || it == ' ' } -> error
             o == null -> getString(R.string.dash_x_error) + if (error.isNotEmpty()) " ($error)" else ""
             o.channels.isNotEmpty() -> LiveMatch.shown(o.channels[0].name)
             o.names.isEmpty() -> getString(R.string.match_site_no_channel)
@@ -4884,6 +4898,7 @@ class MainActivity : Activity() {
         val list = OUSWIS_MATCHES
         scheduleKickoffCheck()
         ouswisIo.execute {
+            LiveTv.probeHere.set(true)
             try {
                 // (the sites' reading may be finishing: it tells its listeners just before it ends)
                 for (i in 0 until 50) { if (!ChannelHints.busy()) break; Thread.sleep(100) }
@@ -4904,28 +4919,57 @@ class MainActivity : Activity() {
                 ui.post { dashMatches(); if (dashTab == "sport") dashRow() } // the checked channels on the card and the Sport row
             } catch (e: Throwable) {
                 android.util.Log.w("OUSWIS", "match channels: $e")
+            } finally {
+                LiveTv.probeHere.set(false)
             }
         }
+    }
+
+    /** Pressed more than 5 minutes before its kickoff: a page with its time and channel first, and a button to open it. */
+    private fun early(m: Match) = m.state == "pre" && m.kickoff - System.currentTimeMillis() > 5 * 60_000L
+
+    /** The table's broadcaster of the match, as the card writes it («ثمانية»), or null for a competition it doesn't list. */
+    private fun carrierOf(m: Match): String? = Carriers.forCompetition(m.competition).firstOrNull()?.let { id ->
+        Carriers.name(id).let { if (Locale.getDefault().language == "ar") LiveTv.shortArabic(it) else it } }
+
+    /** «تبدأ الساعة ٧:٠٠ م على ثمانية» (or, once on, the channel alone). */
+    private fun startsLine(m: Match, on: String): String {
+        val t = java.time.Instant.ofEpochMilli(m.kickoff).atZone(java.time.ZoneId.systemDefault()).toLocalTime()
+        return if (m.state == "pre") getString(R.string.match_starts_on, clock(t.hour * 60 + t.minute), on) else getString(R.string.match_carrier, on)
+    }
+
+    private fun startsPage(m: Match, channels: List<LiveChannel>, o: LiveTv.Options?) {
+        val on = shortChannel(m).ifEmpty { carrierOf(m).orEmpty() }
+        android.util.Log.i("OUSWIS", "match early: ${m.key.substringAfter(':')} on=$on channels=${channels.size}")
+        showPanel()
+        showPage("${m.home} × ${m.away}", listOfNotNull(page(startsLine(m, on)) { closeLauncherSettings() },
+            channels.takeIf { it.isNotEmpty() }?.let { cs -> page(getString(R.string.match_open_nearest, on)) {
+                o?.let { logMatchOpen(m, it, SystemClock.elapsedRealtime()) }
+                closeLauncherSettings(); playChannel(m, cs) } }
+                ?: page(getString(R.string.match_not_in_subscription)) { closeLauncherSettings() }),
+            focus = 1, back = { closeLauncherSettings() })
     }
 
     /** A match's check for the log: whether its guide confirmed it, what the card writes, what opens, and the trace. */
     private fun checkLine(m: Match, o: LiveTv.Options) = "match check: ${m.key.substringAfter(':')} sure=${if (o.channels.isNotEmpty() && !o.guessed) "yes" else "no"}" +
         " label=${channelLabel(m)} source=${o.source} names=${o.channels.joinToString(" / ") { it.name }} · ${o.trace}"
 
-    /** When a match begins (a minute after its kickoff): its channel checked again against the guides read now. */
+    /** Half an hour before a match and when it begins: its channel checked again against the guides read now. */
     private val kickoffCheck = Runnable { kickoffRecheck() }
 
     private fun scheduleKickoffCheck() {
         ui.removeCallbacks(kickoffCheck)
         val now = System.currentTimeMillis()
-        val next = OUSWIS_MATCHES.filter { it.state != "post" }.map { it.kickoff + 60_000L }.filter { it > now }.minOrNull() ?: return
+        val next = OUSWIS_MATCHES.filter { it.state != "post" }.flatMap { listOf(it.kickoff - 30 * 60_000L, it.kickoff + 60_000L) }.filter { it > now }.minOrNull() ?: return
         ui.postDelayed(kickoffCheck, (next - now).coerceAtMost(6 * 3600_000L))
     }
 
     private fun kickoffRecheck() {
         val acc = xtream() ?: return
         val now = System.currentTimeMillis()
-        val starting = OUSWIS_MATCHES.filter { it.state != "post" && it.kickoff <= now + 2 * 60_000L && it.kickoff > now - 10 * 60_000L }
+        // (half an hour before its kickoff, and when it begins)
+        fun at(t: Long) = Math.abs(t - now) < 3 * 60_000L
+        val starting = OUSWIS_MATCHES.filter { it.state != "post" && (at(it.kickoff - 30 * 60_000L) || at(it.kickoff + 60_000L)) }
         if (starting.isEmpty()) return scheduleKickoffCheck()
         android.util.Log.i("OUSWIS", "match start: ${starting.joinToString(" ") { it.key.substringAfter(':') }} checked again")
         ouswisIo.execute {
@@ -4936,26 +4980,27 @@ class MainActivity : Activity() {
 
     /** Whether the home screen is in front (a channel's stream is checked only then: never while something plays). */
     @Volatile private var homeShown = false
-    private val aliveSeen = java.util.concurrent.ConcurrentHashMap<String, Pair<Boolean, Long>>()
+    private val aliveSeen = java.util.concurrent.ConcurrentHashMap<String, Pair<Boolean?, Long>>()
+    private val aliveLock = Any()
 
     /**
-     * Whether a channel's stream answers: an error or an empty answer is no; kept for 15 minutes. Null (not known) when
-     * it's slow to answer or while the home screen isn't in front (a subscription with one connection would lose what
-     * is playing).
+     * Whether a channel's stream answers, asked one channel at a time (never two connections to the subscription at
+     * once), once in 15 minutes per channel, only while the home screen is in front. Only «no such stream» (404, 410)
+     * is no; a server that doesn't answer, is slow, or refuses (its connections full) is «not known»: never dead.
      */
-    private fun streamAlive(ch: LiveChannel): Boolean? {
+    private fun streamAlive(ch: LiveChannel): Boolean? = synchronized(aliveLock) {
         aliveSeen[ch.id]?.let { (ok, at) -> if (System.currentTimeMillis() - at < 15 * 60_000L) return ok }
         if (!homeShown) return null
         val acc = xtream() ?: return null
-        val ok = try {
+        val ok: Boolean? = try {
             val c = java.net.URL(acc.liveUrl(ch.id)).openConnection() as java.net.HttpURLConnection
-            c.connectTimeout = 5000; c.readTimeout = 5000; c.setRequestProperty("User-Agent", "OUSWIS-Glass-TV")
+            c.connectTimeout = 3000; c.readTimeout = 3000; c.setRequestProperty("User-Agent", "OUSWIS-Glass-TV")
             try {
-                if (c.responseCode >= 400) false else c.inputStream.use { it.read(ByteArray(188)) > 0 }
+                when (c.responseCode) { 404, 410 -> false; in 200..299 -> true; else -> null }
             } finally { c.disconnect() }
-        } catch (e: java.net.SocketTimeoutException) { return null } catch (e: Exception) { return null }
+        } catch (e: Exception) { null }
         aliveSeen[ch.id] = ok to System.currentTimeMillis()
-        if (!ok) android.util.Log.i("OUSWIS", "match check: ${ch.name} does not answer")
+        android.util.Log.i("OUSWIS", "match check: ${ch.name} answers: ${ok ?: "not known"}")
         return ok
     }
 
@@ -5037,8 +5082,8 @@ class MainActivity : Activity() {
      */
     private fun channelLabel(m: Match): String {
         // only a channel of the subscription, once worked out (never a site's name the subscription lacks)
-        val o = OUSWIS_MATCH_OPTS[m.key] ?: return ""
-        val ch = o.channels.firstOrNull() ?: return ""
+        val o = OUSWIS_MATCH_OPTS[m.key]
+        val ch = o?.channels?.firstOrNull() ?: return Carriers.forCompetition(m.competition).firstOrNull()?.let { Carriers.name(it) }.orEmpty()
         if (!o.guessed) return LiveMatch.shown(ch.name) // its guide names the match: the channel with its number
         // its number not sure: the broadcaster alone («beIN SPORTS», «THMANYAH», «STC TV»)
         val bare = LiveMatch.shown(ch.name).replace(Regex("\\s*\\d+\\b"), "").trim()

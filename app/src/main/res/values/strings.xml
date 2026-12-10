@@ -490,4 +490,7 @@
     <string name="carriers_reset">Back to the original table</string>
     <string name="match_all_other">Every channel of the broadcaster shows something else</string>
     <string name="match_log_now">The listed matches\' channels now</string>
+    <string name="match_starts_on">Starts at %1$s on %2$s</string>
+    <string name="match_open_nearest">Open %s now</string>
+    <string name="match_carrier">Broadcaster: %s</string>
 </resources>

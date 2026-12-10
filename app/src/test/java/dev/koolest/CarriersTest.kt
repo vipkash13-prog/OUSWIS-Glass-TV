@@ -18,7 +18,7 @@ class CarriersTest {
 
     @org.junit.Before fun noSites() { ChannelHints.setRowsForTest(emptyList<ChannelHints.Row>()) }
 
-    @After fun reset() { Carriers.overrides = emptyMap(); LiveTv.alive = null }
+    @After fun reset() { Carriers.overrides = emptyMap(); LiveTv.alive = null; LiveTv.probeHere.set(false) }
 
     @Test fun theTable() {
         assertEquals(listOf("thmanyah"), Carriers.forCompetition("دوري روشن السعودي"))
@@ -134,6 +134,9 @@ class CarriersTest {
             LiveChannel("62", "SHAHID SPORT 2", "SHAHID"))
         val m = match("yk:9", "الدوري الألماني", "Leipzig", "Freiburg")
         LiveTv.alive = { ch -> ch.id != "61" }
+        // (checked only where every match's channel is worked out ahead: a press never waits on a stream)
+        assertEquals(listOf("61", "63"), LiveTv.options(m, panel, mapOf("61" to on("Leipzig vs Freiburg")), kick).channels.map { it.id })
+        LiveTv.probeHere.set(true)
         val o = LiveTv.options(m, panel, mapOf("61" to on("Leipzig vs Freiburg")), kick)
         assertEquals(listOf("63"), o.channels.map { it.id })
         LiveTv.alive = { ch -> ch.id == "62" }
@@ -141,6 +144,29 @@ class CarriersTest {
         assertEquals(listOf("62"), o2.channels.map { it.id })
         assertTrue(o2.guessed)
         assertTrue(o2.trace, "لا تعمل" in o2.trace)
+        // a server that doesn't answer (null): never dead
+        LiveTv.alive = { null }
+        assertEquals(listOf("61", "63"), LiveTv.options(m, panel, mapOf("61" to on("Leipzig vs Freiburg")), kick).channels.map { it.id })
+        // and far from the kickoff (more than 35 minutes): nothing is checked
+        var asked = 0
+        LiveTv.alive = { asked++; false }
+        LiveTv.options(m, panel, mapOf("61" to on("Leipzig vs Freiburg")), kick - 3 * 3600_000L)
+        assertEquals(0, asked)
+    }
+
+    /** Kooora's «beIN SPORTS CONNECT» (a platform) once opened «BEIN OD FILMS»: films are no match's channel. */
+    @Test fun aPlatformIsNoChannelAndFilmsAreNoSport() {
+        val panel = listOf(LiveChannel("1", "BEIN OD FILMS 1", "beIN"), LiveChannel("2", "AR| beIN SPORTS 1 HD", "beIN"),
+            LiveChannel("3", "AR| beIN SPORTS 2 HD", "beIN"), LiveChannel("4", "beIN SPORTS CONNECT", "beIN"))
+        for (n in listOf("BEIN OD FILMS 1", "beIN MOVIES 2", "beIN DRAMA", "SHAHID VOD 1", "MBC ACTION ON DEMAND")) assertEquals(n, "", LiveTv.aliasKey(n))
+        val m = match("yk:c", "الدوري الإنجليزي", "Arsenal", "Chelsea")
+        assertEquals("2", LiveTv.platform("beIN SPORTS CONNECT", m, panel, emptyMap(), kick)!![0].id)
+        assertEquals("3", LiveTv.platform("beIN SPORTS CONNECT", m, panel, mapOf("3" to on("Arsenal vs Chelsea")), kick)!![0].id)
+        assertTrue(LiveTv.carrier(listOf("beIN SPORTS CONNECT"), panel).isEmpty())
+        assertTrue(LiveTv.platformName("beIN SPORTS CONNECT") && LiveTv.platformName("Starz Play App"))
+        // the table's nearest channel, to open before the guides say
+        assertEquals("2", LiveTv.nearest(listOf("bein"), panel)[0].id)
+        assertTrue(LiveTv.nearest(listOf("thmanyah"), panel).isEmpty())
     }
 
     /** Two matches at the same time never on one channel, even when one guide names both. */
