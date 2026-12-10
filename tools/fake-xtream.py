@@ -122,6 +122,10 @@ DEAD = {128}
 # <port>+5: (event id, competition, home, away, the channel the site names, the stream whose guide names the match,
 # what must open (its first copy), sure). All at BASE, 100 minutes after the panel starts.
 BASE = (int(time.time()) + 100 * 60) // 300 * 300
+# Shahid's match sooner (40 minutes after the panel starts): a stream is checked only from half an hour before the kickoff
+NEAR = (int(time.time()) + 40 * 60) // 60 * 60
+def kick(eid):
+    return NEAR if eid == 990006 else BASE
 SIX = [
     (990001, "الدوري السعودي", "الشباب", "الاتفاق", "ثمانية", 120, "STC: THMANYAH.2 ᴴᴰ", True),
     (990002, "الدوري الإنجليزي", "برايتون", "فولهام", "beIN SPORTS 3", 122, "AR| beIN SPORTS 3 HD", True),
@@ -208,7 +212,7 @@ def guide(stream_id):
             add({106: "Goal Rush: Matchweek 13", 107: "Highlights: %s vs %s" % (home, away)}.get(stream_id, "Live: %s vs %s" % (home, away)), k)
     for eid, comp, home, away, site, sid, want, sure in SIX:
         if sid == stream_id:
-            add("Live: نادي %s vs نادي %s" % (home, away), BASE, 2 * 3600)
+            add("Live: نادي %s vs نادي %s" % (home, away), kick(eid), 2 * 3600)
     if stream_id in OTHER:
         add(OTHER[stream_id], BASE, 2 * 3600)
     return {"epg_listings": items}
@@ -229,7 +233,7 @@ def yalla_page(date, mode):
     now = time.time()
     cards = {}
     rows = [(eid, k, home, away, None, None) for eid, k, home, away in matches()] if mode != 5 else \
-        [(eid, BASE, home, away, comp, site) for eid, comp, home, away, site, sid, want, sure in SIX]
+        [(eid, kick(eid), home, away, comp, site) for eid, comp, home, away, site, sid, want, sure in SIX]
     for eid, k, home, away, comp5, site5 in rows:
         if datetime.datetime.fromtimestamp(k, cairo).strftime("%m/%d/%Y") != date:
             continue
