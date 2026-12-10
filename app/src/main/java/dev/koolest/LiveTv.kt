@@ -527,8 +527,10 @@ internal object LiveTv {
                 }
                 val free = pool.firstOrNull { (pk, st) -> pk != k && pk !in taken && st == Carriers.UNKNOWN && !guideOnly(pk, all) }?.first
                 if (free == null) {
-                    out[x.key] = Options(emptyList(), "taken", false, o.names, o.origin, false, o.trace + note + ": لا قناة أخرى متاحة للناقل", o.pool)
-                    moved(x, k, "-", "none free"); continue
+                    // every other channel of the broadcaster is taken at that time: its own stays, its number not sure
+                    // (the card writes the broadcaster alone; Up and Down in the player go through its channels)
+                    out[x.key] = Options(o.channels, o.source, o.sure, o.names, o.origin, true, o.trace + note + ": قنوات الناقل كلها مشغولة، رقمها غير مؤكد", o.pool)
+                    moved(x, k, k, "none free"); continue
                 }
                 out[x.key] = Options(copiesFor(free, all).ifEmpty { o.channels }, o.source, o.sure, o.names, o.origin, true, o.trace + note + " → ${label(free, all)} (غير مؤكدة)", o.pool)
                 moved(x, k, free, "unsure")
