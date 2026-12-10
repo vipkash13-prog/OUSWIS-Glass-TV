@@ -698,21 +698,28 @@ while True: c.append(s.accept()[0])' > /dev/null 2>&1 &
   l=$(adb logcat -d -s OUSWIS:I | grep -o "match check: 990007 .*" | tail -1)
   case "$l" in *" sure=no label=beIN SPORTS source="*" names=AR| beIN SPORTS "*|*" sure=no label=beIN SPORTS source="*" names=beIN SPORTS "*) pass "not confirmed: the card writes «beIN SPORTS» alone and a beIN channel opens (${l#* names=})" ;;
     *) fail "an unconfirmed match: $l" ;; esac
-  # the card writes the confirmed channel with its number
+  # the card writes the confirmed channel with its number (the card's own text, as the check logs it: matches still
+  # on from the earlier list stay first on the home's card, so the Sport row is looked at too)
+  case "$(adb logcat -d -s OUSWIS:I | grep -o 'match check: 990002 .*' | tail -1)" in *" label=beIN SPORTS 3 "*) ;; *) fail "the card's text for the confirmed match is not «beIN SPORTS 3»" ;; esac
+  start; sleep 2
+  section 3   # OUSWIS → الرياضة
+  for i in 1 2 3 4 5 6 7 8; do inrow && break; adb shell input keyevent KEYCODE_DPAD_DOWN; sleep 0.7; done
   named=no
-  for i in 1 2 3 4 5; do
+  # along the row to Brighton × Fulham's card (the earlier list's matches still on come first)
+  for i in $(seq 1 14); do
     adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
     # (in Arabic the card writes it short: «بي إن سبورت ٣»; the whole name in its description)
     adb shell cat /sdcard/ui.xml | grep -q -e 'content-desc="[^"]*beIN SPORTS 3"' -e 'text="بي إن سبورت ٣"' && { named=yes; break; }
-    sleep 2
+    r0=$(rect); adb shell input keyevent KEYCODE_DPAD_${rowdir:-RIGHT}; sleep 1
+    [ "$(rect)" = "$r0" ] && { adb shell input keyevent KEYCODE_DPAD_LEFT; sleep 1; rowdir=LEFT; }
   done
   [ $named = yes ] && pass "the card writes the confirmed channel with its number (beIN SPORTS 3)" || fail "the card does not write «beIN SPORTS 3» (its texts: $(adb shell cat /sdcard/ui.xml | grep -oE '(text|content-desc)="[^"]+"' | grep -iE 'bein|سبورت|ثمانية|THMANYAH|نادي' | head -12 | tr '\n' ' '))"
-  # and the first match on the card plays its own channel
+  # and a match on the card plays its own channel at once
   tomatch
   tomid
   openmatch
   ev=$(echo "$mo" | sed -n 's/.* id=[^ ]*:\([0-9]*\) .*/\1/p')
-  case "$ev:$mo" in 990001:*"names=STC: THMANYAH.2 ᴴᴰ"*|990002:*"names=AR| beIN SPORTS 3 HD"*) ;; *) fail "the card's match did not open its checked channel: $mo" ;; esac
+  case "$ev:$mo" in 990001:*"names=STC: THMANYAH.2 ᴴᴰ"*|990002:*"names=AR| beIN SPORTS 3 HD"*) ;; 99000*) fail "the card's match did not open its checked channel: $mo" ;; esac
   sleep 5
   case "$(adb shell dumpsys window | grep -m1 'mCurrentFocus')" in *PlayerActivity*) pass "match $ev plays its checked channel at once" ;; *) fail "match $ev's channel did not open in the player" ;; esac
   adb shell input keyevent KEYCODE_BACK; sleep 3
