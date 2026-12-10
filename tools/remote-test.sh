@@ -733,7 +733,7 @@ while True: c.append(s.accept()[0])' > /dev/null 2>&1 &
   tomid
   openmatch
   ev=$(echo "$mo" | sed -n 's/.* id=[^ ]*:\([0-9]*\) .*/\1/p')
-  case "$ev:$mo" in 990001:*"names=STC: THMANYAH.2 ᴴᴰ"*|990002:*"names=AR| beIN SPORTS 3 HD"*) ;; 99000*) fail "the card's match did not open its checked channel: $mo" ;; esac
+  case "$ev:$mo" in 990001:*"names=STC: THMANYAH.2 ᴴᴰ"*|990002:*"names=AR| beIN SPORTS 3 HD"*|990006:*"names=F: SHAHID SPORT 1"*) ;; 99000*) fail "the card's match did not open its checked channel: $mo" ;; esac
   sleep 5
   case "$(adb shell dumpsys window | grep -m1 'mCurrentFocus')" in *PlayerActivity*) pass "match $ev plays its checked channel at once" ;; *) fail "match $ev's channel did not open in the player" ;; esac
   adb shell input keyevent KEYCODE_BACK; sleep 3
