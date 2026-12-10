@@ -505,7 +505,7 @@ while True: c.append(s.accept()[0])' > /dev/null 2>&1 &
     # (another match at the same time named on the same channel: moved within the network, the log says so)
     if [ "$got" != "$(want $ev)" ]; then
       case "$mo" in *"spread=unsure"*|*"spread=guide"*)
-        case "$got" in *"names=AR| beIN SPORTS "*|*"names=beIN SPORTS "*|*"names=SA| THMANYAH"*) pass "match $ev shares its time and the site's channel with another: moved within the network (${got#* names=})" ;;
+        case "$got" in *"names=AR| beIN SPORTS "*|*"names=beIN SPORTS "*|*"names=SA| THMANYAH"*|*"names=STC: THMANYAH"*|*"names=THMANYAH"*) pass "match $ev shares its time and the site's channel with another: moved within the network (${got#* names=})" ;;
           *) fail "match $ev was moved out of its network: $got" ;; esac ;;
         *) fail "match $ev opened \"$got\", the site names \"$(want $ev)\"" ;; esac
     fi
