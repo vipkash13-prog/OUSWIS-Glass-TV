@@ -4901,7 +4901,7 @@ class MainActivity : Activity() {
                 java.io.File(filesDir, "match-channels.json").writeText(org.json.JSONObject().put("who", acc.server + "|" + acc.user).put("items", items).toString())
                 android.util.Log.i("OUSWIS", "match channels: ${out.values.count { it.channels.isNotEmpty() }} of ${list.size} matches known ahead")
                 list.forEach { m -> out[m.key]?.let { o -> android.util.Log.i("OUSWIS", checkLine(m, o)) } }
-                ui.post { dashMatches() } // a channel found through Kooora is written on the card
+                ui.post { dashMatches(); if (dashTab == "sport") dashRow() } // the checked channels on the card and the Sport row
             } catch (e: Throwable) {
                 android.util.Log.w("OUSWIS", "match channels: $e")
             }
@@ -5235,6 +5235,8 @@ class MainActivity : Activity() {
         if (key == rowShown && row.childCount > 0) return
         rowShown = key
         val hadFocus = row.hasFocus()
+        // (a match's channel checked again redraws the row: the focus stays on the same card, not the first)
+        val focusedAt = row.focusedChild?.let { row.indexOfChild(it) } ?: -1
         row.removeAllViews()
         if (items.isEmpty()) {
             if (hadFocus) dashHome()?.requestFocus()
@@ -5249,7 +5251,7 @@ class MainActivity : Activity() {
             if (i == 0) card.id = R.id.dashFirst // Down from the featured spot lands here, not on the dock
             row.addView(card, LinearLayout.LayoutParams(if (item is XItem) px(115) else px(258), px(172)).apply { if (i > 0) leftMargin = px(9) })
         }
-        if (hadFocus) firstDashItem()?.requestFocus()
+        if (hadFocus) (row.getChildAt(focusedAt)?.takeIf { dashTab == "sport" } ?: firstDashItem())?.requestFocus()
     }
 
     /**
