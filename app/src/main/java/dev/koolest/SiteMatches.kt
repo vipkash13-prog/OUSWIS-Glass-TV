@@ -62,23 +62,11 @@ internal object SiteMatches {
     }
 
     /**
-     * The competition's rights holder in our region, for a match whose channel isn't announced yet: the Saudi
-     * competitions on Thmanyah, Italy's on STC TV SPORTS (STARZPLAY SPORTS), the rest of Europe's leagues and cups and the Champions League on beIN SPORTS. Null
-     * otherwise.
+     * The competition's rights holder in our region (the table in Settings → OUSWIS → «ناقلو البطولات», Carriers), for
+     * a match whose channel isn't announced yet: its first channel. Null for a competition the table doesn't list.
      */
     fun rightsChannel(competition: String): String? = rightsChannels(competition).firstOrNull()
 
-    /** The rights holder's channels in the order to try: Italy's on STC TV SPORTS 1, else STARZPLAY SPORTS 1. */
-    fun rightsChannels(competition: String): List<String> = when {
-        ITALY.containsMatchIn(competition) -> listOf("STC TV SPORTS 1", "STARZPLAY SPORTS 1")
-        else -> listOfNotNull(rightsHolder(competition))
-    }
-
-    private val ITALY = Regex("الإيطالي|الايطالي|إيطاليا|ايطاليا|(?i)serie a|coppa italia|supercoppa|italian")
-
-    private fun rightsHolder(competition: String): String? = when {
-        Regex("السعودي|روشن|كأس الملك|خادم الحرمين").containsMatchIn(competition) -> "ثمانية 1"
-        Regex("أوروبا|الأوروبي|المؤتمر|الإنجليزي|الإنجليزية|الإسباني|إسبانيا|الإيطالي|إيطاليا|الألماني|ألمانيا|الفرنسي|فرنسا").containsMatchIn(competition) -> "beIN SPORTS 1"
-        else -> null
-    }
+    /** The table's broadcasters' first channels, in the order to try (Italy's: STC TV SPORTS 1, else STARZPLAY SPORTS 1). */
+    fun rightsChannels(competition: String): List<String> = Carriers.forCompetition(competition).mapNotNull { Carriers.FIRST[it] }
 }

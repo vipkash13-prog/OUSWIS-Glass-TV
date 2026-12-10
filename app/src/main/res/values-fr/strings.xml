@@ -456,7 +456,7 @@
     <string name="match_src_yalla">Yallakora</string>
     <string name="match_src_filgoal">Filgoal</string>
     <string name="match_number_from">numéro : %1$s</string>
-    <string name="match_number_guessed">numéro incertain : deux matchs en même temps sur une chaîne</string>
+    <string name="match_number_guessed">numéro incertain : aucun guide ne nomme le match</string>
     <string name="player_hint_channels">▲▼ les chaînes du réseau · OK maintenu : son et sous-titres</string>
     <string name="match_wait_list">Les chaînes de l’abonnement ne sont pas encore chargées</string>
     <string name="match_wait_unknown">La chaîne qui le diffuse n’est pas encore connue</string>
@@ -464,4 +464,15 @@
     <string name="adhan_in">%1$s dans %2$d minutes</string>
     <string name="badge_new">Nouveau</string>
     <string name="badge_new_episodes">Nouveaux épisodes</string>
+    <string name="carriers_table">Diffuseurs par compétition</string>
+    <string name="carriers_cups">Ligue des champions, Ligue des champions AFC Élite et 2, Coupe du monde</string>
+    <string name="carriers_saudi">Roshn League, Coupe du Roi, Supercoupe saoudienne</string>
+    <string name="carriers_eng">Championnats anglais, espagnol et français</string>
+    <string name="carriers_italy">Italien</string>
+    <string name="carriers_germany">Allemand</string>
+    <string name="carriers_europe">Ligue Europa et Ligue Conférence</string>
+    <string name="carriers_none">Aucun diffuseur</string>
+    <string name="carriers_reset">Revenir au tableau d\'origine</string>
+    <string name="match_all_other">Toutes les chaînes du diffuseur montrent autre chose</string>
+    <string name="match_log_now">Chaînes des matchs affichés</string>
 </resources>

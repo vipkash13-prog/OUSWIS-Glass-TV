@@ -331,6 +331,8 @@ class MainActivity : Activity() {
         window.decorView.layoutDirection = resources.configuration.layoutDirection
         setContentView(R.layout.activity_main)
         takeTestSites(intent)
+        loadCarriers()
+        LiveTv.alive = { ch -> streamAlive(ch) }
         ChannelHints.onChange = Runnable { ui.post {
             OUSWIS_MATCHES = pickMatches(OUSWIS_ESPN)
             if (OUSWIS_MATCHES.isNotEmpty()) OUSWIS_MATCH_STATE = "ok"
@@ -433,6 +435,7 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        homeShown = true
         motion?.resume()
         // While Koolest is on screen, the Home button service hands every button to it first: past the service, the
         // TV's own handling (TCL's app and menu keys) would run before Koolest saw an Only-in-Koolest button.
@@ -489,6 +492,7 @@ class MainActivity : Activity() {
     }
 
     override fun onPause() {
+        homeShown = false
         motion?.pause() // nothing moves behind an app
         if (HomeOverride.inKoolest === keyHook) HomeOverride.inKoolest = null // only our own: another screen may have resumed first
         // Leaving while waiting for a button: stop, or the next app's first button would be swallowed.
@@ -1450,6 +1454,8 @@ class MainActivity : Activity() {
                 dashPrayer()
                 renderSettings(ADHAN_ROW)
             },
+            // 44: who carries each competition (the rights change every season)
+            Triple(s(R.string.carriers_table), "") { carriersPage() },
         )
         val (name, _, picks) = SETTINGS_GROUPS.first { focus in it.third }
         showPage(s(name), picks.map { rows[it] }, picks.indexOf(focus), back = { settingsHome(SETTINGS_GROUPS.indexOfFirst { it.first == name }) })
@@ -4707,6 +4713,7 @@ class MainActivity : Activity() {
             val why = when {
                 LiveTv.channels.isEmpty() -> getString(R.string.match_wait_list)
                 o == null -> getString(R.string.match_wait_unknown)
+                o.source == "rejected" || o.source == "taken" -> getString(R.string.match_all_other)
                 o.names.isEmpty() && o.channels.isEmpty() -> getString(R.string.match_site_no_channel)
                 o.channels.isEmpty() -> getString(R.string.match_not_in_subscription)
                 else -> getString(R.string.match_wait_unknown)
@@ -4758,6 +4765,9 @@ class MainActivity : Activity() {
                     result == null -> { showPanel(); showPage(title, listOf(page(getString(R.string.dash_x_error), getString(R.string.try_again)) { closeLauncherSettings(); openMatch(m) }), back = { closeLauncherSettings() }) }
                     result.source == "none-rights" -> { showPanel(); showPage(title, listOf(page(getString(R.string.match_rights_channel, result.names.joinToString(" / "))) { closeLauncherSettings() },
                         page(getString(R.string.match_not_in_subscription)) { closeLauncherSettings() }, closestLine(result.names)), back = { closeLauncherSettings() }) }
+                    // every channel of the broadcaster shows something else (or is taken by another match at the same time)
+                    result.source == "rejected" || result.source == "taken" -> { showPanel(); showPage(title, listOf(page(getString(R.string.match_all_other)) { closeLauncherSettings() },
+                        page(result.trace.substringAfter(" · ").take(90)) { closeLauncherSettings() }), back = { closeLauncherSettings() }) }
                     result.names.isEmpty() -> { showPanel(); showPage(title, listOf(page(getString(R.string.match_site_no_channel)) { closeLauncherSettings() }), back = { closeLauncherSettings() }) }
                     // one short line each (a row is one line: a title with a long value beside it was squeezed out)
                     else -> { showPanel(); showPage(title, listOf(page(getString(R.string.match_site_channel, result.names.joinToString(" / "))) { closeLauncherSettings() },
@@ -4788,6 +4798,7 @@ class MainActivity : Activity() {
     private var testStall = false
 
     private fun logMatchOpen(m: Match, o: LiveTv.Options, asked: Long) {
+        android.util.Log.i("OUSWIS", checkLine(m, o))
         android.util.Log.i("OUSWIS", "match open: ${SystemClock.elapsedRealtime() - asked} ms spread=${if (o.guessed) "unsure" else if (o.source == "guide") "guide" else "-"} id=${m.key} source=${o.source} site=${o.names.joinToString(" / ")} names=${o.channels.joinToString(" / ") { it.name }}")
         matchLogAdd(m, o, SystemClock.elapsedRealtime() - asked)
     }
@@ -4823,7 +4834,8 @@ class MainActivity : Activity() {
             })
         }
         val version = try { packageManager.getPackageInfo(packageName, 0).longVersionCode } catch (e: Exception) { 0L }
-        val line = "$at · v$version  ${m.home} × ${m.away}\t$src · $named → $found$number · $ms ms"
+        // what was checked: the broadcaster in the table, each channel looked at and why it was left, the one chosen
+        val line = "$at · v$version  ${m.home} × ${m.away}\t$src · $named → $found$number · $ms ms" + (o?.trace?.takeIf { it.isNotEmpty() }?.let { "\t$it" } ?: "")
         io.execute {
             try {
                 val old = if (matchLogFile.exists()) matchLogFile.readLines().filter { it.isNotBlank() } else emptyList()
@@ -4849,8 +4861,16 @@ class MainActivity : Activity() {
             val lines = try { if (matchLogFile.exists()) matchLogFile.readLines().filter { it.isNotBlank() }.takeLast(10).reversed() else emptyList() } catch (e: Exception) { emptyList() }
             ui.post {
                 if (settingsScrim.visibility != View.VISIBLE) return@post
-                showPage(getString(R.string.match_log), if (lines.isEmpty()) listOf(page(getString(R.string.match_log_none)) {})
-                    else lines.map { l -> page(l.substringBefore('\t'), l.substringAfter('\t', "")) {} }, back = { renderSettings(MATCH_LOG_ROW) })
+                // each press (its line, then what was checked, a row per part), then every listed match's channel now
+                fun parts(trace: String) = trace.split(" · ").filter { it.isNotBlank() }.flatMap { it.chunked(88) }.map { page("   $it") {} }
+                val pressed = lines.flatMap { l -> l.split('\t').let { f -> listOf(page(f[0], f.getOrElse(1) { "" }) {}) + parts(f.getOrElse(2) { "" }) } }
+                val now = OUSWIS_MATCHES.filter { it.state != "post" }.take(12).flatMap { m ->
+                    val o = OUSWIS_MATCH_OPTS[m.key]
+                    listOf(page("${m.home} × ${m.away}", channelLabel(m).ifEmpty { "—" }) {}) + parts(o?.trace.orEmpty())
+                }
+                val rows = (if (lines.isEmpty()) listOf(page(getString(R.string.match_log_none)) {}) else pressed) +
+                    (if (now.isEmpty()) emptyList() else listOf(page(getString(R.string.match_log_now)) {}) + now)
+                showPage(getString(R.string.match_log), rows, back = { renderSettings(MATCH_LOG_ROW) })
             }
         }
     }
@@ -4862,27 +4882,115 @@ class MainActivity : Activity() {
     private fun resolveMatchChannels() {
         val acc = xtream() ?: return
         val list = OUSWIS_MATCHES
+        scheduleKickoffCheck()
         ouswisIo.execute {
             try {
                 // (the sites' reading may be finishing: it tells its listeners just before it ends)
                 for (i in 0 until 50) { if (!ChannelHints.busy()) break; Thread.sleep(100) }
                 if (LiveTv.channels.isEmpty() || !ChannelHints.ready() || list.isEmpty()) return@execute
                 val out = HashMap(OUSWIS_MATCH_OPTS)
-                list.forEach { m -> out[m.key] = LiveTv.options(this, m) }
+                // (until the guides are read after a start, a match keeps the channel the last run checked)
+                list.forEach { m -> out[m.key] = OUSWIS_MATCH_OPTS[m.key]?.takeIf { !LiveTv.guidesRead() && it.channels.isNotEmpty() } ?: LiveTv.options(this, m) }
                 LiveTv.spread(list, out) // two matches at the same time never on one channel
                 OUSWIS_MATCH_OPTS = out
                 val items = org.json.JSONObject()
                 out.forEach { (k, o) ->
-                    items.put(k, org.json.JSONObject().put("s", o.source).put("o", o.origin).put("g", o.guessed).put("n", org.json.JSONArray(o.names))
+                    items.put(k, org.json.JSONObject().put("s", o.source).put("o", o.origin).put("g", o.guessed).put("t", o.trace).put("n", org.json.JSONArray(o.names))
                         .put("c", org.json.JSONArray().apply { o.channels.forEach { put(org.json.JSONArray().put(it.id).put(it.name)) } }))
                 }
                 java.io.File(filesDir, "match-channels.json").writeText(org.json.JSONObject().put("who", acc.server + "|" + acc.user).put("items", items).toString())
                 android.util.Log.i("OUSWIS", "match channels: ${out.values.count { it.channels.isNotEmpty() }} of ${list.size} matches known ahead")
+                list.forEach { m -> out[m.key]?.let { o -> android.util.Log.i("OUSWIS", checkLine(m, o)) } }
                 ui.post { dashMatches() } // a channel found through Kooora is written on the card
             } catch (e: Throwable) {
                 android.util.Log.w("OUSWIS", "match channels: $e")
             }
         }
+    }
+
+    /** A match's check for the log: whether its guide confirmed it, what the card writes, what opens, and the trace. */
+    private fun checkLine(m: Match, o: LiveTv.Options) = "match check: ${m.key.substringAfter(':')} sure=${if (o.channels.isNotEmpty() && !o.guessed) "yes" else "no"}" +
+        " label=${channelLabel(m)} source=${o.source} names=${o.channels.joinToString(" / ") { it.name }} · ${o.trace}"
+
+    /** When a match begins (a minute after its kickoff): its channel checked again against the guides read now. */
+    private val kickoffCheck = Runnable { kickoffRecheck() }
+
+    private fun scheduleKickoffCheck() {
+        ui.removeCallbacks(kickoffCheck)
+        val now = System.currentTimeMillis()
+        val next = OUSWIS_MATCHES.filter { it.state != "post" }.map { it.kickoff + 60_000L }.filter { it > now }.minOrNull() ?: return
+        ui.postDelayed(kickoffCheck, (next - now).coerceAtMost(6 * 3600_000L))
+    }
+
+    private fun kickoffRecheck() {
+        val acc = xtream() ?: return
+        val now = System.currentTimeMillis()
+        val starting = OUSWIS_MATCHES.filter { it.state != "post" && it.kickoff <= now + 2 * 60_000L && it.kickoff > now - 10 * 60_000L }
+        if (starting.isEmpty()) return scheduleKickoffCheck()
+        android.util.Log.i("OUSWIS", "match start: ${starting.joinToString(" ") { it.key.substringAfter(':') }} checked again")
+        ouswisIo.execute {
+            try { LiveTv.rescan(acc, starting) } catch (e: Throwable) { android.util.Log.w("OUSWIS", "match start: $e") }
+            resolveMatchChannels() // (the card then writes the channel with its number, once its guide names the match)
+        }
+    }
+
+    /** Whether the home screen is in front (a channel's stream is checked only then: never while something plays). */
+    @Volatile private var homeShown = false
+    private val aliveSeen = java.util.concurrent.ConcurrentHashMap<String, Pair<Boolean, Long>>()
+
+    /**
+     * Whether a channel's stream answers: an error or an empty answer is no; kept for 15 minutes. Null (not known) when
+     * it's slow to answer or while the home screen isn't in front (a subscription with one connection would lose what
+     * is playing).
+     */
+    private fun streamAlive(ch: LiveChannel): Boolean? {
+        aliveSeen[ch.id]?.let { (ok, at) -> if (System.currentTimeMillis() - at < 15 * 60_000L) return ok }
+        if (!homeShown) return null
+        val acc = xtream() ?: return null
+        val ok = try {
+            val c = java.net.URL(acc.liveUrl(ch.id)).openConnection() as java.net.HttpURLConnection
+            c.connectTimeout = 5000; c.readTimeout = 5000; c.setRequestProperty("User-Agent", "OUSWIS-Glass-TV")
+            try {
+                if (c.responseCode >= 400) false else c.inputStream.use { it.read(ByteArray(188)) > 0 }
+            } finally { c.disconnect() }
+        } catch (e: java.net.SocketTimeoutException) { return null } catch (e: Exception) { return null }
+        aliveSeen[ch.id] = ok to System.currentTimeMillis()
+        if (!ok) android.util.Log.i("OUSWIS", "match check: ${ch.name} does not answer")
+        return ok
+    }
+
+    // ---------- the broadcasters' table (Settings → OUSWIS → «ناقلو البطولات») ----------
+
+    private val carrierRows = mapOf("cups" to R.string.carriers_cups, "saudi" to R.string.carriers_saudi, "eng_esp_fra" to R.string.carriers_eng,
+        "italy" to R.string.carriers_italy, "germany" to R.string.carriers_germany, "europe" to R.string.carriers_europe)
+    private val carrierChoices = listOf(listOf("thmanyah"), listOf("bein"), listOf("stctv", "starzplay"), listOf("starzplay"), listOf("stctv"),
+        listOf("mbcaction", "shahid"), listOf("mbcaction"), listOf("shahid"), emptyList())
+
+    private fun loadCarriers() {
+        Carriers.overrides = Carriers.ROWS.mapNotNull { r -> prefs.getString("carriers_" + r.id, null)?.let { r.id to Carriers.parse(it) } }.toMap()
+    }
+
+    private fun carriersValue(ids: List<String>) = if (ids.isEmpty()) getString(R.string.carriers_none) else Carriers.names(ids)
+
+    private fun carriersPage(focus: Int = 0) {
+        val rows = Carriers.ROWS
+        showPage(getString(R.string.carriers_table), rows.mapIndexed { i, r ->
+            page(getString(carrierRows.getValue(r.id)), carriersValue(Carriers.broadcasters(r))) { carrierPick(i) }
+        } + page(getString(R.string.carriers_reset)) {
+            prefs.edit().apply { rows.forEach { remove("carriers_" + it.id) } }.apply()
+            loadCarriers(); resolveMatchChannels(); carriersPage(rows.size)
+        }, focus, back = { renderSettings(CARRIERS_ROW) })
+    }
+
+    private fun carrierPick(i: Int) {
+        val r = Carriers.ROWS[i]
+        val now = Carriers.broadcasters(r)
+        showPage(getString(carrierRows.getValue(r.id)), carrierChoices.map { c ->
+            page(carriersValue(c), if (c == now) "✓" else "") {
+                prefs.edit().putString("carriers_" + r.id, c.joinToString(",")).apply()
+                loadCarriers(); resolveMatchChannels(); carriersPage(i)
+            }
+        }, carrierChoices.indexOf(now).coerceAtLeast(0), back = { carriersPage(i) })
     }
 
     /** The answers saved by the last run (same account), so the first press after a restart is instant too. */
@@ -4900,7 +5008,7 @@ class MainActivity : Activity() {
                 val o = items.getJSONObject(k)
                 val n = o.getJSONArray("n").let { a -> (0 until a.length()).map { a.getString(it) } }
                 val c = o.getJSONArray("c").let { a -> (0 until a.length()).map { a.getJSONArray(it).let { r -> LiveChannel(r.getString(0), r.getString(1), "") } } }
-                out[k] = LiveTv.Options(c, o.optString("s", if (c.isEmpty()) "none" else "site"), c.isNotEmpty(), n, o.optString("o"), o.optBoolean("g"))
+                out[k] = LiveTv.Options(c, o.optString("s", if (c.isEmpty()) "none" else "site"), c.isNotEmpty(), n, o.optString("o"), o.optBoolean("g"), o.optString("t"))
             }
             OUSWIS_MATCH_OPTS = out
         } catch (e: Exception) { }
@@ -4928,17 +5036,13 @@ class MainActivity : Activity() {
      * competition's rights holder, marked as expected. ESPN's American broadcasters never.
      */
     private fun channelLabel(m: Match): String {
-        // two matches at the same time named on one channel, unsettled by the guides: the network alone («بي إن سبورت»)
-        OUSWIS_MATCH_OPTS[m.key]?.takeIf { it.guessed && it.channels.isNotEmpty() }?.let { o ->
-            return LiveMatch.shown(o.channels[0].name).replace(Regex("\\s*\\d+\\b"), "").trim() }
-        // the channel that opens, once worked out: never a platform's name («Starz Play App») nor a number the guides corrected
-        OUSWIS_MATCH_OPTS[m.key]?.channels?.firstOrNull()?.let { return LiveMatch.shown(it.name) }
-        val site = (if (m.key.startsWith("yk:")) m.broadcasts.firstOrNull { it.isNotBlank() } else ChannelHints.channelsFor(m).firstOrNull())
-            ?.takeUnless { Regex("(?i)\\bapp\\b|تطبيق").containsMatchIn(it) } // a platform's app is no channel
-        if (site != null) return site
-        // not announced by the site: the channel Kooora's «where to watch» led to in the subscription, when worked out
-        OUSWIS_MATCH_OPTS[m.key]?.takeIf { it.source == "kooora" && it.channels.isNotEmpty() }?.let { return LiveMatch.shown(it.channels[0].name) }
-        return SiteMatches.rightsChannel(m.competition).orEmpty() // (the expected one, unmarked: the viewer's choice)
+        // only a channel of the subscription, once worked out (never a site's name the subscription lacks)
+        val o = OUSWIS_MATCH_OPTS[m.key] ?: return ""
+        val ch = o.channels.firstOrNull() ?: return ""
+        if (!o.guessed) return LiveMatch.shown(ch.name) // its guide names the match: the channel with its number
+        // its number not sure: the broadcaster alone («beIN SPORTS», «THMANYAH», «STC TV»)
+        val bare = LiveMatch.shown(ch.name).replace(Regex("\\s*\\d+\\b"), "").trim()
+        return if (LiveTv.aliasKey(bare).isNotEmpty()) bare else Carriers.ALL[LiveTv.family(ch.name).ifEmpty { LiveTv.catFamily(ch) }] ?: bare
     }
 
     /** The teams as Yallakora writes them, on an Arabic screen (ESPN's English names otherwise stay). */
@@ -6410,7 +6514,7 @@ class MainActivity : Activity() {
         const val CITY_ROW = 14 // positions in the settings list (see renderSettings), not where they show
         /** Settings groups: name, a hint of what's in it, and its settings (positions in renderSettings' list) in show order. */
         val SETTINGS_GROUPS = listOf(
-            Triple(R.string.ouswis_group, R.string.ouswis_hint, listOf(VERSION_ROW, XTREAM_ROW, OUSWIS_REFRESH_ROW, KEYS_ROW, MATCH_LOG_ROW, CRASH_LOG_ROW)),
+            Triple(R.string.ouswis_group, R.string.ouswis_hint, listOf(VERSION_ROW, XTREAM_ROW, OUSWIS_REFRESH_ROW, KEYS_ROW, CARRIERS_ROW, MATCH_LOG_ROW, CRASH_LOG_ROW)),
             Triple(R.string.look, R.string.look_hint, listOf(LANG_ROW, MOTION_ROW, ADHAN_ROW, 1, 2, 3, 4, 5)),
             Triple(R.string.bg_title, R.string.bg_hint, listOf(BG_ROW)), // its own page of pictures (settingsHome)
             Triple(R.string.home_screen, R.string.home_screen_hint, listOf(ROWS_ROW, 0, 22, HOME_MUSIC_ROW, BAR_DATES_ROW, 6, 7, 8, 9)),
@@ -6431,6 +6535,7 @@ class MainActivity : Activity() {
         const val MATCH_LOG_ROW = 41
         const val CRASH_LOG_ROW = 42
         const val ADHAN_ROW = 43
+        const val CARRIERS_ROW = 44
         const val PAGE_H = 800 // dp: the home's page (the screen is 540)
         const val HERO_GOLD = 0xFFE8C26A.toInt()
         /** The "package" of OUSWIS's own cards (films, series, matches, prayer times). */

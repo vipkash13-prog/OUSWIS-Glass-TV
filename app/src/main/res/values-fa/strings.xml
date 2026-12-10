@@ -457,7 +457,7 @@
     <string name="match_src_yalla">یلاکوره</string>
     <string name="match_src_filgoal">فیلگل</string>
     <string name="match_number_from">شماره از: %1$s</string>
-    <string name="match_number_guessed">شماره قطعی نیست: دو بازی هم‌زمان روی یک کانال</string>
+    <string name="match_number_guessed">شماره قطعی نیست: راهنمای برنامه نام مسابقه را ندارد</string>
     <string name="player_hint_channels">▲▼ کانال‌های شبکه · نگه داشتن دکمه وسط: صدا و زیرنویس</string>
     <string name="match_wait_list">کانال‌های اشتراک شما هنوز بارگیری نشده</string>
     <string name="match_wait_unknown">کانال پخش‌کننده هنوز معلوم نیست</string>
@@ -465,4 +465,15 @@
     <string name="adhan_in">%1$s تا %2$d دقیقه دیگر</string>
     <string name="badge_new">جدید</string>
     <string name="badge_new_episodes">قسمت‌های جدید</string>
+    <string name="carriers_table">پخش‌کننده هر رقابت</string>
+    <string name="carriers_cups">لیگ قهرمانان اروپا، نخبگان آسیا، آسیا ۲، جام جهانی</string>
+    <string name="carriers_saudi">لیگ روشن، جام ملک، سوپرجام عربستان</string>
+    <string name="carriers_eng">لیگ‌های انگلیس، اسپانیا و فرانسه</string>
+    <string name="carriers_italy">ایتالیا</string>
+    <string name="carriers_germany">آلمان</string>
+    <string name="carriers_europe">لیگ اروپا و لیگ کنفرانس</string>
+    <string name="carriers_none">بدون پخش‌کننده</string>
+    <string name="carriers_reset">بازگشت به جدول اصلی</string>
+    <string name="match_all_other">همه کانال‌های پخش‌کننده چیز دیگری نشان می‌دهند</string>
+    <string name="match_log_now">کانال مسابقه‌های فهرست اکنون</string>
 </resources>

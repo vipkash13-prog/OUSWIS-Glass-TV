@@ -152,7 +152,7 @@ internal object LiveTv {
     @Volatile private var guidesFor = ""
     @Volatile private var guidesAt = 0L
     private val lock = Any()
-    private const val GUIDE_CAP = 200
+    private const val GUIDE_CAP = 260
 
     private fun open(url: String) = (URL(url).openConnection() as HttpURLConnection).apply {
         connectTimeout = 8000
@@ -234,7 +234,24 @@ internal object LiveTv {
     fun scan(a: XtreamAccount) {
         val who = a.server + "|" + a.user
         if (who == guidesFor && System.currentTimeMillis() - guidesAt < 3 * 3600_000L) return
-        val list = channels.filter { LiveMatch.sportRank(it.name) < 2 }.take(GUIDE_CAP)
+        // the six broadcasters' channels first (each channel's two best copies, its section's channels too), then the
+        // other sports channels
+        val all = channels.filterNot { separator(it.name) }
+        val six = all.filter { (family(it.name).ifEmpty { catFamily(it) }) in Carriers.ALL.keys }
+            .groupBy { keyOf(it) }.values.flatMap { v -> v.sortedBy { copyOrder(it) }.take(2) }
+        val list = (six + all.filter { LiveMatch.sportRank(it.name) < 2 }).distinctBy { it.id }.take(GUIDE_CAP)
+        val fresh = fetchGuides(a, list)
+        guides.clear(); guides.putAll(fresh)
+        guidesFor = who
+        guidesAt = System.currentTimeMillis()
+        android.util.Log.i("OUSWIS", "live: guides of ${fresh.size} channels")
+    }
+
+    /** Whether the subscription's guides have been read since the start (till then, the last run's answers stand). */
+    fun guidesRead() = guidesFor.isNotEmpty()
+
+    /** The guides of [list] now (four requests at a time). */
+    private fun fetchGuides(a: XtreamAccount, list: List<LiveChannel>): Map<String, List<Programme>> {
         val pool = Executors.newFixedThreadPool(4)
         val fresh = ConcurrentHashMap<String, List<Programme>>()
         try {
@@ -257,10 +274,22 @@ internal object LiveTv {
         } finally {
             pool.shutdownNow()
         }
-        guides.clear(); guides.putAll(fresh)
-        guidesFor = who
-        guidesAt = System.currentTimeMillis()
-        android.util.Log.i("OUSWIS", "live: guides of ${fresh.size} channels")
+        return fresh
+    }
+
+    /**
+     * When a match begins: its broadcasters' channels' guides read again now (whatever their age), so its channel is
+     * checked once more against what is on.
+     */
+    fun rescan(a: XtreamAccount, ms: List<Match>) {
+        if (a.server + "|" + a.user != guidesFor) return scan(a)
+        val all = channels.filterNot { separator(it.name) }
+        val fams = ms.flatMap { m -> Carriers.forCompetition(m.competition) + m.broadcasts.map { aliasKey(it).trimEnd { c -> c.isDigit() } } }.filter { it.isNotEmpty() }.toSet()
+        val list = all.filter { (family(it.name).ifEmpty { catFamily(it) }) in fams }
+            .groupBy { keyOf(it) }.values.flatMap { v -> v.sortedBy { copyOrder(it) }.take(2) }.take(GUIDE_CAP)
+        if (list.isEmpty()) return
+        guides.putAll(fetchGuides(a, list))
+        android.util.Log.i("OUSWIS", "live: guides of ${list.size} channels read again for ${ms.size} starting matches")
     }
 
     private fun prefs(c: Context) = c.applicationContext.getSharedPreferences("ouswis-live", Context.MODE_PRIVATE)
@@ -275,8 +304,14 @@ internal object LiveTv {
      * [origin]: which site named the channel («yallakora», «filgoal»), for the log; [guessed]: two matches at the same
      * time were given the same channel and no guide settled it: the card writes the network alone («بي إن سبورت»).
      */
+    /**
+     * [trace]: what was checked, for the matches' log (the broadcaster, each channel looked at and why it was left,
+     * the one chosen); [pool]: every channel of the match's broadcasters and what its guide says (Carriers' status), in
+     * the order to try, for [spread].
+     */
     class Options(val channels: List<LiveChannel>, val source: String, val sure: Boolean, val names: List<String> = emptyList(),
-                  val origin: String = "", val guessed: Boolean = false) {
+                  val origin: String = "", val guessed: Boolean = false, val trace: String = "",
+                  val pool: List<Pair<String, Int>> = emptyList()) {
         /** Not announced: the competition's rights holder in our region. */
         val rights get() = source == "rights"
     }
@@ -290,22 +325,133 @@ internal object LiveTv {
 
     /** [options] on a given channel list (the rules alone, for the tests too). */
     fun options(m: Match, allIn: List<LiveChannel>, g: Map<String, List<Programme>> = guides, now: Long = System.currentTimeMillis()): Options {
-        val all = allIn.filterNot { separator(it.name) } // a section's heading («##### STARZPLAY SPORT F #####») is no channel
-        return checked(m, picked(m, all, g, now), all, g, now)
+        // a section's heading («##### STARZPLAY SPORT F #####», or an entry named as its section, «M: STARZPLAY SPORT») is no channel
+        val heads = headings(allIn)
+        val all = allIn.filterNot { it.id in heads }
+        return verify(m, picked(m, all, g, now), all, g, now)
     }
 
     /**
-     * The guides have the last word: when the picked channel's own guide doesn't name the match and another channel of
-     * the same network's does, that one (the number a site gave can be wrong: «beIN 1» for a match on beIN 5).
+     * The entries that are sections' names, not channels: a run of marks («#####», «====»), or the very name of a
+     * section of the subscription that holds other channels («M: STARZPLAY SPORT» beside the section of that name).
      */
-    private fun checked(m: Match, o: Options, all: List<LiveChannel>, g: Map<String, List<Programme>>, now: Long): Options {
-        val ch = o.channels.firstOrNull() ?: return o
-        if (eventChannel(ch.name) || g.isEmpty()) return o
-        fun carries(c: LiveChannel) = g[c.id].orEmpty().any { LiveMatch.carries(it, m.kickoff, now, m.homeEn, m.home, m.awayEn, m.away) }
-        if (o.channels.any { carries(it) }) return o
-        val k = aliasKey(ch.name)
-        val hit = familyChannels(family(ch.name), all).firstOrNull { aliasKey(it.name) != k && familyCopies(aliasKey(it.name), all).any { c -> carries(c) } } ?: return o
-        return Options(familyCopies(aliasKey(hit.name), all), "guide", true, o.names, o.origin)
+    fun headings(all: List<LiveChannel>): Set<String> {
+        val sections = all.groupBy { LiveMatch.key(LiveMatch.plain(it.category)) }
+        return all.filter { ch -> separator(ch.name) ||
+            LiveMatch.key(LiveMatch.plain(ch.name)).let { k -> k.isNotEmpty() && sections[k].orEmpty().any { it.id != ch.id } } }.map { it.id }.toSet()
+    }
+
+    /** Set by the screen: whether a channel's stream answers (null: not checked now, e.g. while something plays). */
+    @Volatile var alive: ((LiveChannel) -> Boolean?)? = null
+
+    /** A channel's key for the checks: its network and number («bein5»), or its own id for one of no known network. */
+    private fun keyOf(c: LiveChannel) = aliasKey(c.name).ifEmpty { "#" + c.id }
+
+    /** The network of a channel's section («M: STARZPLAY SPORT» → starzplay), for a channel whose own name has none. */
+    fun catFamily(c: LiveChannel) = aliasKey(LiveMatch.plain(c.category)).trimEnd { it.isDigit() }
+
+    /** The copies a check's key stands for. */
+    private fun copiesFor(key: String, all: List<LiveChannel>): List<LiveChannel> {
+        val id = when { key.startsWith("#") -> key.substring(1); key.startsWith("ev:") || key.startsWith("cat:") -> key.substringAfter(':'); else -> null }
+        return if (id != null) all.filter { it.id == id }.take(1) else familyCopies(key, all)
+    }
+
+    /**
+     * Opened only when its own guide names the match: a pay-per-view channel, a channel known only by its section,
+     * and a network's channel without a number beside its numbered ones («M: STARZPLAY SPORT» next to STARZPLAY SPORTS 1).
+     */
+    private fun guideOnly(key: String, all: List<LiveChannel>) = when {
+        key.startsWith("#") -> false
+        key.startsWith("ev:") || key.startsWith("cat:") -> true
+        else -> key.none { it.isDigit() } && familyChannels(key, all).isNotEmpty()
+    }
+
+    private fun label(key: String, all: List<LiveChannel>) = copiesFor(key, all).firstOrNull()?.let { LiveMatch.shown(it.name) } ?: key
+
+    /**
+     * Each match's own channel, checked against the subscription's guides. The table gives the broadcaster
+     * (Carriers); the sites give the number; the guides have the last word: every channel of the broadcasters (the
+     * site's first, then by number, its section's channels too) is checked, one showing another match or another sport
+     * is left, one that doesn't answer is left; the one whose guide names the match opens. None does: the nearest
+     * open one (the site's, else the lowest number), its number not sure ([Options.guessed]: the card writes the
+     * broadcaster alone, and Up and Down in the player go through its channels).
+     */
+    private fun verify(m: Match, o: Options, all: List<LiveChannel>, g: Map<String, List<Programme>>, now: Long): Options {
+        val table = Carriers.forCompetition(m.competition)
+        val k0 = o.channels.firstOrNull()?.let { keyOf(it) }.orEmpty()
+        val fams = LinkedHashSet<String>()
+        if (k0.isNotEmpty() && !k0.startsWith("#")) fams += family(o.channels[0].name)
+        for (n in o.names) aliasKey(n).trimEnd { it.isDigit() }.takeIf { it.isNotEmpty() }?.let { fams += it }
+        fams += table
+        val keys = LinkedHashMap<String, List<LiveChannel>>()
+        if (k0.isNotEmpty()) keys[k0] = o.channels
+        for (fam in fams) {
+            if (fam.isEmpty()) continue
+            familyChannels(fam, all).forEach { c -> aliasKey(c.name).let { k -> keys.getOrPut(k) { familyCopies(k, all) } } }
+            if (all.any { aliasKey(it.name) == fam && !eventChannel(it.name) }) keys.getOrPut(fam) { familyCopies(fam, all) }
+            all.filter { eventChannel(it.name) && family(it.name) == fam }.forEach { keys.getOrPut("ev:" + it.id) { listOf(it) } }
+            all.filter { aliasKey(it.name).isEmpty() && catFamily(it) == fam }.forEach { keys.getOrPut("cat:" + it.id) { listOf(it) } }
+        }
+        val gone = keys.filterValues { it.isEmpty() }.keys
+        gone.forEach { keys.remove(it) }
+        val status = LinkedHashMap<String, Pair<Int, String>>()
+        for ((k, cs) in keys) status[k] = Carriers.status(cs.flatMap { g[it.id].orEmpty() }, m, now)
+        // a channel that doesn't answer is left (checked only near the match, only its first copies)
+        val probe = alive?.takeIf { m.state == "in" || m.kickoff - now < 3 * 3600_000L }
+        val dead = ArrayList<String>()
+        fun working(k: String): List<LiveChannel>? {
+            val cs = keys.getValue(k)
+            if (probe == null) return cs
+            val ok = ArrayList<LiveChannel>()
+            var tries = 0
+            for (c in cs) {
+                if (ok.isEmpty() && tries < 3) { tries++; if (probe(c) == false) { dead += LiveMatch.plain(c.name); continue } }
+                ok += c
+            }
+            if (ok.isEmpty()) { status[k] = Carriers.DEAD to ""; return null }
+            return ok
+        }
+        fun order(k: String) = when { k == k0 -> 0; k.startsWith("ev:") || k.startsWith("cat:") -> 3; guideOnly(k, all) -> 2; else -> 1 }
+        var chosen: String? = null
+        var copies: List<LiveChannel> = emptyList()
+        var sure = false
+        for (k in keys.keys.filter { status[it]!!.first == Carriers.CARRIES }.sortedBy { order(it) }) {
+            val w = working(k) ?: continue
+            chosen = k; copies = w; sure = true; break
+        }
+        if (chosen == null) for (k in keys.keys.filter { status[it]!!.first == Carriers.UNKNOWN && !guideOnly(it, all) }.sortedBy { if (it == k0) 0 else 1 }) {
+            val w = working(k) ?: continue
+            chosen = k; copies = w; break
+        }
+        val pool = keys.keys.map { it to status[it]!!.first }
+        val trace = traceOf(table, keys.keys, status, all, chosen, sure) + if (dead.isEmpty()) "" else " · لا تعمل: " + dead.joinToString("، ")
+        if (chosen == null) return Options(emptyList(), if (keys.isEmpty()) o.source else "rejected", false, o.names, o.origin, trace = trace, pool = pool)
+        val fam = if (chosen.startsWith("#")) "" else if (chosen.startsWith("ev:") || chosen.startsWith("cat:")) family(copies[0].name).ifEmpty { catFamily(copies[0]) } else chosen.trimEnd { it.isDigit() }
+        val source = when {
+            chosen == k0 -> o.source
+            sure -> "guide"
+            o.channels.isEmpty() || fam in table -> "rights"
+            else -> o.source
+        }
+        val names = o.names.ifEmpty { table.mapNotNull { Carriers.FIRST[it] } }
+        return Options(copies, source, true, names, o.origin, guessed = !sure, trace = trace, pool = pool)
+    }
+
+    private fun traceOf(table: List<String>, keys: Collection<String>, status: Map<String, Pair<Int, String>>, all: List<LiveChannel>,
+                        chosen: String?, sure: Boolean): String {
+        val looked = keys.filter { k -> !(k.startsWith("ev:") || k.startsWith("cat:")) || status[k]!!.first != Carriers.UNKNOWN }.joinToString("، ") { k ->
+            val (st, t) = status[k]!!
+            label(k, all) + " " + when (st) {
+                Carriers.CARRIES -> "✓ يعرضها"
+                Carriers.OTHER_MATCH -> "✗ يعرض غيرها: «${t.take(40)}»"
+                Carriers.OTHER_SPORT -> "✗ رياضة أخرى: «${t.take(40)}»"
+                Carriers.DEAD -> "✗ لا تعمل"
+                else -> "؟ لا يذكرها الدليل"
+            }
+        }
+        return "الناقل: " + (if (table.isEmpty()) "— (ليست في الجدول)" else Carriers.names(table)) +
+            " · فُحصت: " + looked.ifEmpty { "لا شيء في الاشتراك" } +
+            " · المختارة: " + (chosen?.let { label(it, all) + if (sure) " (مؤكدة بالدليل)" else " (غير مؤكدة)" } ?: "لا شيء")
     }
 
     private fun picked(m: Match, all: List<LiveChannel>, g: Map<String, List<Programme>>, now: Long): Options {
@@ -353,30 +499,38 @@ internal object LiveTv {
      */
     fun spread(list: List<Match>, out: MutableMap<String, Options>, all: List<LiveChannel> = channels,
                g: Map<String, List<Programme>> = guides, now: Long = System.currentTimeMillis()) {
-        fun first(m: Match) = out[m.key]?.channels?.firstOrNull()?.let { aliasKey(it.name) }.orEmpty()
-        fun carries(chKey: String, m: Match) = familyCopies(chKey, all).any { c ->
+        fun first(m: Match) = out[m.key]?.channels?.firstOrNull()?.let { keyOf(it) }.orEmpty()
+        fun carries(chKey: String, m: Match) = copiesFor(chKey, all).any { c ->
             g[c.id].orEmpty().any { LiveMatch.carries(it, m.kickoff, now, m.homeEn, m.home, m.awayEn, m.away) } }
-        val live = list.filter { it.state != "post" }
+        fun near(a: Match, b: Match) = Math.abs(a.kickoff - b.kickoff) < 100 * 60_000L
+        val live = list.filter { it.state != "post" }.sortedBy { it.kickoff }
         for (m in live) {
             val k = first(m)
-            if (k.isEmpty() || k.trimEnd { it.isDigit() } == k) continue // a numbered channel of a known network only
-            val rivals = live.filter { it.key != m.key && Math.abs(it.kickoff - m.kickoff) < 100 * 60_000L && first(it) == k }
+            if (k.isEmpty()) continue
+            val rivals = live.filter { it.key != m.key && near(it, m) && first(it) == k }
             if (rivals.isEmpty()) continue
             val group = listOf(m) + rivals
-            // the one the channel's guide names keeps it (a guide naming them all at once settles nothing: the sites stand)
-            val named = group.filter { carries(k, it) }
-            if (named.size > 1) continue
-            val keeper = named.firstOrNull()
+            // the first the channel's own guide names keeps it (never two on one channel, even when it names both)
+            val keeper = group.firstOrNull { carries(k, it) }
             for (x in group) {
                 if (x === keeper) continue
                 val o = out[x.key] ?: continue
-                val fam = family(o.channels[0].name)
-                val taken = live.filter { it.key != x.key && Math.abs(it.kickoff - x.kickoff) < 100 * 60_000L }.map { first(it) }.toSet()
-                val byGuide = familyChannels(fam, all).map { aliasKey(it.name) }.firstOrNull { it != k && it !in taken && carries(it, x) }
-                if (byGuide != null) { out[x.key] = Options(familyCopies(byGuide, all), "guide", true, o.names, o.origin); moved(x, k, byGuide, "guide"); continue }
-                if (keeper == null && x === group.first()) { out[x.key] = Options(o.channels, o.source, o.sure, o.names, o.origin, guessed = true); moved(x, k, k, "unsure"); continue }
-                val free = familyChannels(fam, all).map { aliasKey(it.name) }.firstOrNull { it !in taken && it != k } ?: k
-                out[x.key] = Options(familyCopies(free, all).ifEmpty { o.channels }, o.source, o.sure, o.names, o.origin, guessed = true)
+                val note = " · مباراة أخرى في الوقت نفسه على ${label(k, all)}"
+                if (keeper == null && x === group.first()) {
+                    out[x.key] = Options(o.channels, o.source, o.sure, o.names, o.origin, true, o.trace + note + ": رقمها غير مؤكد", o.pool); moved(x, k, k, "unsure"); continue }
+                val taken = live.filter { it.key != x.key && near(it, x) }.map { first(it) }.toSet()
+                val pool = o.pool.ifEmpty { familyChannels(family(o.channels[0].name), all).map { aliasKey(it.name) to Carriers.UNKNOWN } }
+                val byGuide = pool.firstOrNull { (pk, st) -> pk != k && pk !in taken && (st == Carriers.CARRIES || st == Carriers.UNKNOWN && carries(pk, x)) }?.first
+                if (byGuide != null) {
+                    out[x.key] = Options(copiesFor(byGuide, all), "guide", true, o.names, o.origin, false, o.trace + note + " → ${label(byGuide, all)} (يذكرها دليلها)", o.pool)
+                    moved(x, k, byGuide, "guide"); continue
+                }
+                val free = pool.firstOrNull { (pk, st) -> pk != k && pk !in taken && st == Carriers.UNKNOWN && !guideOnly(pk, all) }?.first
+                if (free == null) {
+                    out[x.key] = Options(emptyList(), "taken", false, o.names, o.origin, false, o.trace + note + ": لا قناة أخرى متاحة للناقل", o.pool)
+                    moved(x, k, "-", "none free"); continue
+                }
+                out[x.key] = Options(copiesFor(free, all).ifEmpty { o.channels }, o.source, o.sure, o.names, o.origin, true, o.trace + note + " → ${label(free, all)} (غير مؤكدة)", o.pool)
                 moved(x, k, free, "unsure")
             }
         }
@@ -498,6 +652,7 @@ internal object LiveTv {
         "alkass" to Regex("al ?kass|الكاس"),
         "dubaisports" to Regex("dubai ?sports?|دبي الرياضيه"),
         "shahid" to Regex("shahid|شاهد"),
+        "mbcaction" to Regex("mbc ?action|ام ?بي ?سي ?اكشن"),
         // STC's own sports channels and STARZPLAY's (Italy's league in the viewer's region), in Latin or Arabic letters
         "starzplay" to Regex("starz ?play|ستارز ?بلاي|ستارزبلاي"),
         // («STC 1» and «SPO: STC 1 ᴿᴬᵂ» are STC TV SPORTS 1, as «STC SPORT 1 GOBX»)
@@ -507,7 +662,8 @@ internal object LiveTv {
         "premium" to Regex("premium|بريميوم"), "news" to Regex("\\bnews\\b|اخباري"), "plus" to Regex("\\bplus\\b|بلس"))
 
     private val FAMILY_AR = mapOf("thmanyah" to "ثمانية", "ssc" to "إس إس سي", "bein" to "بي إن سبورت", "adsports" to "أبوظبي الرياضية",
-        "alkass" to "الكأس", "dubaisports" to "دبي الرياضية", "shahid" to "شاهد سبورت", "starzplay" to "ستارز بلاي", "stctv" to "إس تي سي")
+        "alkass" to "الكأس", "dubaisports" to "دبي الرياضية", "shahid" to "شاهد سبورت", "starzplay" to "ستارز بلاي", "stctv" to "إس تي سي",
+        "mbcaction" to "إم بي سي أكشن")
     private val EXTRA_AR = mapOf("extra" to "إكسترا", "max" to "ماكس", "premium" to "بريميوم", "news" to "الإخبارية", "plus" to "بلس")
 
     /**

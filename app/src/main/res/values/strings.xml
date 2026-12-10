@@ -471,7 +471,7 @@
     <string name="match_src_yalla">Yallakora</string>
     <string name="match_src_filgoal">Filgoal</string>
     <string name="match_number_from">number from: %1$s</string>
-    <string name="match_number_guessed">number not sure: two matches at the same time on one channel</string>
+    <string name="match_number_guessed">number not sure: no guide names the match</string>
     <string name="player_hint_channels">▲▼ the network\'s channels · hold OK: sound and subtitles</string>
     <string name="match_wait_list">Your subscription\'s channels haven\'t loaded yet</string>
     <string name="match_wait_unknown">The channel carrying it isn\'t known yet</string>
@@ -479,4 +479,15 @@
     <string name="adhan_in">%1$s in %2$d minutes</string>
     <string name="badge_new">New</string>
     <string name="badge_new_episodes">New episodes</string>
+    <string name="carriers_table">Broadcasters by competition</string>
+    <string name="carriers_cups">Champions League, AFC Champions League Elite and Two, World Cup</string>
+    <string name="carriers_saudi">Roshn League, King\'s Cup, Saudi Super Cup</string>
+    <string name="carriers_eng">English, Spanish and French leagues</string>
+    <string name="carriers_italy">Italian</string>
+    <string name="carriers_germany">German</string>
+    <string name="carriers_europe">Europa League and Conference League</string>
+    <string name="carriers_none">No broadcaster</string>
+    <string name="carriers_reset">Back to the original table</string>
+    <string name="match_all_other">Every channel of the broadcaster shows something else</string>
+    <string name="match_log_now">The listed matches\' channels now</string>
 </resources>

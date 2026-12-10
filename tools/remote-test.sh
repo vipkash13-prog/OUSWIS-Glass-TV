@@ -490,7 +490,7 @@ while True: c.append(s.accept()[0])' > /dev/null 2>&1 &
     for i in $(seq 1 40); do mo=$(adb logcat -d -s OUSWIS:I | grep -o 'match open: .*' | tail -1); [ -n "$mo" ] && break; sleep 1; done
     echo "$mo"
     [ -n "$mo" ] || fail "OK on a match found no answer $(adb logcat -d -s OUSWIS:W | tail -3)"
-    case "$mo" in *Peacock*|*ESPN*|*XXX*|*MBC*) fail "a channel the site did not name was offered: $mo" ;; esac
+    case "$mo" in *Peacock*|*ESPN*|*XXX*|*"MBC 1"*) fail "a channel the site did not name was offered: $mo" ;; esac
   }
   # What the stand-in site names for a match (by its event id), as the app must find it in the subscription.
   want() { case $(( $1 % 4 )) in
@@ -548,7 +548,8 @@ while True: c.append(s.accept()[0])' > /dev/null 2>&1 &
   seen=""; quality=""
   for n in 1 2 3 4 5 6 7 8 9 10; do
     playmatch
-    if [ -z "$quality" ] && [ $(( ev % 4 )) -le 1 ]; then playmatch quality; quality=done; fi
+    # (beIN SPORTS 1 with its four copies; a match moved to another beIN channel, at the same time as one on it, isn't)
+    case "$got" in *"names=AR| beIN SPORTS 1 HD / beIN SPORTS 1 FHD / AR| beIN SPORTS 1 SD / FR| beIN SPORTS 1 4K") [ -z "$quality" ] && { playmatch quality; quality=done; } ;; esac
     case " $seen " in *" $(( ev % 4 == 1 ? 0 : ev % 4 )) "*) ;; *) seen="$seen $(( ev % 4 == 1 ? 0 : ev % 4 ))" ;; esac
     [ "$quality" = done ] && [ $(echo $seen | wc -w) -ge 3 ] && break
     # the next match in the row
@@ -669,6 +670,50 @@ while True: c.append(s.accept()[0])' > /dev/null 2>&1 &
   case "$mo" in *"#####"*) fail "a section heading was offered as a channel: $mo" ;; esac
   sleep 5
   case "$(adb shell dumpsys window | grep -m1 'mCurrentFocus')" in *PlayerActivity*) pass "the Italian match plays at once" ;; *) fail "the Italian match's channel did not open in the player" ;; esac
+  adb shell input keyevent KEYCODE_BACK; sleep 3
+
+  # The six broadcasters of the viewer's table (Settings → OUSWIS → «ناقلو البطولات»), one match each (the stand-in
+  # site on 8005, fake-xtream.py's SIX): the table gives the broadcaster, the site the number, the guides have the last
+  # word. Each match's check is in the log: the channel that opens, whether its guide confirmed it, what the card
+  # writes, and why each other channel was left.
+  sites 8005
+  start; sleep 3
+  for i in $(seq 1 45); do [ "$(adb logcat -d -s OUSWIS:I | grep -oE 'match check: 99000[1-7] ' | sort -u | wc -l)" -ge 7 ] && break; sleep 2; done
+  six() { # event id, broadcaster, the copy that must open first, sure (yes/no), what the trace must say (or "")
+    l=$(adb logcat -d -s OUSWIS:I | grep -o "match check: $1 .*" | tail -1)
+    [ -n "$l" ] || fail "$2: match $1 was never checked ($(adb logcat -d -s OUSWIS:I | grep 'match check' | tail -3))"
+    case "$l" in *" sure=$4 "*) ;; *) fail "$2: match $1 should be sure=$4: $l" ;; esac
+    case "$l" in *" names=$3"*) ;; *) fail "$2: match $1 did not open «$3»: $l" ;; esac
+    [ -z "$5" ] || case "$l" in *"$5"*) ;; *) fail "$2: match $1's check does not say «$5»: $l" ;; esac
+    case "$l" in *"names=M: STARZPLAY SPORT "*|*"names=M: STARZPLAY SPORT"|*"#####"*" ✓"*) fail "$2: a section's name opened as a channel: $l" ;; esac
+    pass "$2: match $1 opens «$3» (sure=$4)${5:+, its check says «$5»}"
+  }
+  six 990001 Thmanyah "STC: THMANYAH.2 ᴴᴰ" yes "يعرض غيرها"
+  six 990002 "beIN SPORTS" "AR| beIN SPORTS 3 HD" yes ""
+  six 990003 STARZPLAY "M: STARZ SPORT A" yes "رياضة أخرى"
+  six 990004 "STC TV" "STC: STC TV SPORTS 2 ᴴᴰ" yes ""
+  six 990005 "MBC ACTION" "MBC ACTION ᴴᴰ" yes ""
+  six 990006 Shahid "F: SHAHID SPORT 1" yes "لا تعمل"
+  # no guide names it: the card writes the broadcaster alone, the nearest beIN channel opens
+  l=$(adb logcat -d -s OUSWIS:I | grep -o "match check: 990007 .*" | tail -1)
+  case "$l" in *" sure=no label=beIN SPORTS source="*" names=AR| beIN SPORTS "*|*" sure=no label=beIN SPORTS source="*" names=beIN SPORTS "*) pass "not confirmed: the card writes «beIN SPORTS» alone and a beIN channel opens (${l#* names=})" ;;
+    *) fail "an unconfirmed match: $l" ;; esac
+  # the card writes the confirmed channel with its number
+  named=no
+  for i in 1 2 3 4 5; do
+    adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
+    adb shell cat /sdcard/ui.xml | grep -q 'content-desc="[^"]*beIN SPORTS 3"' && { named=yes; break; }
+    sleep 2
+  done
+  [ $named = yes ] && pass "the card writes the confirmed channel with its number (beIN SPORTS 3)" || fail "the card does not write «beIN SPORTS 3»"
+  # and the first match on the card plays its own channel
+  tomatch
+  tomid
+  openmatch
+  ev=$(echo "$mo" | sed -n 's/.* id=[^ ]*:\([0-9]*\) .*/\1/p')
+  case "$ev:$mo" in 990001:*"names=STC: THMANYAH.2 ᴴᴰ"*|990002:*"names=AR| beIN SPORTS 3 HD"*) ;; *) fail "the card's match did not open its checked channel: $mo" ;; esac
+  sleep 5
+  case "$(adb shell dumpsys window | grep -m1 'mCurrentFocus')" in *PlayerActivity*) pass "match $ev plays its checked channel at once" ;; *) fail "match $ev's channel did not open in the player" ;; esac
   adb shell input keyevent KEYCODE_BACK; sleep 3
 
   # The adhan bar (shown at any hour by the test's «ouswis_adhan»): at the top, clear of the cards (they begin at 155)

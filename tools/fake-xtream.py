@@ -9,7 +9,10 @@ channel: on <port>, by event id (id % 4): 0 and 1 on "beIN SPORTS 1" (four copie
 2 on "beIN SPORTS 4", 3 on "ثمانية 1" (the panel calls it "SA| THMANYAH 1 HD"); on <port>+1, no match has a
 channel; on <port>+2, every match on "AD Sports 7", which the panel doesn't have; on <port>+3, no channel, the
 Saudi league (whose rights holder is ثمانية); on <port>+4, no channel, the Italian league (its rights holder: STC TV
-SPORTS 1, here only as «SPO: STC 1 ᴿᴬᵂ», next to the heading «##### STARZPLAY SPORT F #####»). The teams are written "نادي <name>". Filgoal answers an empty page.
+SPORTS 1, here only as «SPO: STC 1 ᴿᴬᵂ», next to the heading «##### STARZPLAY SPORT F #####»); on <port>+5, one match
+for each of the six broadcasters of the viewer's table (Thmanyah, beIN SPORTS, STARZPLAY, STC TV, MBC ACTION, Shahid)
+and one whose channel no guide confirms (see SIX). The teams are written "نادي <name>", and so do the guides. Each
+channel's guide names only the matches it carries (a channel shows one thing at a time). Filgoal answers an empty page.
 Usage: fake-xtream.py <port> <video.mp4>"""
 import http.server
 import base64
@@ -76,7 +79,8 @@ def big_guide(sid):
     return {"epg_listings": items}
 
 LIVE_CATS = [{"category_id": "10", "category_name": "AR | Sports"}, {"category_id": "11", "category_name": "Adult XXX"},
-             {"category_id": "12", "category_name": "AR | General"}, {"category_id": "13", "category_name": "SPORT 4K ▶ رياضة"}]
+             {"category_id": "12", "category_name": "AR | General"}, {"category_id": "13", "category_name": "SPORT 4K ▶ رياضة"},
+             {"category_id": "14", "category_name": "STC EXCLUSIVE ᴴᴰ"}, {"category_id": "15", "category_name": "M: STARZPLAY SPORT"}]
 LIVE = [
     {"stream_id": 101, "name": "AR| beIN SPORTS 1 HD", "category_id": "10"},
     {"stream_id": 104, "name": "FR| beIN SPORTS 1 4K", "category_id": "10"},
@@ -98,7 +102,38 @@ LIVE = [
     {"stream_id": 113, "name": "##### STARZPLAY SPORT F #####", "category_id": "13"},
     {"stream_id": 114, "name": "SPO: STC 1 ᴿᴬᵂ", "category_id": "13"},
     {"stream_id": 115, "name": "##### SPORT 4K #####", "category_id": "13"},
+    # the six broadcasters' channels for <port>+5's matches, written as the viewer's subscription writes them
+    {"stream_id": 120, "name": "STC: THMANYAH.2 ᴴᴰ", "category_id": "14"},
+    {"stream_id": 121, "name": "THMANYAH.3", "category_id": "10"},
+    {"stream_id": 122, "name": "AR| beIN SPORTS 3 HD", "category_id": "10"},
+    # a section named «M: STARZPLAY SPORT», with an entry of the same name (no channel: its guide shows rugby) and
+    # its channel whose name says nothing of STARZPLAY
+    {"stream_id": 123, "name": "M: STARZPLAY SPORT", "category_id": "15"},
+    {"stream_id": 124, "name": "M: STARZ SPORT A", "category_id": "15"},
+    {"stream_id": 125, "name": "STARZPLAY SPORTS 1", "category_id": "10"},
+    {"stream_id": 126, "name": "STC: STC TV SPORTS 2 ᴴᴰ", "category_id": "14"},
+    {"stream_id": 127, "name": "MBC ACTION ᴴᴰ", "category_id": "12"},
+    # Shahid's channel in two copies: the better one (HD) doesn't answer (its stream: 404)
+    {"stream_id": 128, "name": "SHAHID SPORT 1 ᴴᴰ", "category_id": "10"},
+    {"stream_id": 129, "name": "F: SHAHID SPORT 1", "category_id": "10"},
 ]
+DEAD = {128}
+
+# <port>+5: (event id, competition, home, away, the channel the site names, the stream whose guide names the match,
+# what must open (its first copy), sure). All at BASE, 100 minutes after the panel starts.
+BASE = (int(time.time()) + 100 * 60) // 300 * 300
+SIX = [
+    (990001, "الدوري السعودي", "الشباب", "الاتفاق", "ثمانية", 120, "STC: THMANYAH.2 ᴴᴰ", True),
+    (990002, "الدوري الإنجليزي", "برايتون", "فولهام", "beIN SPORTS 3", 122, "AR| beIN SPORTS 3 HD", True),
+    (990003, "الدوري الإيطالي", "يوفنتوس", "روما", "STARZPLAY", 124, "M: STARZ SPORT A", True),
+    (990004, "كأس إيطاليا", "ميلان", "لاتسيو", "", 126, "STC: STC TV SPORTS 2 ᴴᴰ", True),
+    (990005, "الدوري الألماني", "بايرن", "دورتموند", "MBC ACTION", 127, "MBC ACTION ᴴᴰ", True),
+    (990006, "كأس ألمانيا", "لايبزيغ", "فرايبورغ", "", 128, "F: SHAHID SPORT 1", True),
+    # named without its number and no guide names it: beIN SPORTS alone on the card, the nearest beIN channel opens
+    (990007, "الدوري الإسباني", "إشبيلية", "بيتيس", "beIN SPORTS", None, "beIN SPORTS", False),
+]
+# what else the channels show at BASE: another match on THMANYAH 3, rugby on the section's entry and STARZPLAY SPORTS 1
+OTHER = {121: "Live: نادي الهلال vs نادي النصر", 123: "Rugby: Italy v France", 125: "Rugby: Italy v France"}
 LEAGUES = ["ksa.1", "ksa.kings.cup", "afc.champions", "afc.cup", "fifa.world", "fifa.worldq.afc", "fifa.friendly",
            "uefa.champions", "uefa.europa", "eng.1", "esp.1", "ita.1", "ger.1", "fra.1"]
 
@@ -154,14 +189,28 @@ def matches():
 
 def guide(stream_id):
     items = []
+    def add(title, k, length=4 * 3600):
+        items.append({"title": base64.b64encode(title.encode()).decode(), "start_timestamp": str(k - 15 * 60), "stop_timestamp": str(k + length)})
     for eid, k, home, away in matches():
-        if stream_id == 102 and eid % 2:
+        # beIN SPORTS 1 (both copies) names the matches the site puts on it, except event ids divisible by 3 (a plain
+        # «beIN SPORTS 1» then: its number not confirmed); beIN SPORTS 2 those the site puts on beIN SPORTS 4 (the
+        # site's number wrong); the American channels and the general one as before (never offered)
+        if stream_id in (101, 104):
+            if eid % 4 > 1:
+                continue
+            add("beIN SPORTS 1" if eid % 3 == 0 else "Live: نادي %s vs نادي %s" % (home, away), k, 2 * 3600)
             continue
-        if stream_id in (101, 102, 104) and eid % 3 == 0:   # no channel's guide names it: the carrier is unknown
+        if stream_id == 102:
+            if eid % 4 == 2 and eid % 3:
+                add("Live: نادي %s vs نادي %s" % (home, away), k, 2 * 3600)
             continue
-        title = {106: "Goal Rush: Matchweek 13", 107: "Highlights: %s vs %s" % (home, away)}.get(stream_id, "Live: %s vs %s" % (home, away))
-        t = base64.b64encode(title.encode()).decode()
-        items.append({"title": t, "start_timestamp": str(k - 15 * 60), "stop_timestamp": str(k + 4 * 3600)})
+        if stream_id in (103, 105, 106, 107, 108):
+            add({106: "Goal Rush: Matchweek 13", 107: "Highlights: %s vs %s" % (home, away)}.get(stream_id, "Live: %s vs %s" % (home, away)), k)
+    for eid, comp, home, away, site, sid, want, sure in SIX:
+        if sid == stream_id:
+            add("Live: نادي %s vs نادي %s" % (home, away), BASE, 2 * 3600)
+    if stream_id in OTHER:
+        add(OTHER[stream_id], BASE, 2 * 3600)
     return {"epg_listings": items}
 
 
@@ -173,15 +222,18 @@ def yalla_page(date, mode):
     """Yallakora's markup for one day (date MM/DD/YYYY; times in Cairo time, as the site writes them): a card per
     competition (its name in <h2>), each match with its state class, channel, time, score and team names in <p>.
     mode 0: the channels by event id; 1: no channel, in a competition without a rights holder (كأس العالم للأندية);
-    2: a channel the panel lacks (AD Sports 7); 3: no channel, in the Saudi league (its rights holder: ثمانية)."""
+    2: a channel the panel lacks (AD Sports 7), in that same competition (no broadcaster in the table); 3: no channel,
+    in the Saudi league (its rights holder: ثمانية); 4: no channel, the Italian league; 5: SIX."""
     from zoneinfo import ZoneInfo
     cairo = ZoneInfo("Africa/Cairo")
     now = time.time()
     cards = {}
-    for eid, k, home, away in matches():
+    rows = [(eid, k, home, away, None, None) for eid, k, home, away in matches()] if mode != 5 else \
+        [(eid, BASE, home, away, comp, site) for eid, comp, home, away, site, sid, want, sure in SIX]
+    for eid, k, home, away, comp5, site5 in rows:
         if datetime.datetime.fromtimestamp(k, cairo).strftime("%m/%d/%Y") != date:
             continue
-        comp = {1: "كأس العالم للأندية", 3: "الدوري السعودي", 4: "الدوري الإيطالي"}.get(mode, LEAGUE_AR.get(LEAGUE.get(eid), "الدوري الإنجليزي"))
+        comp = comp5 or {1: "كأس العالم للأندية", 2: "كأس العالم للأندية", 3: "الدوري السعودي", 4: "الدوري الإيطالي"}.get(mode, LEAGUE_AR.get(LEAGUE.get(eid), "الدوري الإنجليزي"))
         state = "now" if k <= now < k + 7200 else "future" if k > now else "finish"
         cards.setdefault(comp, []).append(
             '<div liveScoreMatchId="%d" class="item %s liItem"><a href="/m/%d" title="تفاصيل المباراة"><div class="allData">'
@@ -189,7 +241,7 @@ def yalla_page(date, mode):
             '<div class="matchStatus"><span>لم تبدأ</span></div></div><div class="teamCntnr"><div class="teamsData">'
             '<div class="teams teamA"><p>نادي %s</p></div><div class="MResult"><span class="score">%s</span><span>-</span>'
             '<span class="score">%s</span><span class="time">%s</span></div><div class="teams teamB"><p>نادي %s</p></div>'
-            '</div></div></div></a></div>' % (eid, state, eid, {0: channel_for(eid), 1: "", 2: "AD Sports 7", 3: "", 4: ""}[mode], home,
+            '</div></div></div></a></div>' % (eid, state, eid, {0: channel_for(eid), 1: "", 2: "AD Sports 7", 3: "", 4: "", 5: site5}[mode], home,
                                                *(("1", "0") if state == "now" else ("-", "-")),   # a match on: a score, as the site writes it
                                                datetime.datetime.fromtimestamp(k, cairo).strftime("%H:%M"), away))
     out = ['<html><body><section class="mtchCntrContainer maxWidth">']
@@ -285,7 +337,7 @@ class H(http.server.BaseHTTPRequestHandler):
                 }.get(action, []))
             if action == "get_short_epg":
                 sid = int(q.get("stream_id", ["0"])[0])
-                return self.send_json(guide(sid) if sid in (101, 102, 103, 104, 105, 106, 107, 108) else {"epg_listings": []})
+                return self.send_json(guide(sid))
             if action == "get_live_streams" and SLOW["on"]:
                 time.sleep(25)
             if action == "get_series_info":
@@ -296,6 +348,10 @@ class H(http.server.BaseHTTPRequestHandler):
                 "get_vod_categories": CATS, "get_vod_streams": FILMS,
                 "get_series_categories": [], "get_series": SERIES,
             }.get(action, []))
+        if u.path.startswith("/live/") and u.path.rsplit("/", 1)[-1].split(".")[0] in {str(d) for d in DEAD}:
+            self.send_response(404)   # a channel that doesn't answer
+            self.end_headers()
+            return
         if u.path.startswith("/movie/") or u.path.startswith("/live/"):
             size = os.path.getsize(VIDEO)
             start, end = 0, size - 1
@@ -330,6 +386,6 @@ class H(http.server.BaseHTTPRequestHandler):
 
 
 import threading
-for extra in (1, 2, 3, 4):
+for extra in (1, 2, 3, 4, 5):
     threading.Thread(target=http.server.ThreadingHTTPServer(("0.0.0.0", PORT + extra), H).serve_forever, daemon=True).start()
 http.server.ThreadingHTTPServer(("0.0.0.0", PORT), H).serve_forever()
