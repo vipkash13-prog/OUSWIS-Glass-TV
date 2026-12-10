@@ -702,10 +702,11 @@ while True: c.append(s.accept()[0])' > /dev/null 2>&1 &
   named=no
   for i in 1 2 3 4 5; do
     adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
-    adb shell cat /sdcard/ui.xml | grep -q 'content-desc="[^"]*beIN SPORTS 3"' && { named=yes; break; }
+    # (in Arabic the card writes it short: «بي إن سبورت ٣»; the whole name in its description)
+    adb shell cat /sdcard/ui.xml | grep -q -e 'content-desc="[^"]*beIN SPORTS 3"' -e 'text="بي إن سبورت ٣"' && { named=yes; break; }
     sleep 2
   done
-  [ $named = yes ] && pass "the card writes the confirmed channel with its number (beIN SPORTS 3)" || fail "the card does not write «beIN SPORTS 3»"
+  [ $named = yes ] && pass "the card writes the confirmed channel with its number (beIN SPORTS 3)" || fail "the card does not write «beIN SPORTS 3» (its texts: $(adb shell cat /sdcard/ui.xml | grep -oE '(text|content-desc)="[^"]+"' | grep -iE 'bein|سبورت|ثمانية|THMANYAH|نادي' | head -12 | tr '\n' ' '))"
   # and the first match on the card plays its own channel
   tomatch
   tomid
