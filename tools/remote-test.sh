@@ -493,7 +493,7 @@ while True: c.append(s.accept()[0])' > /dev/null 2>&1 &
       if adb logcat -d -s OUSWIS:I | grep -q 'match early: '; then
         sleep 1; adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
         adb shell cat /sdcard/ui.xml | grep -qE 'تبدأ الساعة [^"]* على [^"]+|Starts at [^"]* on [^"]+' || fail "pressed before its time: no «تبدأ الساعة … على …» ($(adb logcat -d -s OUSWIS:I | grep -o 'match early: .*' | tail -1))"
-        [ -n "$early_seen" ] || pass "pressed before its kickoff: «$(adb shell cat /sdcard/ui.xml | grep -oE 'text="(تبدأ الساعة|Starts at)[^"]*"' | head -1 | cut -d'"' -f2)», and a button to open it now"
+        [ -n "${early_seen:-}" ] || pass "pressed before its kickoff: «$(adb shell cat /sdcard/ui.xml | grep -oE 'text="(تبدأ الساعة|Starts at)[^"]*"' | head -1 | cut -d'"' -f2)», and a button to open it now"
         early_seen=yes
         adb logcat -c; adb shell input keyevent KEYCODE_DPAD_CENTER
       fi
