@@ -4762,7 +4762,8 @@ class MainActivity : Activity() {
                 if (matchWanted === m) matchWait++ // answered in time: the 10-second limit no longer applies
                 if (isFinishing) return@post
                 resolveMatchChannels() // everything is loaded now: the other matches' channels too
-                if (result != null) logMatchOpen(m, result, asked)
+                // (pressed before its time: the page with its time first; the open is logged when its button opens it)
+                if (result != null && !(result.channels.isNotEmpty() && early(m))) logMatchOpen(m, result, asked)
                 // another match pressed meanwhile: that one now (everything is loaded: at once)
                 val want = matchWanted
                 if (want != null && want.key != m.key) { openMatch(want); return@post }
