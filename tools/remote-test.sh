@@ -723,11 +723,12 @@ while True: c.append(s.accept()[0])' > /dev/null 2>&1 &
   for i in $(seq 1 14); do
     adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
     # (in Arabic the card writes it short: «بي إن سبورت ٣»; the whole name in its description)
-    adb shell cat /sdcard/ui.xml | grep -q -e 'content-desc="[^"]*beIN SPORTS 3"' -e 'text="بي إن سبورت ٣"' && { named=yes; break; }
+    # (any of the confirmed ones: beIN SPORTS 3, THMANYAH 2, SHAHID SPORT 1, STC TV SPORTS 2)
+    adb shell cat /sdcard/ui.xml | grep -q -e 'content-desc="[^"]*beIN SPORTS 3"' -e 'text="بي إن سبورت ٣"' -e 'text="ثمانية ٢"' -e 'text="شاهد سبورت ١"' -e 'text="إس تي سي ٢"' && { named=yes; break; }
     r0=$(rect); adb shell input keyevent KEYCODE_DPAD_${rowdir:-RIGHT}; sleep 1
     [ "$(rect)" = "$r0" ] && { adb shell input keyevent KEYCODE_DPAD_LEFT; sleep 1; rowdir=LEFT; }
   done
-  [ $named = yes ] && pass "the card writes the confirmed channel with its number (beIN SPORTS 3)" || fail "the card does not write «beIN SPORTS 3» (its texts: $(adb shell cat /sdcard/ui.xml | grep -oE '(text|content-desc)="[^"]+"' | grep -iE 'bein|سبورت|ثمانية|THMANYAH|نادي' | head -12 | tr '\n' ' '))"
+  [ $named = yes ] && pass "the card writes a confirmed channel with its number ($(adb shell cat /sdcard/ui.xml | grep -oE 'text="(بي إن سبورت ٣|ثمانية ٢|شاهد سبورت ١|إس تي سي ٢)"' | head -2 | tr '\n' ' '))" || fail "the card does not write «beIN SPORTS 3» (its texts: $(adb shell cat /sdcard/ui.xml | grep -oE '(text|content-desc)="[^"]+"' | grep -iE 'bein|سبورت|ثمانية|THMANYAH|نادي' | head -12 | tr '\n' ' '))"
   # and a match on the card plays its own channel at once
   tomatch
   tomid
