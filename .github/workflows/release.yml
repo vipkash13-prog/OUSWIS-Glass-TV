@@ -68,7 +68,7 @@ jobs:
           echo "$signer" | grep -q "CN=OUSWIS Glass TV" || { echo "::error::APK is not signed with the OUSWIS release key"; exit 1; }
           echo "VERSION_NAME=$(grep -oP 'versionName = "\K[^"]+' app/build.gradle.kts)" >> "$GITHUB_OUTPUT"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: OUSWIS-Glass-TV-${{ github.run_number }}
           path: OUSWIS-Glass-TV.apk
@@ -139,7 +139,7 @@ jobs:
         run: |
           free -m
           sudo dmesg | grep -iE 'oom|killed process|qemu|emulator|segfault' | tail -20 || true
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: remote-test-${{ github.run_number }}
